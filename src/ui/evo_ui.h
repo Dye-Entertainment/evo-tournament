@@ -125,6 +125,9 @@ struct UiState
     // Main menu
     std::vector<UiCharacter> characters;
     std::string characterDescription;
+    // The melee finisher picker (same cards as the characters, never locked).
+    std::vector<UiCharacter> finishers;
+    std::string finisherDescription;
     // Shown for a few seconds after typing an unlock code.
     std::string unlockText;
     Float unlockAlpha = 0.0f;

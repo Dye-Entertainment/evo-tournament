@@ -1070,6 +1070,60 @@ def fireworks():
     return out
 
 
+def pump():
+    # One stroke of a bicycle pump: a rubbery squeak up, then a rushing whoosh of air down.
+    out = []
+    o = Osc()
+    n = samples(0.14)
+    for i in range(n):
+        t = i / n
+        out.append(0.35 * math.sin(math.pi * t) * o.square(sweep(700, 1100, i, n) + 40 * math.sin(i * 0.02)))
+    lp, hp = LowPass(2500), LowPass(500)
+    n = samples(0.26)
+    for i in range(n):
+        t = i / n
+        x = noise()
+        air = lp(x) - hp(x)
+        out.append(math.sin(math.pi * min(1.0, t * 1.4)) * air * 1.3)
+    return out
+
+
+def pop():
+    # A balloon the size of a person going off: a sharp crack, a deep thump and a wet spatter.
+    n = samples(0.9)
+    o, lp, lp2 = Osc(), LowPass(180), LowPass(1500)
+    out = [0.0] * n
+    for i in range(n):
+        t = i / n
+        crack = math.exp(-60 * t) * noise() * 1.5
+        thump = math.exp(-9 * t) * (o.sine(sweep(110, 35, i, n)) + 0.8 * lp(noise()))
+        out[i] = crack + thump
+    splat_rng = random.Random(91)
+    for _ in range(25):
+        start = samples(0.05 + splat_rng.random() * 0.6)
+        length = samples(0.02 + splat_rng.random() * 0.04)
+        gain = 0.15 + 0.3 * splat_rng.random()
+        for k in range(length):
+            if start + k < n:
+                out[start + k] += gain * math.exp(-6 * k / length) * lp2(noise())
+    return out
+
+
+def saber():
+    # A lightsaber igniting: a rising snap into a buzzing, wavering hum.
+    n = samples(0.8)
+    o, o2, o3, lp = Osc(), Osc(), Osc(), LowPass(1800)
+    out = []
+    for i in range(n):
+        t = i / n
+        pitch = 90 + 30 * math.sin(2 * math.pi * 3 * i / RATE)
+        ignite = math.exp(-12 * t) * o3.saw(sweep(300, 1400, i, n))
+        hum = o.saw(pitch) * 0.5 + o2.saw(pitch * 1.505) * 0.35
+        level = min(1.0, t * 20) * (1 - t) ** 0.5
+        out.append(level * lp(hum) * 1.2 + 0.4 * ignite)
+    return out
+
+
 SOUNDS = {
     "rifle": (rifle, 0.55),
     "nova_fire": (nova_fire, 0.8),
@@ -1149,6 +1203,9 @@ SOUNDS = {
     "probe": (probe, 0.8),
     "rocket": (rocket, 0.75),
     "fireworks": (fireworks, 0.95),
+    "pump": (pump, 0.7),
+    "pop": (pop, 0.95),
+    "saber": (saber, 0.6),
 }
 
 if __name__ == "__main__":

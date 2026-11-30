@@ -1250,7 +1250,7 @@ void World::StepDrops(const Float delta_seconds)
                     }
                     else
                     {
-                        drop.kind = static_cast<PickupKind>(static_cast<int>(PickupKind::WEAPON_BEES) + random.NextInt(0, 4));
+                        drop.kind = static_cast<PickupKind>(static_cast<int>(PickupKind::WEAPON_BEES) + random.NextInt(0, 3));
                     }
                     drop.landing = spot;
                     drop.sky = DropSky(spot);

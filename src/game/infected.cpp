@@ -39,7 +39,7 @@ Bool World::SameTeam(const int a, const int b) const
 void World::Infect(const int victim, const int by)
 {
     Player &player = players[victim];
-    if (!player.active || player.infected)
+    if (!player.active || player.infected || (by >= 0 && Untouchable(player)))
     {
         return;
     }

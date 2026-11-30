@@ -60,10 +60,6 @@ const WeaponDef WEAPON_DEFS[WEAPON_COUNT] = {
     // Rolls a bowling ball that flattens everyone in its way.
     {"Strike Cannon", 1.1f, 0, 10, 0, 5, false, 0.0f, 24.0f, 0.0f, 0, 0.0f, 1.0f,
      FVec3{0.3f, 0.5f, 1.0f}, 1, 0.0f, ProjectileKind::BOWLING},
-    // A probe with a tongue on the tip: jab it into someone up close and they shoot off into the sky
-    // like a firework and burst. Out of reach it does nothing at all.
-    {"Rectifier", 0.7f, 0, 6, 0, 3, true, 0.0f, 0.0f, 0.0f, 0, 0.0f, 1.0f,
-     FVec3{1.0f, 0.35f, 0.75f}},
     // Monster guns. Gazer Eye: a charged ray that kills everyone it passes through.
     {"Gazer Eye", 1.6f, 0, 8, 0, 4, true, 0.0f, 0.0f, 0.0f, 0, 0.0f, 1.0f,
      FVec3{1.0f, 0.25f, 0.3f}},
@@ -103,9 +99,9 @@ const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
 };
 
 // Magazine size and reload time per weapon (in WeaponId order): the stronger, the slower.
-constexpr Int16 MAGAZINES[WEAPON_COUNT] = {30, 4, 3, 6, 40, 6, 2, 3, 5, 3, 1, 4, 4, 4, 2, 3, 2, 2, 1, 2, 2};
+constexpr Int16 MAGAZINES[WEAPON_COUNT] = {30, 4, 3, 6, 40, 6, 2, 3, 5, 3, 1, 4, 4, 4, 2, 3, 2, 1, 2, 2};
 constexpr Float RELOAD_TIMES[WEAPON_COUNT] = {1.2f, 2.0f, 2.6f, 2.0f, 2.4f, 1.8f, 2.2f, 2.4f, 1.8f, 2.2f, 4.0f,
-                                              2.2f, 2.4f, 2.4f, 3.2f, 3.0f, 3.0f, 2.8f, 4.5f, 3.5f, 3.8f};
+                                              2.2f, 2.4f, 2.4f, 3.2f, 3.0f, 3.0f, 4.5f, 3.5f, 3.8f};
 
 constexpr Float GAZE_CHARGE = 0.7f;
 constexpr Float BUDDY_SPEED = 7.5f;
@@ -231,7 +227,7 @@ const Char *DamageSourceName(const DamageSource source)
     case DamageSource::CLUCKER:
         return "CLUCK";
     case DamageSource::MELEE:
-        return "BLADE";
+        return "LIGHTSABER";
     case DamageSource::SQUASH:
         return "SQUASH";
     case DamageSource::SHATTER:
@@ -246,6 +242,8 @@ const Char *DamageSourceName(const DamageSource source)
         return "STRIKE";
     case DamageSource::RECTIFIER:
         return "RECTIFIED";
+    case DamageSource::PUMP:
+        return "PUMPED";
     case DamageSource::GAZE:
         return "GAZER EYE";
     case DamageSource::BUDDY:
@@ -280,7 +278,8 @@ Bool IsExplosive(const DamageSource source)
            source == DamageSource::CLUCKER || source == DamageSource::BOOMER || source == DamageSource::METEOR ||
            source == DamageSource::THUMPER || source == DamageSource::ANVIL || source == DamageSource::STOMP ||
            source == DamageSource::RAMPAGE || source == DamageSource::BOWLING || source == DamageSource::DEVOUR ||
-           source == DamageSource::GAZE || source == DamageSource::BUDDY || source == DamageSource::JELLY;
+           source == DamageSource::GAZE || source == DamageSource::BUDDY || source == DamageSource::JELLY ||
+           source == DamageSource::PUMP;
 }
 
 FVec3 DamageSourceColor(const DamageSource source)
@@ -307,7 +306,15 @@ FVec3 DamageSourceColor(const DamageSource source)
     }
     if (source == DamageSource::MELEE)
     {
-        return {1.0f, 0.3f, 0.3f};
+        return FinisherColor(FinisherId::SABER);
+    }
+    if (source == DamageSource::RECTIFIER)
+    {
+        return FinisherColor(FinisherId::RECTIFIER);
+    }
+    if (source == DamageSource::PUMP)
+    {
+        return FinisherColor(FinisherId::PUMP);
     }
     if (source == DamageSource::SQUASH)
     {
@@ -339,6 +346,99 @@ FVec3 DamageSourceColor(const DamageSource source)
         break;
     }
     return GetWeaponDef(static_cast<WeaponId>(source)).color;
+}
+
+const Char *FinisherName(const FinisherId finisher)
+{
+    switch (finisher)
+    {
+    case FinisherId::RECTIFIER:
+        return "RECTIFIER";
+    case FinisherId::PUMP:
+        return "AIR PUMP";
+    default:
+        return "LIGHTSABER";
+    }
+}
+
+const Char *FinisherDescription(const FinisherId finisher)
+{
+    switch (finisher)
+    {
+    case FinisherId::RECTIFIER:
+        return "A probe with a tongue on the tip. Up the behind it goes, and off they fly like a firework.";
+    case FinisherId::PUMP:
+        return "A hose down the throat and five big pumps: they swell up like a balloon until they pop.";
+    default:
+        return "Four quick slashes take the arms and legs off, one by one, before the torso drops.";
+    }
+}
+
+FVec3 FinisherColor(const FinisherId finisher)
+{
+    switch (finisher)
+    {
+    case FinisherId::RECTIFIER:
+        return {1.0f, 0.35f, 0.75f};
+    case FinisherId::PUMP:
+        return {0.35f, 0.75f, 1.0f};
+    default:
+        return {1.0f, 0.3f, 0.3f};
+    }
+}
+
+Float FinisherSeconds(const FinisherId finisher)
+{
+    switch (finisher)
+    {
+    case FinisherId::RECTIFIER:
+        // The stab, then the fuse fizzing until lift-off.
+        return RECTIFIER_STAB + 0.55f;
+    case FinisherId::PUMP:
+        return PUMP_HOSE + PUMP_STROKE * static_cast<Float>(PUMP_STROKES) + 0.25f;
+    default:
+        // The four cuts, the torso dropping, a beat.
+        return SABER_FIRST_CUT + SABER_CUT_GAP * static_cast<Float>(LIMB_COUNT - 1) + 0.6f;
+    }
+}
+
+UInt8 SeveredLimbs(const Float finish_time)
+{
+    UInt8 severed = 0;
+    for (int limb = 0; limb < LIMB_COUNT; ++limb)
+    {
+        if (finish_time >= SABER_FIRST_CUT + SABER_CUT_GAP * static_cast<Float>(limb))
+        {
+            severed = static_cast<UInt8>(severed | (1U << limb));
+        }
+    }
+    return severed;
+}
+
+Float PumpSwell(const Float finish_time)
+{
+    // Each stroke's push swells them a step more.
+    const Float strokes = (finish_time - PUMP_HOSE) / PUMP_STROKE;
+    if (strokes <= 0.0f)
+    {
+        return 0.0f;
+    }
+    const Float whole = std::floor(strokes);
+    const Float part = strokes - whole;
+    const Float pushed = part < 0.5f ? 0.0f : (part - 0.5f) * 2.0f;
+    return math::Clamp((whole + pushed) / static_cast<Float>(PUMP_STROKES), 0.0f, 1.0f);
+}
+
+Float PumpHandle(const Float finish_time)
+{
+    const Float strokes = (finish_time - PUMP_HOSE) / PUMP_STROKE;
+    if (strokes <= 0.0f || strokes >= static_cast<Float>(PUMP_STROKES))
+    {
+        return 0.0f;
+    }
+    // Pull up, then push down hard.
+    const Float part = strokes - std::floor(strokes);
+    return part < 0.5f ? std::sin(part * math::PI) : std::cos((part - 0.5f) * math::PI);
 }
 
 FVec3 PelletDirection(const FVec3 &direction, const UInt32 seed, const int pellet, const Float spread)
@@ -457,8 +557,6 @@ const Char *PickupName(const PickupKind kind)
         return "Poultry Ray";
     case PickupKind::WEAPON_BOWLING:
         return "Strike Cannon";
-    case PickupKind::WEAPON_RECTIFIER:
-        return "Rectifier";
     case PickupKind::WEAPON_GAZE:
         return "Gazer Eye";
     case PickupKind::WEAPON_BUDDY:
@@ -522,6 +620,7 @@ int World::AddPlayer(const std::string &player_name, const PlayerControl control
             // Each bot that joins gets a character of its own (none of the secret ones).
             static UInt32 bots_added = 0;
             player.character = static_cast<UInt8>(BotCharacter(++bots_added * 7919u + static_cast<UInt32>(i)));
+            player.finisher = static_cast<UInt8>(math::GetHash(bots_added * 104729u + 17u) % FINISHER_COUNT);
         }
         player.lastHeard = time;
         player.brain.skill = settings.botSkill;
@@ -540,6 +639,7 @@ void World::RemovePlayer(const int player_id)
     {
         return;
     }
+    EndFinisher(player_id);
     players[player_id] = Player{};
     // Their shots, grenades and mines leave with them, so nobody who takes the slot gets the kills.
     projectiles.erase(std::remove_if(projectiles.begin(), projectiles.end(),
@@ -816,36 +916,6 @@ void World::HostFire(
         shooter.chargeWeapon = shooter.weapon;
         shot.p1 = origin + direction;
         EmitEvent(shot);
-        return;
-    }
-
-    if (shooter.weapon == WeaponId::RECTIFIER)
-    {
-        // A jab, not a shot: only someone within arm's reach (plus the probe) gets rectified.
-        // b carries the victim (plus one) so everyone sees the probe go in.
-        const int target = MeleeTarget(player_id, origin, direction, RECTIFIER_RANGE);
-        if (target >= 0)
-        {
-            shot.p1 = players[target].move.position + FVec3{0.0f, 0.9f, 0.0f};
-            shot.b = static_cast<UInt8>(target + 1);
-        }
-        else
-        {
-            shot.p1 = Trace(origin, direction, RECTIFIER_RANGE, player_id).end;
-        }
-        EmitEvent(shot);
-        if (target >= 0 && !SameTeam(player_id, target) && players[target].rocketTimer <= 0.0f)
-        {
-            StartStatus(target, player_id, StatusKind::ROCKET);
-        }
-        else if (target < 0)
-        {
-            const TraceResult jab = Trace(origin, direction, RECTIFIER_RANGE, player_id);
-            if (jab.hitMonster >= 0)
-            {
-                DamageMonster(static_cast<size_t>(jab.hitMonster), player_id, jab.hitMonster >= MAW_TARGET ? 150 : 250);
-            }
-        }
         return;
     }
 
@@ -1204,6 +1274,9 @@ void World::HostRespawn(const int player_id)
     player.chickenTimer = 0.0f;
     player.rocketTimer = 0.0f;
     player.rocketBy = -1;
+    player.finishTime = -1.0f;
+    player.finishVictim = -1;
+    player.finishBy = -1;
     player.chargeTimer = 0.0f;
     player.power = PowerKind::NONE;
     player.powerTimer = 0.0f;
@@ -1341,6 +1414,15 @@ void World::StepPlayers(
         {
             continue;
         }
+        if (player.finishVictim >= 0)
+        {
+            StepFinisher(i, delta_seconds);
+        }
+        else if (player.finishBy >= 0 && (!players[player.finishBy].active || players[player.finishBy].finishVictim != i))
+        {
+            // Whoever started it is gone.
+            EndFinisher(i);
+        }
         StepPower(i, delta_seconds);
         if (player.chargeTimer > 0.0f && player.alive)
         {
@@ -1421,6 +1503,7 @@ void World::StepPlayers(
 
         if (player.alive && player.move.position.y < -10.0f)
         {
+            EndFinisher(i);
             Kill(i, i, SourceOf(player.weapon), false);
         }
         if (player.alive && player.danceTimer > 0.0f)
@@ -1443,7 +1526,7 @@ Bool World::CanEmote(const Player &player) const
 Bool World::Helpless(const Player &player)
 {
     return player.danceTimer > 0.0f || player.freezeTimer > 0.0f || player.slipTimer > 0.0f ||
-           player.rocketTimer > 0.0f;
+           player.rocketTimer > 0.0f || Finishing(player);
 }
 
 FVec3 World::PlayerEye(const Player &player)
@@ -1597,10 +1680,10 @@ MoveInput World::StatusMove(const Player &player, const MoveInput &input) const
         result.gravityScale = -0.3f;
         result.maxRise = FLOAT_RISE;
     }
-    if (RocketFlying(player))
+    if (player.rocketTimer > 0.0f)
     {
         // Blasting off: straight up and faster all the time, corkscrewing a little like a real rocket.
-        const Float t = RocketAge(player) - ROCKET_FUSE;
+        const Float t = RocketAge(player);
         result.allowWallRun = false;
         result.gravityScale = -2.5f;
         result.maxRise = ROCKET_RISE;
@@ -1686,7 +1769,7 @@ MoveInput World::StatusMove(const Player &player, const MoveInput &input) const
 void World::StartStatus(const int victim, const int attacker, const StatusKind kind)
 {
     Player &player = players[victim];
-    if (!player.active || !player.alive)
+    if (!player.active || !player.alive || Untouchable(player))
     {
         return;
     }
@@ -1759,7 +1842,7 @@ void World::StepStatus(const int player_id, const Float delta_seconds)
         player.rocketTimer -= delta_seconds;
         RayHit ceiling;
         const Bool blocked =
-            RocketAge(player) > ROCKET_FUSE + 0.25f &&
+            RocketAge(player) > 0.25f &&
             arena.RayCast(player.move.position + FVec3{0.0f, PLAYER_HEIGHT - 0.1f, 0.0f}, {0.0f, 1.0f, 0.0f}, 0.5f,
                           ceiling);
         if (player.rocketTimer <= 0.0f || blocked)
@@ -1891,7 +1974,7 @@ int World::MeleeTarget(const int attacker, const FVec3 &origin, const FVec3 &dir
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
         const Player &player = players[i];
-        if (i == attacker || !player.active || !player.alive)
+        if (i == attacker || !player.active || !player.alive || Finishing(player) || player.rocketTimer > 0.0f)
         {
             continue;
         }
@@ -1948,10 +2031,9 @@ Bool World::HostMelee(const int player_id, const FVec3 &origin, const FVec3 &dir
     event.p1 = direction;
     EmitEvent(event);
     const int target = MeleeTarget(player_id, origin, direction);
-    if (target >= 0)
+    if (target >= 0 && !SameTeam(player_id, target))
     {
-        players[target].move.velocity = players[target].move.velocity + direction * 6.0f;
-        Kill(target, player_id, DamageSource::MELEE, false);
+        StartFinisher(player_id, target);
     }
     else
     {
@@ -2124,6 +2206,118 @@ void World::FinishDance(const int dancer)
     blast.kind = ProjectileKind::BASS;
     blast.id = 0;
     Explode(blast, position);
+}
+
+void World::StartFinisher(const int attacker, const int victim)
+{
+    Player &a = players[attacker];
+    Player &v = players[victim];
+    const auto kind = FinisherFromIndex(a.finisher);
+    // The victim is pulled into place in front of the attacker (or, for the Rectifier, with their
+    // back to them), unless there's a wall in the way.
+    FVec3 forward = v.move.position - a.move.position;
+    forward.y = 0.0f;
+    forward = math::GetLength(forward) > 0.05f ? math::GetNormalized(forward)
+                                               : math::GetDirectionFromYawPitch(a.yaw, 0.0f);
+    const Float gap = kind == FinisherId::SABER ? 1.5f : kind == FinisherId::PUMP ? 1.35f : 0.95f;
+    const FVec3 spot = FVec3{a.move.position.x, v.move.position.y, a.move.position.z} + forward * gap;
+    const FVec3 lift{0.0f, 1.0f, 0.0f};
+    if (std::fabs(v.move.position.y - a.move.position.y) < 1.0f && arena.HasLineOfSight(a.move.position + lift, spot + lift))
+    {
+        Warp(victim, spot, FVec3{});
+    }
+    for (Player *player : {&a, &v})
+    {
+        player->finishTime = 0.0f;
+        player->finishKind = static_cast<UInt8>(kind);
+        player->emote = Emote::NONE;
+        player->reloadTimer = 0.0f;
+        player->chargeTimer = 0.0f;
+        player->move.velocity.x = 0.0f;
+        player->move.velocity.z = 0.0f;
+    }
+    a.finishVictim = static_cast<Int8>(victim);
+    a.meleeTime = 10.0f;
+    v.finishBy = static_cast<Int8>(attacker);
+    v.lockTarget = -1;
+    v.danceTimer = 0.0f;
+    v.floatTimer = 0.0f;
+    v.slamming = false;
+    v.freezeTimer = 0.0f;
+    v.slipTimer = 0.0f;
+    v.chickenTimer = 0.0f;
+    v.lastDamageFrom = static_cast<Int16>(attacker);
+    v.lastDamageTime = time;
+    GameEvent event;
+    event.type = EventType::FINISH;
+    event.a = static_cast<UInt8>(attacker);
+    event.b = static_cast<UInt8>(victim);
+    event.c = static_cast<UInt8>(kind);
+    event.p0 = a.move.position;
+    event.p1 = v.move.position;
+    EmitEvent(event);
+}
+
+void World::EndFinisher(const int player_id)
+{
+    if (player_id < 0 || player_id >= MAX_PLAYERS || !Finishing(players[player_id]))
+    {
+        return;
+    }
+    Player &player = players[player_id];
+    const int other = player.finishVictim >= 0 ? player.finishVictim : player.finishBy;
+    for (const int id : {player_id, other})
+    {
+        if (id >= 0 && id < MAX_PLAYERS)
+        {
+            players[id].finishTime = -1.0f;
+            players[id].finishVictim = -1;
+            players[id].finishBy = -1;
+        }
+    }
+    GameEvent event;
+    event.type = EventType::FINISH;
+    event.a = static_cast<UInt8>(player_id);
+    event.b = 255;
+    EmitEvent(event);
+}
+
+void World::StepFinisher(const int attacker, const Float delta_seconds)
+{
+    Player &a = players[attacker];
+    const int victim = a.finishVictim;
+    if (victim < 0 || victim >= MAX_PLAYERS || !players[victim].active || !players[victim].alive ||
+        players[victim].finishBy != attacker)
+    {
+        EndFinisher(attacker);
+        return;
+    }
+    Player &v = players[victim];
+    a.finishTime += delta_seconds;
+    v.finishTime = a.finishTime;
+    const auto kind = FinisherFromIndex(a.finishKind);
+    if (a.finishTime < FinisherSeconds(kind))
+    {
+        return;
+    }
+    // The end: both are let go, and the victim gets what's coming.
+    a.finishTime = v.finishTime = -1.0f;
+    a.finishVictim = -1;
+    v.finishBy = -1;
+    // The attacker's bit of breathing room before swinging again.
+    a.meleeCooldown = std::max(a.meleeCooldown, 0.3f);
+    switch (kind)
+    {
+    case FinisherId::RECTIFIER:
+        StartStatus(victim, attacker, StatusKind::ROCKET);
+        break;
+    case FinisherId::PUMP:
+        Kill(victim, attacker, DamageSource::PUMP, false);
+        break;
+    default:
+        Kill(victim, attacker, DamageSource::MELEE, false);
+        break;
+    }
 }
 
 void World::FinishRocket(const int victim)
@@ -2973,7 +3167,7 @@ void World::Explode(const Projectile &projectile, const FVec3 &position)
 void World::Slip(const int victim, const int attacker, const FVec3 &heading)
 {
     Player &player = players[victim];
-    if (!player.active || !player.alive || player.slipTimer > 0.0f)
+    if (!player.active || !player.alive || player.slipTimer > 0.0f || Untouchable(player))
     {
         return;
     }
@@ -2994,6 +3188,10 @@ void World::Slip(const int victim, const int attacker, const FVec3 &heading)
 void World::ApplyImpulse(const int player_id, const FVec3 &impulse)
 {
     Player &player = players[player_id];
+    if (Untouchable(player))
+    {
+        return;
+    }
     FVec3 push = impulse;
     if (math::GetLength(push) > 3.0f)
     {
@@ -3024,7 +3222,7 @@ void World::Damage(
 )
 {
     Player &player = players[victim];
-    if (!player.alive || match.phase != MatchPhase::PLAYING || amount <= 0)
+    if (!player.alive || match.phase != MatchPhase::PLAYING || amount <= 0 || Untouchable(player))
     {
         return;
     }
@@ -3101,6 +3299,11 @@ void World::Damage(
 void World::Kill(const int victim, int attacker, const DamageSource source, const Bool headshot)
 {
     Player &player = players[victim];
+    if (Untouchable(player))
+    {
+        // Mid-finisher: nothing gets through (the finisher clears this before its own kill).
+        return;
+    }
     if (attacker >= 0 && attacker < MAX_PLAYERS && attacker != victim && SameTeam(attacker, victim))
     {
         // Teammates can't kill each other; knocked into a hazard by one, it's on you.
@@ -3311,8 +3514,6 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
         return give_weapon(WeaponId::POLYMORPH);
     case PickupKind::WEAPON_BOWLING:
         return give_weapon(WeaponId::BOWLING);
-    case PickupKind::WEAPON_RECTIFIER:
-        return give_weapon(WeaponId::RECTIFIER);
     case PickupKind::WEAPON_GAZE:
         return give_weapon(WeaponId::GAZE);
     case PickupKind::WEAPON_BUDDY:

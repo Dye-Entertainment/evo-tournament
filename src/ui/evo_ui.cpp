@@ -153,6 +153,8 @@ Bool EvoUi::Initialize(const std::string &ui_dir)
     display("exhausted", &s.exhausted);
     display("characters", &s.characters);
     display("characterDescription", &s.characterDescription);
+    display("finishers", &s.finishers);
+    display("finisherDescription", &s.finisherDescription);
     display("unlockText", &s.unlockText);
     display("unlockAlpha", &s.unlockAlpha);
     display("skillName", &s.skillName);

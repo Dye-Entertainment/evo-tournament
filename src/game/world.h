@@ -53,11 +53,9 @@ constexpr Float MELEE_SWING = 0.42f;
 constexpr Float MELEE_LUNGE = 7.0f;
 // Poultry Ray: how long a victim stays a chicken. A chicken can't fight back and dies to any hit.
 constexpr Float CHICKEN_SECONDS = 7.0f;
-// Rectifier: a probe that has to be jabbed into someone up close. The victim sizzles on the spot for
-// ROCKET_FUSE seconds, then blasts off skywards and bursts into fireworks when ROCKET_SECONDS run out.
-constexpr Float RECTIFIER_RANGE = 3.0f;
-constexpr Float ROCKET_SECONDS = 2.2f;
-constexpr Float ROCKET_FUSE = 0.5f;
+// Rectifier finisher: once the probe has gone in, the victim blasts off skywards like a firework
+// and bursts after ROCKET_SECONDS.
+constexpr Float ROCKET_SECONDS = 1.7f;
 constexpr Float ROCKET_RISE = 26.0f;
 // Titan power-up: how big the titan grows.
 constexpr Float TITAN_SCALE = 2.2f;
@@ -93,8 +91,6 @@ enum class WeaponId : UInt8
     ANVIL,
     POLYMORPH,
     BOWLING,
-    // Rectifier: jab it into someone up close and they rocket off and burst into fireworks.
-    RECTIFIER,
     // Monster guns, dropped by the monster they're made from.
     // Gazer Eye: charges up, then a ray that goes through everyone in a line.
     GAZE,
@@ -199,7 +195,6 @@ enum class DamageSource : UInt8
     ANVIL,
     POLYMORPH,
     BOWLING,
-    RECTIFIER,
     GAZE,
     BUDDY,
     JELLY,
@@ -208,7 +203,10 @@ enum class DamageSource : UInt8
     LAVA,
     SPIKES,
     MAW,
+    // Finishers: the lightsaber (the original melee blade), the Rectifier and the air pump.
     MELEE,
+    RECTIFIER,
+    PUMP,
     // Stepped on while shrunk.
     SQUASH,
     // Hit hard while frozen.
@@ -298,6 +296,55 @@ FVec3 PowerColor(PowerKind kind);
 [[nodiscard]]
 PowerKind PowerOf(PickupKind kind);
 
+// The melee finisher a player picked in the menu. Landing a melee hit locks both players into its
+// animation: the attacker can't be hurt until it ends, and the victim dies at the end of it.
+enum class FinisherId : UInt8
+{
+    // Four slashes take the limbs off one by one.
+    SABER,
+    // A probe up the behind, then off into the sky like a firework.
+    RECTIFIER,
+    // A hose in the mouth, pumped up until they pop.
+    PUMP,
+    COUNT
+};
+
+constexpr int FINISHER_COUNT = static_cast<int>(FinisherId::COUNT);
+
+[[nodiscard]]
+inline FinisherId FinisherFromIndex(const int index)
+{
+    return index >= 0 && index < FINISHER_COUNT ? static_cast<FinisherId>(index) : FinisherId::SABER;
+}
+[[nodiscard]]
+const Char *FinisherName(FinisherId finisher);
+[[nodiscard]]
+const Char *FinisherDescription(FinisherId finisher);
+[[nodiscard]]
+FVec3 FinisherColor(FinisherId finisher);
+// How long the whole animation runs.
+[[nodiscard]]
+Float FinisherSeconds(FinisherId finisher);
+
+// Lightsaber: the cut that takes off limb n (bit n of SeveredLimbs: right arm, left arm, right
+// leg, left leg) comes this many seconds in; the torso drops once both legs are gone.
+constexpr Float SABER_FIRST_CUT = 0.4f;
+constexpr Float SABER_CUT_GAP = 0.32f;
+constexpr int LIMB_COUNT = 4;
+[[nodiscard]]
+UInt8 SeveredLimbs(Float finish_time);
+// Rectifier: the probe goes in this far in; the rest is the fuse fizzing.
+constexpr Float RECTIFIER_STAB = 0.35f;
+// Air pump: the hose goes in, then this many strokes; how swollen the victim is (0 to 1).
+constexpr Float PUMP_HOSE = 0.35f;
+constexpr int PUMP_STROKES = 5;
+constexpr Float PUMP_STROKE = 0.3f;
+[[nodiscard]]
+Float PumpSwell(Float finish_time);
+// Where the pump handle is during a stroke: 0 pushed down, 1 pulled up.
+[[nodiscard]]
+Float PumpHandle(Float finish_time);
+
 enum class PlayerControl : UInt8
 {
     NONE,
@@ -346,8 +393,9 @@ struct Player
     int peer = -1;
     std::string name;
     UInt8 colorIndex = 0;
-    // Which model the player is drawn as (a CharacterId).
+    // Which model the player is drawn as (a CharacterId), and their melee finisher (a FinisherId).
     UInt8 character = 0;
+    UInt8 finisher = 0;
     MoveState move;
     Float yaw = 0.0f;
     Float pitch = 0.0f;
@@ -405,6 +453,12 @@ struct Player
     // Rectifier: a firework until this runs out, then the fireworks go off. Host: who lit the fuse.
     Float rocketTimer = 0.0f;
     Int8 rocketBy = -1;
+    // A finisher in progress, as the attacker (`finishVictim` set) or the victim (`finishBy` set):
+    // seconds in (negative when none) and which finisher it is.
+    Float finishTime = -1.0f;
+    Int8 finishVictim = -1;
+    Int8 finishBy = -1;
+    UInt8 finishKind = 0;
     // Reloading `reloadWeapon`: seconds left (switching weapons cancels it).
     Float reloadTimer = 0.0f;
     WeaponId reloadWeapon = WeaponId::RIFLE;
@@ -493,6 +547,9 @@ enum class EventType : UInt8
     DANCE,
     // a = player, p0 = origin, p1 = direction: a melee swing
     MELEE,
+    // A melee hit starts a finisher: a = attacker, b = victim, c = FinisherId; p0 and p1 are where
+    // they stand. 255 in b ends one early (a = either of them), as when one of them leaves.
+    FINISH,
     // a = victim, b = attacker, c = StatusKind: a status effect starts
     STATUS,
     // a = shooter, b = target: they swapped places; p0 and p1 are the two positions
@@ -787,18 +844,27 @@ class World final
     // The player in melee reach of `origin` along `direction` (within `range`), or -1.
     [[nodiscard]]
     int MeleeTarget(int attacker, const FVec3 &origin, const FVec3 &direction, Float range = MELEE_RANGE) const;
-    // Seconds since a Rectifier victim was probed (only meaningful while `rocketTimer` runs).
+    // Seconds since a Rectifier victim took off (only meaningful while `rocketTimer` runs).
     [[nodiscard]]
     static Float RocketAge(const Player &player)
     {
         return ROCKET_SECONDS - player.rocketTimer;
     }
-    // Past the fuse and flying.
+    // In a finisher, either end of it: locked into the animation.
     [[nodiscard]]
-    static Bool RocketFlying(const Player &player)
+    static Bool Finishing(const Player &player)
     {
-        return player.rocketTimer > 0.0f && RocketAge(player) >= ROCKET_FUSE;
+        return player.finishTime >= 0.0f;
     }
+    // Can't be hurt, killed, knocked about or given a status: the attacker in a finisher (and the
+    // victim, who's spoken for).
+    [[nodiscard]]
+    static Bool Untouchable(const Player &player)
+    {
+        return Finishing(player);
+    }
+    // Clears a finisher on both players (when one of them leaves or dies some other way).
+    void EndFinisher(int player_id);
     // Can't move, fire or act: dancing or frozen.
     [[nodiscard]]
     static Bool Helpless(const Player &player);
@@ -979,8 +1045,12 @@ class World final
     void StartDance(int victim, int attacker);
     // The dance is over: the dancer goes off like a bomb.
     void FinishDance(int dancer);
-    // A Rectifier victim's fuse runs out: they burst into fireworks.
+    // A Rectifier victim's flight is over: they burst into fireworks.
     void FinishRocket(int victim);
+    // A melee hit landed: locks attacker and victim into the attacker's finisher.
+    void StartFinisher(int attacker, int victim);
+    // Runs finishers along (host): their deaths, the Rectifier launch.
+    void StepFinisher(int attacker, Float delta_seconds);
     UInt16 SpawnProjectile(int owner, ProjectileKind kind, const FVec3 &position, const FVec3 &velocity, Float life);
     void ApplyImpulse(int player_id, const FVec3 &impulse);
     [[nodiscard]]

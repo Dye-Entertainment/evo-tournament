@@ -194,6 +194,25 @@ class GameScene final : public core::Scene
     void DrawReload(const Player &player, const FVec3 &position, Float progress);
     // The Maw's head, as the Maw power-up's pickup icon.
     void DrawMawHead(const FVec3 &position, Float yaw, Float pitch, Float scale);
+    // The finisher tools. The probe's tongue wags; `extend` slides the pump's handle out (0 to 1).
+    void DrawProbe(const FVec3 &position, Float yaw, Float pitch, Float scale);
+    void DrawPump(const FVec3 &position, Float yaw, Float pitch, Float scale, Float extend);
+    // A finisher's tool held from `grip` pointing at `tip` (the lightsaber is a blade of light).
+    void DrawMeleeTool(FinisherId finisher, const FVec3 &grip, const FVec3 &tip, Float scale, Float glow = 1.0f);
+    // The finisher partner of a player in one (or nullptr); the finisher preview supplies its own.
+    [[nodiscard]]
+    const Player *FinishPartner(const Player &player) const;
+    // Clients: a finisher is over (or was cut short); lets both players go.
+    void ClearFinisher(int player_id);
+    void SelectFinisher(FinisherId picked);
+    // Clients: runs a player's finisher clock along.
+    void AdvanceFinisher(int player_id, Float delta_seconds);
+    // Sounds and effects as finishers pass their moments (cuts, the stab, pump strokes).
+    void UpdateFinisherEffects(int player_id);
+    // Which way a player in a finisher faces: the attacker at the victim, the victim at the
+    // attacker (or away, for the Rectifier).
+    [[nodiscard]]
+    Float FinishYaw(const Player &player, Float fallback) const;
     void DrawPickups();
     void DrawJumpPads();
     void DrawProjectiles();
@@ -257,8 +276,12 @@ class GameScene final : public core::Scene
     Float realTime = 0.0f;
     Float shake = 0.0f;
     Float recoil = 0.0f;
-    // Rectifier jab in first person: runs from 1 down to 0.
-    Float jab = 0.0f;
+    // The local player's finisher pick (a FinisherId), saved in the settings.
+    FinisherId finisher = FinisherId::SABER;
+    // Finisher preview (EVO_FINISHERS): the pair being drawn.
+    const Player *previewPartner = nullptr;
+    // Each player's finisher clock last frame, to fire its sounds and effects as it passes them.
+    std::array<Float, MAX_PLAYERS> lastFinishTime{};
     // Cycles the colors of Rectifier victims' spark trails.
     UInt32 trailColor = 0;
     Float landDip = 0.0f;

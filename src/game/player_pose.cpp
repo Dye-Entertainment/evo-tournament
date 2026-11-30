@@ -297,27 +297,10 @@ void Floating(PlayerPose &pose, const Float t)
     pose.roll = 0.15f * std::sin(t * 2.3f);
 }
 
-// Rectified. On the fuse: clutching their behind and hopping about. Flying: stiff as a rocket, arms
-// straight up and feet together, spinning faster and faster.
-void Rocketing(PlayerPose &pose, const Float age)
+// Rectified and flying: stiff as a rocket, arms straight up and feet together, spinning faster
+// and faster.
+void Rocketing(PlayerPose &pose, const Float t)
 {
-    if (age < ROCKET_FUSE)
-    {
-        const Float hop = std::fabs(std::sin(age * 18.0f));
-        for (int s = 0; s < 2; ++s)
-        {
-            const Float side = s == 0 ? 1.0f : -1.0f;
-            pose.hand[s] = {0.22f * side, 0.95f, -0.28f};
-            pose.elbowSet[s] = true;
-            pose.elbow[s] = {0.42f * side, 1.15f, -0.12f};
-            pose.foot[s] = {0.15f * side, 0.04f + 0.18f * hop * (s == 0 ? 1.0f : 0.4f), 0.05f};
-        }
-        pose.lift = 0.12f * hop;
-        pose.headNod = -0.35f;
-        pose.headTilt = 0.2f * std::sin(age * 20.0f);
-        return;
-    }
-    const Float t = age - ROCKET_FUSE;
     for (int s = 0; s < 2; ++s)
     {
         const Float side = s == 0 ? 1.0f : -1.0f;
@@ -326,6 +309,140 @@ void Rocketing(PlayerPose &pose, const Float age)
     }
     pose.headNod = 0.25f;
     pose.spin = t * (8.0f + 10.0f * t);
+}
+
+// Lightsaber finisher, attacking: four slashes, high right, high left, low right, low left, each
+// landing on its cut time, then a flourish with the blade held up.
+void SaberAttack(PlayerPose &pose, const Float t)
+{
+    const int cut = std::clamp(static_cast<int>(std::floor((t - SABER_FIRST_CUT + 0.22f) / SABER_CUT_GAP)), 0,
+                               LIMB_COUNT - 1);
+    const Float at = SABER_FIRST_CUT + SABER_CUT_GAP * static_cast<Float>(cut);
+    const Float u = Smooth((t - (at - 0.2f)) / 0.28f);
+    const Float side = cut % 2 == 0 ? 1.0f : -1.0f;
+    const Bool low = cut >= 2;
+    if (low)
+    {
+        Crouch(pose, 0.28f);
+    }
+    const Float height = low ? 0.78f : 1.32f;
+    FVec3 hand{side * (0.45f - 0.9f * u), height + 0.28f * (1.0f - u), 0.42f};
+    FVec3 sweep{side * (0.7f - 1.4f * u), 0.2f - 0.3f * u, 1.0f};
+    const Float done = Smooth((t - (SABER_FIRST_CUT + SABER_CUT_GAP * static_cast<Float>(LIMB_COUNT - 1) + 0.15f)) / 0.3f);
+    if (done > 0.0f)
+    {
+        // Rise up out of the last cut and hold the blade high.
+        hand = Lerp(hand, FVec3{-0.25f, 1.55f, 0.3f}, done);
+        sweep = Lerp(sweep, FVec3{0.1f, 1.0f, 0.2f}, done);
+    }
+    pose.hand[1] = hand;
+    pose.hand[0] = hand + FVec3{0.12f, -0.1f, -0.06f};
+    pose.spin += -side * (0.35f - 0.7f * u) * (1.0f - done);
+    BendUpper(pose, low ? 0.35f : 0.1f, 0.0f);
+    pose.blade = true;
+    pose.bladeTip = pose.hand[1] + math::GetNormalized(sweep) * 1.05f;
+}
+
+// Lightsaber finisher, on the receiving end: reeling from each cut; once the legs are gone the
+// torso drops to the floor.
+void SaberVictim(PlayerPose &pose, const Float t)
+{
+    const UInt8 severed = SeveredLimbs(t);
+    const Float since = std::fmod(std::max(0.0f, t - SABER_FIRST_CUT), SABER_CUT_GAP);
+    const Float jolt = std::exp(-since * 12.0f) * (t >= SABER_FIRST_CUT ? 1.0f : 0.0f);
+    for (int s = 0; s < 2; ++s)
+    {
+        const Float side = s == 0 ? 1.0f : -1.0f;
+        pose.hand[s] = {0.55f * side, 1.35f + 0.25f * std::sin(t * 14.0f + static_cast<Float>(s)), 0.25f};
+        pose.foot[s] = {0.2f * side, 0.04f, 0.0f};
+    }
+    pose.headNod = -0.2f - 0.3f * jolt;
+    pose.roll = 0.25f * jolt * std::sin(t * 9.0f);
+    BendUpper(pose, -0.25f * jolt, 0.0f);
+    if ((severed & 0x0C) == 0x0C)
+    {
+        const Float last = SABER_FIRST_CUT + SABER_CUT_GAP * static_cast<Float>(LIMB_COUNT - 1);
+        pose.lift = -0.84f * Smooth((t - last) / 0.15f);
+        pose.headNod = -0.5f;
+    }
+    pose.severed = severed;
+}
+
+// Rectifier finisher, attacking: both hands on the probe, a jab up into the behind in front, then
+// a wiggle while the fuse fizzes.
+void RectifierAttack(PlayerPose &pose, const Float t)
+{
+    const Float jab = Smooth((t - 0.12f) / (RECTIFIER_STAB - 0.12f));
+    const Float wiggle = t > RECTIFIER_STAB ? 0.03f * std::sin(t * 40.0f) : 0.0f;
+    const FVec3 hand{0.05f + wiggle, 1.0f, 0.2f + 0.28f * jab};
+    pose.hand[1] = hand;
+    pose.hand[0] = hand + FVec3{0.14f, -0.02f, -0.12f};
+    BendUpper(pose, 0.15f + 0.15f * jab, 0.0f);
+    pose.blade = true;
+    pose.bladeTip = pose.hand[1] + math::GetNormalized(FVec3{0.0f, 0.12f, 1.0f}) * 0.7f;
+    pose.headNod = -0.2f;
+}
+
+// Rectifier finisher, on the receiving end: standing there, a jolt when it goes in, then clutching
+// their behind and hopping about while the fuse fizzes.
+void RectifierVictim(PlayerPose &pose, const Float t)
+{
+    if (t < RECTIFIER_STAB)
+    {
+        return;
+    }
+    const Float age = t - RECTIFIER_STAB;
+    const Float jolt = std::exp(-age * 10.0f);
+    const Float hop = std::fabs(std::sin(age * 18.0f));
+    for (int s = 0; s < 2; ++s)
+    {
+        const Float side = s == 0 ? 1.0f : -1.0f;
+        pose.hand[s] = Lerp(FVec3{0.22f * side, 0.95f, -0.28f}, FVec3{0.5f * side, 2.0f, 0.1f}, jolt);
+        pose.elbowSet[s] = true;
+        pose.elbow[s] = {0.42f * side, 1.15f, -0.12f};
+        pose.foot[s] = {0.15f * side, 0.04f + 0.18f * hop * (s == 0 ? 1.0f : 0.4f), 0.05f};
+    }
+    pose.lift = 0.12f * hop + 0.35f * jolt;
+    pose.headNod = -0.35f + 0.6f * jolt;
+    pose.headTilt = 0.2f * std::sin(age * 20.0f);
+}
+
+// Air pump finisher, attacking: the pump stands on the floor in front; both hands on the T-bar,
+// pulling it up and slamming it down, leaning into every stroke.
+void PumpAttack(PlayerPose &pose, const Float t)
+{
+    const Float handle = PumpHandle(t);
+    pose.pumpHandle = handle;
+    const Float push = 1.0f - handle;
+    Crouch(pose, 0.12f * push * (t > PUMP_HOSE ? 1.0f : 0.0f));
+    BendUpper(pose, 0.25f + 0.2f * push, 0.0f);
+    const Float bar = 1.08f + 0.54f * handle;
+    pose.hand[0] = {0.13f, bar, 0.5f};
+    pose.hand[1] = {-0.13f, bar, 0.5f};
+    if (t < PUMP_HOSE)
+    {
+        // Feeding the hose in first.
+        pose.hand[1] = Lerp(pose.hand[1], FVec3{-0.15f, 1.5f, 0.75f}, std::sin(t / PUMP_HOSE * math::PI));
+    }
+    pose.headNod = -0.25f;
+}
+
+// Air pump finisher, on the receiving end: puffing up like a balloon, arms and legs forced out
+// stiff, rising onto tiptoe and starting to float.
+void PumpVictim(PlayerPose &pose, const Float t)
+{
+    const Float swell = PumpSwell(t);
+    const Float wobble = std::sin(t * 35.0f) * 0.05f * swell;
+    for (int s = 0; s < 2; ++s)
+    {
+        const Float side = s == 0 ? 1.0f : -1.0f;
+        pose.hand[s] = Lerp(FVec3{0.45f * side, 1.2f, 0.2f}, FVec3{0.75f * side, 1.3f + wobble, 0.0f}, swell);
+        pose.foot[s] = Lerp(FVec3{0.15f * side, 0.04f, 0.0f}, FVec3{0.32f * side, 0.12f, 0.0f}, swell);
+    }
+    pose.headNod = 0.35f * Smooth(t / PUMP_HOSE);
+    pose.swell = swell;
+    pose.scale *= 1.0f + 0.85f * swell + wobble;
+    pose.lift = 0.25f * swell;
 }
 
 void Frozen(PlayerPose &pose)
@@ -381,7 +498,25 @@ PlayerPose ComputePose(const Player &player)
     const FVec3 aim{0.0f, std::sin(pitch), std::cos(pitch)};
     pose.gun = FVec3{0.26f, 1.27f, 0.0f} + aim * 0.3f;
 
-    if (player.rocketTimer > 0.0f)
+    if (World::Finishing(player))
+    {
+        pose.showGun = false;
+        const Float t = player.finishTime;
+        const Bool attacking = player.finishVictim >= 0;
+        switch (FinisherFromIndex(player.finishKind))
+        {
+        case FinisherId::RECTIFIER:
+            attacking ? RectifierAttack(pose, t) : RectifierVictim(pose, t);
+            break;
+        case FinisherId::PUMP:
+            attacking ? PumpAttack(pose, t) : PumpVictim(pose, t);
+            break;
+        default:
+            attacking ? SaberAttack(pose, t) : SaberVictim(pose, t);
+            break;
+        }
+    }
+    else if (player.rocketTimer > 0.0f)
     {
         pose.showGun = false;
         Rocketing(pose, World::RocketAge(player));
@@ -516,6 +651,21 @@ PlayerPose ComputePose(const Player &player)
         }
         pose.elbow[s] = Bend(pose.shoulder[s], pose.hand[s], UPPER_ARM, FOREARM, elbow_hint);
         pose.knee[s] = Bend(pose.hip[s], pose.foot[s], THIGH, SHIN, FVec3{0.08f * side, 0.0f, 1.0f});
+    }
+    // Cut-off limbs shrink to stumps at the shoulder or hip.
+    for (int s = 0; s < 2; ++s)
+    {
+        if ((pose.severed & (1U << s)) != 0)
+        {
+            const FVec3 out = math::GetNormalized(pose.shoulder[s] - pose.neck + FVec3{0.0f, -0.3f, 0.0f});
+            pose.elbow[s] = pose.shoulder[s] + out * 0.04f;
+            pose.hand[s] = pose.shoulder[s] + out * 0.08f;
+        }
+        if ((pose.severed & (1U << (2 + s))) != 0)
+        {
+            pose.knee[s] = pose.hip[s] + FVec3{0.0f, -0.04f, 0.0f};
+            pose.foot[s] = pose.hip[s] + FVec3{0.0f, -0.08f, 0.01f};
+        }
     }
     return pose;
 }

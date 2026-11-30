@@ -219,21 +219,6 @@ std::vector<Part> WeaponParts(const WeaponId weapon)
             {{-0.04f, 0.05f, 0.29f}, {0.03f, 0.03f, 0.03f}, DARK, 0.0f, MeshShape::SPHERE},
             {{0.0f, -0.13f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
         };
-    case WeaponId::RECTIFIER:
-        // A probe: a chunky purple handle with a glowing guard ring, a long chrome rod, a glowing
-        // bulb on the end and a pink tongue lolling out of the bulb. Parts 6 to 8 are the tongue
-        // (DrawWeaponModel wags them).
-        return {
-            {{0.0f, -0.1f, -0.13f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.0f, -0.07f}, {0.1f, 0.1f, 0.24f}, {0.32f, 0.16f, 0.4f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.06f}, {0.17f, 0.17f, 0.035f}, color, 0.9f, MeshShape::SPHERE},
-            {{0.0f, 0.0f, 0.23f}, {0.035f, 0.035f, 0.32f}, {0.8f, 0.8f, 0.86f}, 0.15f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.4f}, {0.085f, 0.085f, 0.1f}, color, 1.0f, MeshShape::SPHERE},
-            {{0.0f, 0.058f, -0.07f}, {0.03f, 0.02f, 0.03f}, {0.4f, 1.0f, 0.5f}, 1.0f, MeshShape::SPHERE},
-            {{0.0f, -0.03f, 0.48f}, {0.065f, 0.016f, 0.13f}, {0.92f, 0.22f, 0.28f}, 0.15f, MeshShape::CUBE},
-            {{0.0f, -0.042f, 0.54f}, {0.066f, 0.04f, 0.045f}, {0.92f, 0.22f, 0.28f}, 0.15f, MeshShape::SPHERE},
-            {{0.0f, -0.021f, 0.48f}, {0.01f, 0.004f, 0.11f}, {0.5f, 0.06f, 0.12f}, 0.0f, MeshShape::CUBE},
-        };
     case WeaponId::RAIL:
         return {
             {{0.0f, 0.0f, -0.02f}, {0.06f, 0.08f, 0.56f}, {0.22f, 0.17f, 0.28f}, 0.0f, MeshShape::CUBE},
@@ -255,6 +240,41 @@ std::vector<Part> WeaponParts(const WeaponId weapon)
             {{0.0f, -0.06f, 0.1f}, {0.04f, 0.08f, 0.06f}, color * 0.5f, 0.3f, MeshShape::CUBE},
         };
     }
+}
+
+// The Rectifier: a chunky purple handle with a glowing guard ring, a long chrome rod, a glowing
+// bulb on the end and a red tongue lolling out of the bulb. Parts 6 to 8 are the tongue (DrawProbe
+// wags them). Gun space: the tip points along +z.
+std::vector<Part> ProbeParts()
+{
+    const FVec3 color = FinisherColor(FinisherId::RECTIFIER);
+    return {
+        {{0.0f, -0.1f, -0.13f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+        {{0.0f, 0.0f, -0.07f}, {0.1f, 0.1f, 0.24f}, {0.32f, 0.16f, 0.4f}, 0.0f, MeshShape::CUBE},
+        {{0.0f, 0.0f, 0.06f}, {0.17f, 0.17f, 0.035f}, color, 0.9f, MeshShape::SPHERE},
+        {{0.0f, 0.0f, 0.23f}, {0.035f, 0.035f, 0.32f}, {0.8f, 0.8f, 0.86f}, 0.15f, MeshShape::CUBE},
+        {{0.0f, 0.0f, 0.4f}, {0.085f, 0.085f, 0.1f}, color, 1.0f, MeshShape::SPHERE},
+        {{0.0f, 0.058f, -0.07f}, {0.03f, 0.02f, 0.03f}, {0.4f, 1.0f, 0.5f}, 1.0f, MeshShape::SPHERE},
+        {{0.0f, -0.03f, 0.48f}, {0.065f, 0.016f, 0.13f}, {0.92f, 0.22f, 0.28f}, 0.15f, MeshShape::CUBE},
+        {{0.0f, -0.042f, 0.54f}, {0.066f, 0.04f, 0.045f}, {0.92f, 0.22f, 0.28f}, 0.15f, MeshShape::SPHERE},
+        {{0.0f, -0.021f, 0.48f}, {0.01f, 0.004f, 0.11f}, {0.5f, 0.06f, 0.12f}, 0.0f, MeshShape::CUBE},
+    };
+}
+
+// The air pump: a fat red barrel with a pressure gauge, a plunger rod out of the back and a
+// T-handle on it. Parts 4 and 5 are the rod and the handle (DrawPump slides them out). Gun space:
+// the barrel's foot points along +z, the handle sticks out along -z.
+std::vector<Part> PumpParts()
+{
+    const FVec3 red{0.85f, 0.16f, 0.12f};
+    return {
+        {{0.0f, 0.0f, 0.0f}, {0.15f, 0.15f, 0.52f}, red, 0.05f, MeshShape::CUBE},
+        {{0.0f, 0.0f, 0.27f}, {0.26f, 0.06f, 0.06f}, DARK, 0.0f, MeshShape::CUBE},
+        {{0.085f, 0.0f, 0.08f}, {0.03f, 0.09f, 0.09f}, {0.95f, 0.95f, 0.9f}, 0.3f, MeshShape::SPHERE},
+        {{0.0f, 0.0f, -0.27f}, {0.17f, 0.17f, 0.04f}, DARK, 0.0f, MeshShape::CUBE},
+        {{0.0f, 0.0f, -0.33f}, {0.03f, 0.03f, 0.14f}, {0.8f, 0.8f, 0.86f}, 0.15f, MeshShape::CUBE},
+        {{0.0f, 0.0f, -0.41f}, {0.32f, 0.05f, 0.05f}, {0.15f, 0.15f, 0.18f}, 0.0f, MeshShape::CUBE},
+    };
 }
 
 // The Maw's head (the Maw power-up's pickup icon): long snout, rows of teeth, yellow eyes, flicking tongue.
@@ -379,10 +399,6 @@ ReloadLook ReloadLookFor(const WeaponId weapon)
     case WeaponId::BOWLING:
         return look(S::FEED, {0.0f, 0.0f, 0.2f}, {0.0f, 1.0f, 0.4f}, {0.2f, 0.2f, 0.2f}, {0.05f, 0.06f, 0.12f}, 0.0f,
                     BALL, (1U << 2) | (1U << 3) | (1U << 4), 1, 0.6f, 0.0f);
-    case WeaponId::RECTIFIER:
-        // A fresh glowing bulb (tongue and all) popped onto the end of the rod.
-        return look(S::CELL, {0.0f, 0.0f, 0.4f}, {0.0f, 0.6f, 1.0f}, {0.085f, 0.085f, 0.1f}, color, 1.0f, BALL,
-                    (1U << 4) | (1U << 6) | (1U << 7) | (1U << 8), 1, 0.3f, 0.25f);
     case WeaponId::GAZE:
         // A fresh iris rolls into the eye.
         return look(S::CELL, {0.0f, 0.02f, 0.225f}, {0.0f, 0.3f, 1.0f}, {0.14f, 0.14f, 0.04f}, color, 0.8f, BALL,
@@ -436,8 +452,6 @@ Float MuzzleDistance(const WeaponId weapon)
         return 0.16f;
     case WeaponId::BOWLING:
         return 0.3f;
-    case WeaponId::RECTIFIER:
-        return 0.48f;
     case WeaponId::GAZE:
     case WeaponId::BUDDY:
     case WeaponId::JELLY:
@@ -478,8 +492,25 @@ void GameScene::DrawWeaponModel(
         {
             continue;
         }
+        const FVec3 offset = part.offset;
+        const FVec3 center =
+            position + (right * (offset.x * scale) + up * (offset.y * scale) + forward * (offset.z * scale));
+        renderer.DrawShape(
+            part.shape, center, part.size * scale, part.color, part.emissive, yaw, pitch
+        );
+    }
+}
+
+void GameScene::DrawProbe(const FVec3 &position, const Float yaw, const Float pitch, const Float scale)
+{
+    const FVec3 forward = math::GetDirectionFromYawPitch(yaw, pitch);
+    const FVec3 right = RightXZ(yaw);
+    const FVec3 up = math::GetCrossProduct(forward, right);
+    UInt32 index = 0;
+    for (const Part &part : ProbeParts())
+    {
         FVec3 offset = part.offset;
-        if (weapon == WeaponId::RECTIFIER && here >= 6)
+        if (index++ >= 6)
         {
             // The tongue wags side to side and flicks up and down.
             offset.x += std::sin(realTime * 11.0f) * 0.014f;
@@ -487,10 +518,106 @@ void GameScene::DrawWeaponModel(
         }
         const FVec3 center =
             position + (right * (offset.x * scale) + up * (offset.y * scale) + forward * (offset.z * scale));
-        renderer.DrawShape(
-            part.shape, center, part.size * scale, part.color, part.emissive, yaw, pitch
-        );
+        renderer.DrawShape(part.shape, center, part.size * scale, part.color, part.emissive, yaw, pitch);
     }
+}
+
+void GameScene::DrawPump(const FVec3 &position, const Float yaw, const Float pitch, const Float scale,
+                         const Float extend)
+{
+    const FVec3 forward = math::GetDirectionFromYawPitch(yaw, pitch);
+    const FVec3 right = RightXZ(yaw);
+    const FVec3 up = math::GetCrossProduct(forward, right);
+    UInt32 index = 0;
+    for (const Part &part : PumpParts())
+    {
+        FVec3 offset = part.offset;
+        FVec3 size = part.size;
+        const UInt32 here = index++;
+        if (here == 4)
+        {
+            // The rod grows out of the barrel as the handle is pulled.
+            size.z += 0.34f * extend;
+            offset.z -= 0.17f * extend;
+        }
+        else if (here == 5)
+        {
+            offset.z -= 0.34f * extend;
+        }
+        const FVec3 center =
+            position + (right * (offset.x * scale) + up * (offset.y * scale) + forward * (offset.z * scale));
+        renderer.DrawShape(part.shape, center, size * scale, part.color, part.emissive, yaw, pitch);
+    }
+}
+
+void GameScene::DrawMeleeTool(const FinisherId tool, const FVec3 &grip, const FVec3 &tip, const Float scale,
+                              const Float glow)
+{
+    const FVec3 along = tip - grip;
+    if (math::GetLength(along) < 0.001f)
+    {
+        return;
+    }
+    Float yaw = 0.0f;
+    Float pitch = 0.0f;
+    math::GetYawPitchFromDirection(along, yaw, pitch);
+    switch (tool)
+    {
+    case FinisherId::RECTIFIER:
+        DrawProbe(grip, yaw, pitch, 1.8f * scale);
+        break;
+    case FinisherId::PUMP:
+        // Swung like a club, barrel first.
+        DrawPump(grip + math::GetNormalized(along) * (0.3f * scale), yaw, pitch, 1.2f * scale, 0.0f);
+        break;
+    default:
+    {
+        // A lightsaber: a dark hilt and a hot red blade with a white core and a glow.
+        const FVec3 color = FinisherColor(FinisherId::SABER);
+        const FVec3 direction = math::GetNormalized(along);
+        renderer.DrawShape(MeshShape::CUBE, grip - direction * (0.06f * scale), FVec3{0.07f, 0.07f, 0.18f} * scale,
+                           {0.15f, 0.15f, 0.18f}, 0.0f, yaw, pitch);
+        renderer.DrawBeam(grip, tip, 0.07f * scale, color, 1.0f);
+        renderer.DrawBeam(grip, tip, 0.025f * scale, {1.0f, 0.9f, 0.85f}, 1.0f);
+        renderer.DrawGlow((grip + tip) * 0.5f, 0.6f * scale, color, 0.4f * glow);
+        break;
+    }
+    }
+}
+
+const Player *GameScene::FinishPartner(const Player &player) const
+{
+    if (previewPartner != nullptr)
+    {
+        return previewPartner;
+    }
+    const int other = player.finishVictim >= 0 ? player.finishVictim : player.finishBy;
+    if (!World::Finishing(player) || other < 0 || other >= MAX_PLAYERS || !world.players[other].active)
+    {
+        return nullptr;
+    }
+    return &world.players[other];
+}
+
+Float GameScene::FinishYaw(const Player &player, const Float fallback) const
+{
+    const Player *partner = FinishPartner(player);
+    if (partner == nullptr)
+    {
+        return fallback;
+    }
+    const FVec3 to = partner->renderPosition - player.renderPosition;
+    if (LengthXZ(to) < 0.05f)
+    {
+        return fallback;
+    }
+    Float yaw = std::atan2(to.x, to.z);
+    if (player.finishBy >= 0 && FinisherFromIndex(player.finishKind) == FinisherId::RECTIFIER)
+    {
+        // Bent over with their back to it.
+        yaw += math::PI;
+    }
+    return yaw;
 }
 
 FVec3 GameScene::ViewmodelMuzzle() const
@@ -519,11 +646,9 @@ void GameScene::DrawViewmodel()
     const Float sway = std::sin(bobPhase) * 0.012f * math::Clamp(speed / 9.5f, 0.0f, 1.0f);
     const Float lift =
         std::fabs(std::cos(bobPhase)) * 0.01f * math::Clamp(speed / 9.5f, 0.0f, 1.0f);
-    // The Rectifier is jabbed, not fired: the probe thrusts forward and back.
-    const Float thrust = std::sin(math::Clamp(jab, 0.0f, 1.0f) * math::PI) * 0.22f;
     const FVec3 position =
-        cameraEye + (right * (0.16f + sway - thrust * 0.4f) + up * (-0.15f + lift - recoil * 0.012f) +
-                     forward * (0.34f - recoil * 0.05f + thrust));
+        cameraEye + (right * (0.16f + sway) + up * (-0.15f + lift - recoil * 0.012f) +
+                     forward * (0.34f - recoil * 0.05f));
     if (player->infected)
     {
         // A zombie's own rotten hands, groping forward (and heaving after a vomit).
@@ -573,10 +698,7 @@ void GameScene::DrawViewmodel()
         const FVec3 blade_direction =
             math::GetNormalized(forward * 0.7f + right * (0.6f - 0.4f * a) + up * (0.5f - 0.3f * a));
         const FVec3 tip = hand + blade_direction * 0.42f;
-        renderer.DrawShape(MeshShape::CUBE, hand - blade_direction * 0.05f, {0.05f, 0.05f, 0.05f}, {0.1f, 0.1f, 0.12f});
-        renderer.DrawBeam(hand, tip, 0.035f, {1.0f, 0.25f, 0.2f}, 1.0f);
-        renderer.DrawBeam(hand, tip, 0.012f, {1.0f, 0.95f, 0.9f}, 1.0f);
-        renderer.DrawGlow((hand + tip) * 0.5f, 0.25f, {1.0f, 0.3f, 0.2f}, 0.35f * fade);
+        DrawMeleeTool(FinisherFromIndex(player->finisher), hand, tip, 0.5f, fade);
     }
     const FVec3 dipped = position + up * (-0.25f * dip) + right * (0.08f * dip);
     Float reload = swing < 1.0f ? -1.0f : ReloadProgress(*player);
@@ -763,6 +885,7 @@ void GameScene::DrawPlayer(const Player &player)
             yaw = std::atan2(to_camera.x, to_camera.z);
         }
     }
+    yaw = FinishYaw(player, yaw);
     const FVec3 color = PlayerColor(player.colorIndex);
     const PlayerPose pose = ComputePose(player);
     const Float twist = yaw + pose.spin;
@@ -852,14 +975,57 @@ void GameScene::DrawPlayer(const Player &player)
         }
         renderer.DrawGlow(body.chestWorld, 1.6f * k, suit, 0.18f + 0.3f * suit_glow);
     }
+    const FinisherId tool = FinisherFromIndex(World::Finishing(player) ? player.finishKind : player.finisher);
     if (pose.blade)
     {
-        // An energy blade: a dark hilt and a hot red edge with a glow trail.
-        const FVec3 grip = W(pose.hand[1]);
-        const FVec3 tip = W(pose.bladeTip);
-        renderer.DrawBeam(grip, tip, 0.07f * k, {1.0f, 0.25f, 0.2f}, 1.0f);
-        renderer.DrawBeam(grip, tip, 0.025f * k, {1.0f, 0.9f, 0.85f}, 1.0f);
-        renderer.DrawGlow((grip + tip) * 0.5f, 0.6f * k, {1.0f, 0.3f, 0.2f}, 0.4f);
+        DrawMeleeTool(tool, W(pose.hand[1]), W(pose.bladeTip), k);
+    }
+    if (pose.pumpHandle >= 0.0f)
+    {
+        // The pump stands on the floor in front, handle up; a hose runs from its foot to the
+        // victim's mouth (fed in during the first moments).
+        DrawPump(W(FVec3{0.0f, 0.42f, 0.5f}), twist, -math::PI * 0.5f, 1.6f * k, pose.pumpHandle);
+        const Player *victim = FinishPartner(player);
+        if (victim != nullptr)
+        {
+            const Float swell = PumpSwell(player.finishTime);
+            const FVec3 facing = math::GetNormalized(player.renderPosition - victim->renderPosition +
+                                                     FVec3{0.0f, 0.0f, 0.001f});
+            FVec3 mouth = victim->renderPosition +
+                          FVec3{0.0f, 1.58f * (1.0f + 0.85f * swell) + 0.25f * swell, 0.0f} +
+                          FVec3{facing.x, 0.0f, facing.z} * (0.2f * (1.0f + 0.85f * swell));
+            const FVec3 hand = W(pose.hand[1]);
+            if (player.finishTime < PUMP_HOSE)
+            {
+                mouth = math::GetLerp(hand, mouth, math::Clamp(player.finishTime / PUMP_HOSE, 0.0f, 1.0f));
+            }
+            const FVec3 foot = W(FVec3{0.12f, 0.08f, 0.5f});
+            // A sagging hose in a few segments.
+            constexpr int SEGMENTS = 8;
+            FVec3 previous = foot;
+            for (int n = 1; n <= SEGMENTS; ++n)
+            {
+                const Float u = static_cast<Float>(n) / static_cast<Float>(SEGMENTS);
+                const FVec3 point = math::GetLerp(foot, mouth, u) + FVec3{0.0f, -0.35f * std::sin(u * math::PI), 0.0f};
+                renderer.DrawBeam(previous, point, 0.045f * k, {0.15f, 0.15f, 0.17f}, 0.0f);
+                previous = point;
+            }
+            // Air rushing down the hose on every push.
+            if (PumpHandle(player.finishTime) < 0.6f && player.finishTime > PUMP_HOSE)
+            {
+                const Float u = std::fmod(realTime * 3.0f, 1.0f);
+                const FVec3 puff = math::GetLerp(foot, mouth, u) + FVec3{0.0f, -0.35f * std::sin(u * math::PI), 0.0f};
+                renderer.DrawGlow(puff, 0.25f, FinisherColor(FinisherId::PUMP), 0.6f);
+            }
+        }
+    }
+    if (player.finishBy >= 0 && FinisherFromIndex(player.finishKind) == FinisherId::RECTIFIER &&
+        player.finishTime >= RECTIFIER_STAB)
+    {
+        // The probe's in: the fuse fizzes at their behind.
+        const Float fizz = math::Clamp((player.finishTime - RECTIFIER_STAB) / 0.5f, 0.0f, 1.0f);
+        renderer.DrawGlow(W(FVec3{0.0f, 0.85f, -0.3f}), (0.4f + 0.6f * fizz) * k, {1.0f, 0.8f, 0.3f},
+                          0.4f + 0.3f * std::fabs(std::sin(realTime * 40.0f)));
     }
     if (frozen)
     {
@@ -878,27 +1044,15 @@ void GameScene::DrawPlayer(const Player &player)
     }
     if (player.rocketTimer > 0.0f)
     {
-        // The Rectifier stays stuck in their behind, handle out, glowing hotter as the fuse burns;
-        // once they fly, a jet of flame roars out of it.
-        const Float age = World::RocketAge(player);
-        const FVec3 rectifier = GetWeaponDef(WeaponId::RECTIFIER).color;
-        DrawWeaponModel(WeaponId::RECTIFIER, W(FVec3{0.0f, 0.72f, -0.72f}), twist, 0.35f, 1.3f * k);
+        // The Rectifier stays stuck in their behind, handle out, with a jet of flame roaring out of it.
+        DrawProbe(W(FVec3{0.0f, 0.72f, -0.72f}), twist, 0.35f, 1.3f * k);
         const FVec3 nozzle = W(FVec3{0.0f, 0.62f, -0.98f});
-        if (World::RocketFlying(player))
-        {
-            const Float flicker = 0.85f + 0.15f * std::sin(realTime * 60.0f);
-            const FVec3 down = W(FVec3{0.0f, -0.6f, -1.3f}) - nozzle;
-            renderer.DrawBeam(nozzle, nozzle + down * (1.6f * flicker), 0.3f * k, {1.0f, 0.55f, 0.15f}, 1.0f);
-            renderer.DrawBeam(nozzle, nozzle + down * (0.9f * flicker), 0.14f * k, {1.0f, 0.95f, 0.7f}, 1.0f);
-            renderer.DrawGlow(nozzle, 1.6f * k, {1.0f, 0.6f, 0.2f}, 0.7f);
-        }
-        else
-        {
-            const Float fizz = math::Clamp(age / ROCKET_FUSE, 0.0f, 1.0f);
-            renderer.DrawGlow(nozzle, (0.4f + 0.6f * fizz) * k, {1.0f, 0.8f, 0.3f},
-                              0.4f + 0.3f * std::fabs(std::sin(realTime * 40.0f)));
-        }
-        renderer.DrawGlow(W(FVec3{0.0f, 0.85f, -0.35f}), 0.6f * k, rectifier, 0.5f);
+        const Float flicker = 0.85f + 0.15f * std::sin(realTime * 60.0f);
+        const FVec3 down = W(FVec3{0.0f, -0.6f, -1.3f}) - nozzle;
+        renderer.DrawBeam(nozzle, nozzle + down * (1.6f * flicker), 0.3f * k, {1.0f, 0.55f, 0.15f}, 1.0f);
+        renderer.DrawBeam(nozzle, nozzle + down * (0.9f * flicker), 0.14f * k, {1.0f, 0.95f, 0.7f}, 1.0f);
+        renderer.DrawGlow(nozzle, 1.6f * k, {1.0f, 0.6f, 0.2f}, 0.7f);
+        renderer.DrawGlow(W(FVec3{0.0f, 0.85f, -0.35f}), 0.6f * k, FinisherColor(FinisherId::RECTIFIER), 0.5f);
     }
     if (player.floatTimer > 0.0f)
     {
@@ -1737,9 +1891,8 @@ void GameScene::DrawWorld()
         DrawPlayer(player);
     }
     DrawProjectiles();
-    // Developer aid for screenshots: EVO_POSES=t shows every emote, the dubstep dance, a plain
-    // stance and a Rectifier victim (on the fuse, then flying) lined up in front of the camera,
-    // frozen t seconds in (or looping if t < 0).
+    // Developer aid for screenshots: EVO_POSES=t shows every emote, the dubstep dance and a
+    // plain stance lined up in front of the camera, frozen t seconds in (or looping if t < 0).
     // EVO_CHARACTER=n shows them on character n.
     static const Char *poses = std::getenv("EVO_POSES");
     static const Char *pose_character = std::getenv("EVO_CHARACTER");
@@ -1748,16 +1901,14 @@ void GameScene::DrawWorld()
         const Float fixed = static_cast<Float>(std::atof(poses));
         const FVec3 forward = ForwardXZ(cameraYaw);
         const FVec3 right = RightXZ(cameraYaw);
-        constexpr int LANES = EMOTE_COUNT + 3;
-        for (int k = 0; k < LANES; ++k)
+        for (int k = 0; k < EMOTE_COUNT + 1; ++k)
         {
             Player model;
             model.colorIndex = static_cast<UInt8>(k);
             model.character = pose_character != nullptr ? static_cast<UInt8>(std::atoi(pose_character)) : 0;
             model.weapon = WeaponId::DUBSTEP;
-            const Float lane = static_cast<Float>(k) - static_cast<Float>(LANES - 1) * 0.5f;
-            const Float spacing = 1.7f * static_cast<Float>(EMOTE_COUNT) / static_cast<Float>(LANES - 1);
-            FVec3 spot = cameraEye + forward * 6.5f + right * (lane * spacing);
+            const Float lane = static_cast<Float>(k) - static_cast<Float>(EMOTE_COUNT) * 0.5f;
+            FVec3 spot = cameraEye + forward * 6.5f + right * (lane * 1.7f);
             RayHit floor;
             if (world.arena.RayCast(spot, {0.0f, -1.0f, 0.0f}, 20.0f, floor))
             {
@@ -1777,20 +1928,52 @@ void GameScene::DrawWorld()
                 model.danceTimer = DANCE_SECONDS - (fixed >= 0.0f ? std::min(fixed, DANCE_SECONDS - 0.05f)
                                                                   : std::fmod(realTime, DANCE_SECONDS - 0.05f));
             }
-            else if (k == EMOTE_COUNT)
-            {
-                model.weapon = WeaponId::RECTIFIER;
-            }
-            else
-            {
-                // Rectified: the first on the fuse, the second a moment into the flight.
-                const Float age = k == EMOTE_COUNT + 1 ? ROCKET_FUSE * 0.6f : ROCKET_FUSE + 0.4f;
-                model.rocketTimer = ROCKET_SECONDS - age;
-                model.renderPosition = model.renderPosition + FVec3{0.0f, k == EMOTE_COUNT + 1 ? 0.0f : 1.2f, 0.0f};
-                // Side on, to show the probe stuck in them.
-                model.renderYaw = cameraYaw - math::PI * 0.5f;
-            }
             DrawPlayer(model);
+        }
+    }
+    // EVO_FINISHERS=t shows the three finishers side by side, attacker on the left and victim on
+    // the right of each pair, frozen t seconds in (or looping if t < 0).
+    static const Char *finishers = std::getenv("EVO_FINISHERS");
+    if (finishers != nullptr && LocalPlayer() == nullptr)
+    {
+        const Float fixed = static_cast<Float>(std::atof(finishers));
+        const FVec3 forward = ForwardXZ(cameraYaw);
+        const FVec3 right = RightXZ(cameraYaw);
+        for (int f = 0; f < FINISHER_COUNT; ++f)
+        {
+            const auto kind = static_cast<FinisherId>(f);
+            const Float duration = FinisherSeconds(kind);
+            const Float t = fixed >= 0.0f ? std::min(fixed, duration - 0.02f) : std::fmod(realTime, duration);
+            const Float gap = kind == FinisherId::SABER ? 1.5f : kind == FinisherId::PUMP ? 1.35f : 0.95f;
+            // Clear of the menu's character showcase in the middle.
+            constexpr std::array<Float, FINISHER_COUNT> LANES{-5.2f, -2.2f, 2.8f};
+            FVec3 spot = cameraEye + forward * 7.0f + right * LANES[static_cast<size_t>(f)];
+            RayHit floor;
+            if (world.arena.RayCast(spot, {0.0f, -1.0f, 0.0f}, 20.0f, floor))
+            {
+                spot.y -= floor.distance;
+            }
+            Player attacker;
+            Player victim;
+            attacker.colorIndex = static_cast<UInt8>(f);
+            victim.colorIndex = static_cast<UInt8>(f + 5);
+            for (Player *model : {&attacker, &victim})
+            {
+                model->active = true;
+                model->alive = true;
+                model->move.onGround = true;
+                model->finishTime = t;
+                model->finishKind = static_cast<UInt8>(kind);
+            }
+            attacker.finishVictim = 1;
+            victim.finishBy = 0;
+            attacker.renderPosition = spot - right * (gap * 0.5f);
+            victim.renderPosition = spot + right * (gap * 0.5f);
+            previewPartner = &victim;
+            DrawPlayer(attacker);
+            previewPartner = &attacker;
+            DrawPlayer(victim);
+            previewPartner = nullptr;
         }
     }
     effects.Draw(renderer);

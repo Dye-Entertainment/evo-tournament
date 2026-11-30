@@ -383,7 +383,9 @@ int ValidateMechanics()
     reset();
     place(b, spot + FVec3{0.0f, 0.0f, 1.6f});
     world.HostMelee(a, World::PlayerEye(world.players[a]), {0.0f, -0.2f, 1.0f});
-    check(!world.players[b].alive && killed_by(DamageSource::MELEE), "melee kills at arm's length");
+    check(world.players[b].alive && World::Finishing(world.players[b]), "melee at arm's length starts a finisher");
+    tick(FinisherSeconds(FinisherId::SABER) + 0.1f);
+    check(!world.players[b].alive && killed_by(DamageSource::MELEE), "and the finisher kills");
     reset();
     place(b, spot + FVec3{0.0f, 0.0f, 4.0f});
     world.HostMelee(a, World::PlayerEye(world.players[a]), {0.0f, 0.0f, 1.0f});
@@ -904,28 +906,57 @@ int ValidateMechanics()
         check(world.players[a].slipTimer > 0.0f, "skidding into someone knocks them over too");
     }
 
-    std::printf("== rectifier\n");
-    reset();
-    fire(WeaponId::RECTIFIER);
-    check(world.players[b].rocketTimer <= 0.0f && world.players[b].alive, "the rectifier only works up close");
-    reset();
+    std::printf("== finishers\n");
+    for (int f = 0; f < FINISHER_COUNT; ++f)
     {
-        place(b, spot + FVec3{0.0f, 0.0f, 1.8f});
-        const Float ground = world.players[b].move.position.y;
-        fire(WeaponId::RECTIFIER);
-        check(world.players[b].rocketTimer > 0.0f && world.players[b].alive && World::Helpless(world.players[b]),
-              "jabbed up close: lit like a firework");
-        tick(ROCKET_FUSE * 0.8f);
-        check(world.players[b].alive && world.players[b].move.position.y < ground + 0.6f, "sizzles on the spot first");
-        tick(0.6f);
-        const Float risen = world.players[b].move.position.y - ground;
-        check(!world.players[b].alive || risen > 3.0f, "then blasts off into the sky");
-        tick(ROCKET_SECONDS);
-        check(!world.players[b].alive && killed_by(DamageSource::RECTIFIER) && world.players[a].frags == 1,
-              "and bursts into fireworks: a frag");
-        world.HostRespawn(b);
-        check(world.players[b].rocketTimer <= 0.0f && !World::Helpless(world.players[b]), "respawns grounded");
+        const auto kind = static_cast<FinisherId>(f);
+        reset();
+        place(b, spot + FVec3{0.0f, 0.0f, 1.6f});
+        world.players[a].finisher = static_cast<UInt8>(kind);
+        world.HostMelee(a, World::PlayerEye(world.players[a]), {0.0f, -0.2f, 1.0f});
+        Player &attacker = world.players[a];
+        Player &victim = world.players[b];
+        const Bool locked = World::Finishing(attacker) && World::Finishing(victim) && World::Helpless(attacker) &&
+                            World::Helpless(victim) && !world.CanMelee(attacker) && !world.CanFire(attacker);
+        tick(FinisherSeconds(kind) * 0.5f);
+        // Halfway through, the attacker shrugs off a rail shot and an instant kill.
+        world.Damage(a, b, 500, DamageSource::RAIL, false);
+        world.Kill(a, b, DamageSource::MAW, false);
+        const Bool untouched = attacker.alive && attacker.health == 100 && victim.alive &&
+                               World::Finishing(attacker);
+        tick(FinisherSeconds(kind) * 0.5f + 0.05f);
+        const Bool freed = !World::Finishing(attacker) && !World::Helpless(attacker);
+        Bool done = false;
+        switch (kind)
+        {
+        case FinisherId::RECTIFIER:
+            done = victim.alive && victim.rocketTimer > 0.0f;
+            tick(ROCKET_SECONDS + 0.1f);
+            done = done && !victim.alive && killed_by(DamageSource::RECTIFIER);
+            break;
+        case FinisherId::PUMP:
+            done = !victim.alive && killed_by(DamageSource::PUMP);
+            break;
+        default:
+            done = !victim.alive && killed_by(DamageSource::MELEE);
+            break;
+        }
+        std::printf("  %s:\n", FinisherName(kind));
+        check(locked, "  both locked into the animation");
+        check(untouched, "  the attacker can't be hurt meanwhile");
+        check(freed, "  the attacker is let go at the end");
+        check(done && attacker.frags == 1, "  and the victim dies: a frag");
     }
+    check(SeveredLimbs(FinisherSeconds(FinisherId::SABER)) == 0x0F && SeveredLimbs(0.1f) == 0,
+          "the lightsaber takes all four limbs");
+    check(PumpSwell(FinisherSeconds(FinisherId::PUMP)) >= 0.999f && PumpSwell(0.1f) == 0.0f,
+          "the pump swells them all the way");
+    // A victim whose attacker leaves mid-finisher is let go.
+    reset();
+    place(b, spot + FVec3{0.0f, 0.0f, 1.6f});
+    world.HostMelee(a, World::PlayerEye(world.players[a]), {0.0f, -0.2f, 1.0f});
+    world.EndFinisher(a);
+    check(!World::Finishing(world.players[b]) && !World::Helpless(world.players[b]), "an ended finisher lets go");
 
     std::printf("== dubstep beam\n");
     reset();

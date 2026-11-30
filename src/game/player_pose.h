@@ -33,9 +33,15 @@ struct PlayerPose
     // Reloading: the gun tips by this much (radians, muzzle up), and how far along it is (0 to 1).
     Float gunTilt = 0.0f;
     Float reload = -1.0f;
-    // Melee: the blade in the left hand, from the grip to its tip.
+    // Melee: the finisher's tool (lightsaber, probe or pump) in the left hand, from the grip to
+    // its tip.
     Bool blade = false;
     FVec3 bladeTip;
+    // Lightsaber finisher: limbs cut off (bits: right arm, left arm, right leg, left leg).
+    UInt8 severed = 0;
+    // Air pump finisher: how swollen (0 to 1), and the attacker's pump handle (0 down, 1 up).
+    Float swell = 0.0f;
+    Float pumpHandle = -1.0f;
 };
 
 [[nodiscard]]

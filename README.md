@@ -29,7 +29,7 @@ options. The touch controls always use the default keys.
 | Wall run | Jump alongside a wall while holding forward; Space kicks off it |
 | Weapons | 1–0, mouse wheel, Q for the last weapon. 4 to 0 each hold two or three weapons: press again to cycle |
 | Reload | R (an empty gun reloads by itself) |
-| Melee blade | T or middle mouse button: kills instantly at arm's length |
+| Melee finisher | T or middle mouse button: a finisher at arm's length (pick it in the main menu) |
 | Throw grenade | G or right click |
 | Place proximity mine | F |
 | Emotes | Z Disco, X Chicken, C Flex, V Point and laugh, B Wave, N Play dead; E for a random one |
@@ -92,8 +92,18 @@ them, sky-only guns included), with the random one in your hands.
   someone in the lava or in front of the Maw.
 - **Cluckbuster** (0, press again): launches exploding chickens that home in on the nearest
   enemy in front of them.
-- **Melee blade** (T or middle mouse button): a lunging slash with an energy blade. Anyone in reach dies instantly,
-  frozen or not.
+- **Melee finisher** (T or middle mouse button): a lunging swing. Catch someone at arm's
+  length and it turns into a finisher: both of you are locked into its animation, nothing can
+  interrupt it, and you can't be hurt until it ends. Then they die. Pick yours in the main menu,
+  next to the character:
+  - **Lightsaber**: four slashes take off both arms and both legs, the torso drops, then a
+    final cut.
+  - **Rectifier**: a probe with a glowing bulb and a red tongue, jabbed up their behind. They
+    clutch their backside while the fuse fizzes, then blast off into the sky spinning and
+    trailing sparks, and burst into fireworks.
+  - **Air pump**: a hose goes in their mouth and five strokes of the pump blow them up like a
+    balloon until they pop.
+  A swing that misses is just a swing, with no protection.
 - **Grenades** (G or right click): you spawn with two and can carry four. They bounce, roll
   and burst after about 2.4 seconds, blinking faster as the fuse runs down. The blast is big
   (six metres) and a near hit kills outright.
@@ -131,16 +141,6 @@ Sky-only guns (each shares a key with an ordinary gun; press the key again to to
   anyone nearby.
 - **Poultry Ray** (7, press again): turns the target into a chicken for seven seconds. A
   chicken can't shoot, throw, dodge or wall run, and dies to any hit at all.
-- **Rectifier** (0, press until it comes up): a probe with a glowing bulb and a pink tongue
-  lolling out of the tip. It only works at arm's length (three metres): get behind someone and
-  jab it in their behind. They clutch their backside and sizzle for half a second, then blast
-  off into the sky like a firework, spinning and trailing sparks, and burst into fireworks two
-  seconds after the jab. Nothing saves them. Out of reach it does nothing.
-
-Power-ups last 15 to 18 seconds and blink as they run out. The HUD shows a bar for the one you
-have. Most of them kill by touch, and monsters don't survive them either (the Maw just takes a
-beating):
-
 - **Titan**: you grow to more than twice your size and move faster. You take a fifth of the
   damage and stomp flat anyone you walk over. Jump and land near people for a ground pound
   that flattens everyone within five metres.

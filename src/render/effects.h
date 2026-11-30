@@ -33,6 +33,8 @@ class Effects final
     void AddPickupBurst(const FVec3 &position, const FVec3 &color);
     // A firework going off: a flash and several shells of colored stars (the Rectifier's finale).
     void AddFireworks(const FVec3 &position);
+    // A limb cut off by the lightsaber, tumbling away (an armor piece with gore off).
+    void AddSeveredLimb(const FVec3 &position, const FVec3 &velocity, const FVec3 &color, Bool leg);
     // Snow, embers or dust drifting around the camera, depending on the level.
     void UpdateAmbient(Float delta_seconds, const Arena &arena, const FVec3 &camera);
     void Update(Float delta_seconds, const Arena &arena);

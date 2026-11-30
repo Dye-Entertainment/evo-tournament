@@ -862,9 +862,6 @@ void GameScene::DrawDrops()
         case PickupKind::WEAPON_BOWLING:
             DrawWeaponModel(WeaponId::BOWLING, icon, turn, 0.0f, 1.8f);
             break;
-        case PickupKind::WEAPON_RECTIFIER:
-            DrawWeaponModel(WeaponId::RECTIFIER, icon, turn, 0.0f, 2.2f);
-            break;
         case PickupKind::WEAPON_GAZE:
             DrawWeaponModel(WeaponId::GAZE, icon, turn, 0.0f, 2.4f);
             break;

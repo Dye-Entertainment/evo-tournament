@@ -18,7 +18,7 @@ using ::net::TransportEvent;
 using ::net::TransportEventType;
 using ::net::UsesRoomCodes;
 
-constexpr UInt8 PROTOCOL_VERSION = 17;
+constexpr UInt8 PROTOCOL_VERSION = 18;
 
 [[nodiscard]]
 const ::net::TransportSettings &GetTransportSettings();
@@ -109,6 +109,8 @@ class Session final
   public:
     // The local player's character (a CharacterId), sent to the host when joining.
     UInt8 playerCharacter = 0;
+    // The local player's melee finisher (a FinisherId), sent along with it.
+    UInt8 playerFinisher = 0;
 
   private:
     Float snapshotTimer = 0.0f;

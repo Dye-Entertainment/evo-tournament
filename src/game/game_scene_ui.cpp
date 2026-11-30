@@ -60,8 +60,6 @@ const Char *CrosshairName(const WeaponId weapon)
         return "nova";
     case WeaponId::POLYMORPH:
         return "rail";
-    case WeaponId::RECTIFIER:
-        return "scatter";
     default:
         return "rifle";
     }
@@ -123,6 +121,10 @@ void GameScene::InitializeUi()
     for (int c = 0; c < CHARACTER_COUNT; ++c)
     {
         ui.OnAction("character" + std::to_string(c), [this, c] { SelectCharacter(static_cast<CharacterId>(c)); });
+    }
+    for (int f = 0; f < FINISHER_COUNT; ++f)
+    {
+        ui.OnAction("finisher" + std::to_string(f), [this, f] { SelectFinisher(static_cast<FinisherId>(f)); });
     }
     ui.OnAction("instant", [this] { StartOffline(); });
     ui.OnAction("host", [this] { StartHost(); });
@@ -305,6 +307,15 @@ void GameScene::UpdateUi()
         card.locked = !unlocks.IsUnlocked(id);
     }
     s.characterDescription = GetCharacterInfo(character).description;
+    s.finishers.resize(FINISHER_COUNT);
+    for (int f = 0; f < FINISHER_COUNT; ++f)
+    {
+        UiCharacter &card = s.finishers[static_cast<size_t>(f)];
+        card.name = FinisherName(static_cast<FinisherId>(f));
+        card.action = "finisher" + std::to_string(f);
+        card.selected = f == static_cast<int>(finisher);
+    }
+    s.finisherDescription = FinisherDescription(finisher);
     const Float since_unlock = realTime - unlockedAt;
     s.unlockAlpha = since_unlock < 5.0f ? math::Clamp((5.0f - since_unlock) / 1.0f, 0.0f, 1.0f) : 0.0f;
     s.skillName = SkillName(options.match.botSkill);
@@ -514,15 +525,15 @@ void GameScene::FillHud()
             slot.selected = w == weapon;
             // Keys 1-3 hold one weapon each; 4 to 0 hold two that the key toggles between.
             static const Char *const KEYS[WEAPON_COUNT] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "8",
-                                                           "9", "0", "5", "6", "7", "4", "0", "7", "5", "4"};
+                                                           "9", "0", "5", "6", "7", "4", "7", "5", "4"};
             static const Char *const SHORT[WEAPON_COUNT] = {"PULSE",  "NOVA",   "RAIL", "SCATTER", "DUBSTEP",
                                                             "PEEL", "CRICKET", "GRAV", "SHRINK", "SWAP",
                                                             "HOLE",   "FREEZE", "CLUCK", "BEES",   "ANVIL",
-                                                            "POULTRY", "BOWL", "PROBE", "EYE",   "BOOMER", "JELLY"};
+                                                            "POULTRY", "BOWL", "EYE",   "BOOMER", "JELLY"};
             slot.label = std::string(KEYS[w]) + " " + SHORT[w];
             // One row per key from 4 up (keys 1-3 share the top row), each key's weapons side by side.
-            static const int ROW[WEAPON_COUNT] = {0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 5, 6, 7, 2, 3, 4, 1, 7, 4, 2, 1};
-            static const int COLUMN[WEAPON_COUNT] = {0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2};
+            static const int ROW[WEAPON_COUNT] = {0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 5, 6, 7, 2, 3, 4, 1, 4, 2, 1};
+            static const int COLUMN[WEAPON_COUNT] = {0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2};
             slot.x = COLUMN[w] * 60;
             slot.y = ROW[w] * 30;
             slot.color = slot.owned ? Hex(GetWeaponDef(id).color) : "#6e6e78";

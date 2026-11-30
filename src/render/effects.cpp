@@ -217,6 +217,22 @@ void Effects::AddExplosion(const FVec3 &position, const FVec3 &color, const Floa
     }
 }
 
+void Effects::AddSeveredLimb(const FVec3 &position, const FVec3 &velocity, const FVec3 &color, const Bool leg)
+{
+    Particle particle;
+    particle.kind = gore ? Kind::LIMB : Kind::DEBRIS;
+    particle.position = position;
+    particle.velocity = velocity + RandomDirection(random) * 1.0f;
+    particle.color = color;
+    particle.size = leg ? 0.8f : 0.6f;
+    particle.scale = {0.3f, 0.3f, 1.0f};
+    particle.life = particle.maxLife = random.NextRange(6.0f, 8.0f);
+    particle.gravity = 20.0f;
+    particle.emissive = 0.0f;
+    particle.spin = random.NextRange(-9.0f, 9.0f);
+    AddParticle(particle);
+}
+
 void Effects::AddFireworks(const FVec3 &position)
 {
     static const FVec3 COLORS[] = {{1.0f, 0.25f, 0.3f}, {0.3f, 0.6f, 1.0f}, {0.35f, 1.0f, 0.45f},

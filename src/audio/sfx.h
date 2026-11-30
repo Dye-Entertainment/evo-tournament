@@ -88,6 +88,9 @@ enum class Sound : UInt8
     PROBE,
     ROCKET,
     FIREWORKS,
+    PUMP,
+    POP,
+    SABER,
     COUNT
 };
 
