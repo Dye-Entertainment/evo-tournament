@@ -996,6 +996,26 @@ def groan():
     return out
 
 
+def scream():
+    # A jumpscare: a slam of noise into a shrieking, warbling zombie screech.
+    n = samples(1.1)
+    o, o2, o3, lp, hp = Osc(), Osc(), Osc(), LowPass(5000), LowPass(300)
+    formants = [BandPass(800, 5.0), BandPass(1300, 6.0), BandPass(2900, 8.0)]
+    out = []
+    for i in range(n):
+        t = i / n
+        warble = 1 + 0.06 * math.sin(2 * math.pi * 31 * i / RATE) + 0.03 * noise()
+        pitch = (520 + 260 * math.sin(math.pi * min(1.0, t * 1.6))) * warble
+        voice = o.saw(pitch) + 0.6 * o2.saw(pitch * 1.49) + 0.4 * o3.square(pitch * 0.5)
+        shriek = sum(f(voice) for f in formants) + 0.5 * lp(noise())
+        # A low thud right at the start, for the slam.
+        thud = math.exp(-14 * t) * (math.sin(2 * math.pi * sweep(90, 35, i, n) * i / RATE) + 0.6 * hp(noise()))
+        level = min(1.0, i / samples(0.01)) * (1 - t) ** 0.6
+        out.append(level * shriek * 0.7 + thud * 1.2)
+    peak = max(abs(x) for x in out) or 1.0
+    return [max(-1.0, min(1.0, 1.4 * x / peak)) for x in out]
+
+
 SOUNDS = {
     "rifle": (rifle, 0.55),
     "nova_fire": (nova_fire, 0.8),
@@ -1071,6 +1091,7 @@ SOUNDS = {
     "slip": (slip, 0.7),
     "vomit": (vomit, 0.85),
     "groan": (groan, 0.8),
+    "scream": (scream, 0.95),
 }
 
 if __name__ == "__main__":

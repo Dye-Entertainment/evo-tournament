@@ -340,6 +340,15 @@ void GameScene::HandleChaosEvent(const GameEvent &event)
                             : Banner{"YOU'VE BEEN INFECTED", PlayerName(by) + " got you. Now get the rest of them.",
                                      green, realTime + 4.0f};
             shake = std::max(shake, 0.5f);
+            if (by >= 0 && by < MAX_PLAYERS && world.players[by].active)
+            {
+                // Caught: the zombie's face lunges into the camera, with a scream.
+                jumpscareStart = realTime;
+                jumpscareBy = by;
+                banner.until = realTime + JUMPSCARE_SECONDS + 3.0f;
+                sfx.Play(Sound::SCREAM, 1.0f);
+                shake = 1.0f;
+            }
         }
         else if (by < 0)
         {

@@ -355,6 +355,12 @@ void GameScene::FillHud()
     s.hurtLeft = math::Clamp(base + hurtEdges[2], 0.0f, 1.0f);
     s.hurtRight = math::Clamp(base + hurtEdges[3], 0.0f, 1.0f);
     s.lowHealth = 0.0f;
+    const Float scare = JumpscareProgress();
+    // A hard flash the instant it hits, flickering as the face holds, then fading out.
+    s.jumpscare = scare < 0.0f ? 0.0f
+                               : math::Clamp((scare < 0.06f ? 1.0f : 0.55f + 0.25f * std::sin(realTime * 45.0f)) *
+                                                 std::min(1.0f, (1.0f - scare) / 0.3f),
+                                             0.0f, 1.0f);
     if (player != nullptr && player->alive && player->health <= 35)
     {
         // A heartbeat: two quick pulses a second, stronger the closer to death.

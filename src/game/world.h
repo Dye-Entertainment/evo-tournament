@@ -698,6 +698,8 @@ constexpr Int16 INFECTED_HEALTH = 150;
 constexpr Float INFECTED_SPEED = 1.15f;
 constexpr Float INFECT_REACH = 1.25f;
 constexpr Float ZOMBIE_RESPAWN = 4.0f;
+// How long the jumpscare plays when a zombie catches you.
+constexpr Float JUMPSCARE_SECONDS = 1.1f;
 constexpr Float VOMIT_COOLDOWN = 2.5f;
 constexpr Float VOMIT_SPEED = 21.0f;
 constexpr Float VOMIT_RADIUS = 3.5f;

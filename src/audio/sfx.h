@@ -84,6 +84,7 @@ enum class Sound : UInt8
     SLIP,
     VOMIT,
     GROAN,
+    SCREAM,
     COUNT
 };
 

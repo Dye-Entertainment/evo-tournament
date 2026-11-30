@@ -8,6 +8,7 @@
 <!-- ================= HUD ================= -->
 <div id="hud" data-if="screen == 'match'">
     <div class="vignette" data-if="lowHealth > 0" data-style-opacity="lowHealth"></div>
+    <div class="scare" data-if="jumpscare > 0" data-style-opacity="jumpscare"></div>
     <div data-if="damage > 0 || hurtTop > 0 || hurtBottom > 0 || hurtLeft > 0 || hurtRight > 0">
         <div class="flash left" data-style-opacity="hurtLeft * 0.75"></div>
         <div class="flash right" data-style-opacity="hurtRight * 0.75"></div>

@@ -480,7 +480,7 @@ void GameScene::DrawViewmodel()
 {
     const Player *player = LocalPlayer();
     if (player == nullptr || !player->alive || thirdPerson > 0.05f || player->chickenTimer > 0.0f ||
-        player->power == PowerKind::MAW)
+        player->power == PowerKind::MAW || JumpscareProgress() >= 0.0f)
     {
         return;
     }
@@ -825,15 +825,38 @@ void GameScene::DrawPlayer(const Player &player)
         0.0f, armor, pose.headTurn);
     if (zombie)
     {
+        // Jumpscaring the local player: eyes blazing and the jaw torn wide open, shuddering.
+        const Float scare = index == jumpscareBy ? JumpscareProgress() : -1.0f;
+        const Float gape = scare >= 0.0f ? math::Clamp(scare / 0.12f, 0.0f, 1.0f) * (0.85f + 0.15f * std::sin(realTime * 70.0f))
+                                         : 0.0f;
         const FVec3 head_right = math::GetNormalized(math::GetCrossProduct(head_up, head_forward));
         for (const Float side : {-1.0f, 1.0f})
         {
-            box(head_center + head_forward * 0.165f + head_up * 0.04f + head_right * (0.08f * side), head_up,
-                {0.07f, 0.05f, 0.03f}, {1.0f, 0.1f, 0.05f}, 1.0f, armor, pose.headTurn);
+            const FVec3 eye = head_center + head_forward * 0.165f + head_up * (0.04f + 0.02f * gape) +
+                              head_right * (0.08f * side);
+            box(eye, head_up, FVec3{0.07f, 0.05f, 0.03f} * (1.0f + 0.4f * gape), {1.0f, 0.1f, 0.05f}, 1.0f, armor,
+                pose.headTurn);
+            if (gape > 0.0f)
+            {
+                renderer.DrawGlow(W(eye + head_forward * 0.03f), 0.12f * k, {1.0f, 0.1f, 0.05f}, 0.8f * gape);
+            }
         }
-        // A slack jaw.
-        box(head_center + head_forward * 0.165f - head_up * 0.1f, head_up, {0.14f, 0.06f, 0.03f}, {0.1f, 0.02f, 0.02f},
-            0.0f, armor, pose.headTurn);
+        // A slack jaw (gaping, with teeth, mid-jumpscare).
+        const FVec3 mouth = head_center + head_forward * 0.165f - head_up * (0.1f + 0.06f * gape);
+        box(mouth, head_up, {0.14f + 0.1f * gape, 0.06f + 0.2f * gape, 0.03f}, {0.1f, 0.02f, 0.02f}, 0.0f, armor,
+            pose.headTurn);
+        if (gape > 0.0f)
+        {
+            for (int n = 0; n < 5; ++n)
+            {
+                const Float across = (static_cast<Float>(n) - 2.0f) * 0.05f;
+                for (const Float row : {1.0f, -1.0f})
+                {
+                    box(mouth + head_forward * 0.02f + head_right * across + head_up * (row * 0.09f * gape), head_up,
+                        {0.022f, 0.045f * gape, 0.02f}, {0.85f, 0.82f, 0.6f}, 0.15f, armor, pose.headTurn);
+                }
+            }
+        }
     }
     else
     {

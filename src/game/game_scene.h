@@ -227,6 +227,12 @@ class GameScene final : public core::Scene
     // When each player's beam last made its wub, so a held beam pulses instead of droning.
     std::array<Float, MAX_PLAYERS> beamSoundAt{};
     Float damageFlash = 0.0f;
+    // Infected: caught by a zombie, the camera snaps into its face for a jumpscare. When it
+    // started, and the zombie that got us (-1: none playing).
+    Float jumpscareStart = -100.0f;
+    int jumpscareBy = -1;
+    // How far into the jumpscare we are (0 to 1), or a negative number when none is playing.
+    [[nodiscard]] Float JumpscareProgress() const;
     // Hurt feedback: how strongly each screen edge flashes (front, back, left, right), and a
     // short view punch that rolls away from the hit and kicks the view up.
     std::array<Float, 4> hurtEdges{};

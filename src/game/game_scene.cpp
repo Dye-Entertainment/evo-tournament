@@ -478,6 +478,7 @@ void GameScene::EnterMatch()
     pickupBanner = Banner{};
     hitMarker = 0.0f;
     damageFlash = 0.0f;
+    jumpscareBy = -1;
     hurtEdges = {};
     hurtRoll = 0.0f;
     hurtPitch = 0.0f;
@@ -2296,6 +2297,16 @@ void GameScene::UpdateRenderState(const Float delta_seconds)
     effectsTrailToggle = !effectsTrailToggle;
 }
 
+Float GameScene::JumpscareProgress() const
+{
+    if (jumpscareBy < 0 || jumpscareBy >= MAX_PLAYERS || !world.players[jumpscareBy].active)
+    {
+        return -1.0f;
+    }
+    const Float t = (realTime - jumpscareStart) / JUMPSCARE_SECONDS;
+    return t >= 0.0f && t < 1.0f ? t : -1.0f;
+}
+
 void GameScene::UpdateCamera(const Float delta_seconds)
 {
     const Player *player = LocalPlayer();
@@ -2390,6 +2401,33 @@ void GameScene::UpdateCamera(const Float delta_seconds)
         cameraYaw = math::GetWrappedAngle(cameraYaw + delta_seconds * 0.25f);
         cameraPitch = -0.55f;
         cameraTilt = FVec3{0.0f, 0.0f, 0.0f};
+    }
+    const Float scare = JumpscareProgress();
+    if (scare >= 0.0f)
+    {
+        // Jumpscare: the camera snaps in front of the zombie's face as it lunges, then eases back.
+        const Player &zombie = world.players[jumpscareBy];
+        const FVec3 face = World::PlayerEye(zombie) + FVec3{0.0f, -0.05f, 0.0f};
+        FVec3 toward = cameraEye - face;
+        toward.y = 0.0f;
+        if (LengthXZ(toward) < 0.05f)
+        {
+            toward = ForwardXZ(zombie.renderYaw);
+        }
+        toward = math::GetNormalized(toward);
+        const Float lunge = 1.0f - std::pow(1.0f - math::Clamp(scare / 0.2f, 0.0f, 1.0f), 3.0f);
+        const FVec3 scare_eye = face + toward * (1.3f - 0.95f * lunge) + FVec3{0.0f, 0.05f, 0.0f};
+        Float scare_yaw = 0.0f;
+        Float scare_pitch = 0.0f;
+        math::GetYawPitchFromDirection(face - scare_eye, scare_yaw, scare_pitch);
+        // Snap in almost at once, then ease back out over the last quarter.
+        const Float out = math::Clamp((1.0f - scare) / 0.25f, 0.0f, 1.0f);
+        const Float s = std::min(math::Clamp(scare / 0.04f, 0.0f, 1.0f), out * out * (3.0f - 2.0f * out));
+        cameraEye = cameraEye + (scare_eye - cameraEye) * s;
+        cameraYaw = math::GetWrappedAngle(cameraYaw + math::GetWrappedAngle(scare_yaw - cameraYaw) * s);
+        cameraPitch = cameraPitch + (scare_pitch - cameraPitch) * s;
+        cameraTilt = cameraTilt * (1.0f - s);
+        shake = std::max(shake, 0.6f * s);
     }
     if (shake > 0.0f)
     {

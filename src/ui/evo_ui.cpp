@@ -158,6 +158,7 @@ Bool EvoUi::Initialize(const std::string &ui_dir)
     display("hurtLeft", &s.hurtLeft);
     display("hurtRight", &s.hurtRight);
     display("lowHealth", &s.lowHealth);
+    display("jumpscare", &s.jumpscare);
     display("alive", &s.alive);
     display("crosshair", &s.crosshair);
     display("hit", &s.hit);

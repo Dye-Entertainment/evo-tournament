@@ -134,6 +134,8 @@ struct UiState
     Float hurtLeft = 0.0f;
     Float hurtRight = 0.0f;
     Float lowHealth = 0.0f;
+    // Caught by a zombie: a dark, bloody flash over the jumpscare.
+    Float jumpscare = 0.0f;
     Bool alive = false;
     std::string crosshair; // rifle, nova, rail, scatter, dubstep, ripper or cricket
     Float hit = 0.0f;

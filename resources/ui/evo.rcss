@@ -252,6 +252,9 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 .box { position: absolute; background-color: #08080e96; border-radius: 10dp; }
 
 .flash { position: absolute; }
+/* The jumpscare: the edges black out and bleed red around the face in the middle. */
+.scare { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    decorator: radial-gradient(circle farthest-corner, #ff000030 0%, #60000090 45%, #000000f5 100%); }
 .vignette { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
     decorator: radial-gradient(circle farthest-corner, #00000000 35%, #a00000b0 75%, #c00000f0 100%); }
 .flash.left { left: 0; top: 0; bottom: 0; width: 160dp; decorator: linear-gradient(to right, #c80000, #c8000000); }
