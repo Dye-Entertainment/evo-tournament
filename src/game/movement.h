@@ -52,6 +52,8 @@ struct MoveInput
     Float speedScale = 1.0f;
     // Ground friction multiplier (low: skidding on a banana peel).
     Float friction = 1.0f;
+    // Bots: holding the sprint key (only the Maw can sprint; see World::StatusMove).
+    Bool sprint = false;
 };
 
 struct MoveEvents

@@ -94,8 +94,6 @@ enum class WeaponId : UInt8
     BUDDY,
     // Thumper Cannon: a jelly cube that leaps at enemies and crushes them on each landing.
     JELLY,
-    // Maw Jaws: opens wide, then lunges and bites everything in front of you.
-    JAWS,
     COUNT
 };
 
@@ -196,7 +194,6 @@ enum class DamageSource : UInt8
     GAZE,
     BUDDY,
     JELLY,
-    JAWS,
     GRENADE,
     MINE,
     LAVA,
@@ -399,7 +396,7 @@ struct Player
     WeaponId reloadWeapon = WeaponId::RIFLE;
     // Host only: how many reloads a remote client has asked for (it sends a running count).
     UInt8 reloadsSeen = 0;
-    // Host only: the Gazer Eye and Maw Jaws fire this long after the trigger.
+    // Host only: the Gazer Eye fires this long after the trigger.
     Float chargeTimer = 0.0f;
     WeaponId chargeWeapon = WeaponId::RIFLE;
     // The power-up running, and how long it has left.
@@ -409,6 +406,11 @@ struct Player
     // leaving the ground) and contact kills.
     Float laserTimer = 0.0f;
     Float fallPeak = 0.0f;
+    // Playing the Maw: holding the sprint key (while moving) and the stamina it burns, 0 to 1.
+    // Run dry and it has to recover to MAW_STAMINA_RESTART before sprinting again.
+    Bool sprintHeld = false;
+    Float stamina = 1.0f;
+    Bool exhausted = false;
     // Melee: cooldown, and time since the last swing started (for the animation).
     Float meleeCooldown = 0.0f;
     Float meleeTime = 10.0f;
@@ -442,6 +444,8 @@ struct Projectile
     Bool armed = false;
     // Set when a nearby blast sets this off; it bursts on the next tick.
     Bool detonate = false;
+    // Host only: an anvil's mark, the player it drifts after while it falls (-1 for none).
+    Int8 target = -1;
 };
 
 struct Pickup
@@ -642,6 +646,8 @@ struct HazardState
     Int16 health = MAW_HEALTH;
     Float rageTimer = 0.0f;
     int rageTarget = -1;
+    // Host: where the body's segments lie (head first, MAW_SEGMENT_SPACING apart), for hits.
+    std::vector<FVec3> body;
     // Drawing: a smoothed head and the trail the body follows.
     FVec3 renderPosition;
     Float renderYaw = 0.0f;
@@ -815,6 +821,15 @@ class World final
     static constexpr int MAW_TARGET = 1000;
     // Where a Maw can be hit: its head and the front of its body.
     static primitive::AxisAlignedBox MawBounds(const HazardState &state);
+    // Every box a Maw can be hit in: the head, then the body segments from neck to tail.
+    static std::vector<primitive::AxisAlignedBox> MawHitBoxes(const HazardState &state);
+    // The nearest hit along a ray through any part of the Maw, if closer than `max_distance`.
+    static Bool RayHitsMaw(const HazardState &state, const FVec3 &origin, const FVec3 &direction, Float max_distance,
+                           Float &distance, FVec3 &normal);
+    // How far `point` is from the nearest part of the Maw.
+    static Float MawDistance(const HazardState &state, const FVec3 &point);
+    // Host: the arena Maw's body follows its head.
+    static void UpdateMawBody(HazardState &state);
     static Bool MawShootable(const HazardState &state);
     // The box shots hit.
     [[nodiscard]]
@@ -903,6 +918,8 @@ class World final
     // Monster guns.
     void ReleaseCharge(int player_id);
     void DropMonsterGun(MonsterKind kind, const FVec3 &position);
+    // Leaves a pickup lying on the floor under `position` (a monster's gun, a dead Maw's power).
+    void DropPickup(PickupKind kind, const FVec3 &position);
     int NearestEnemy(const FVec3 &from, int owner, Float range) const;
     void BlowUpBoomer(const Monster &monster, int attacker);
     // The closest living player `from` can see within `range`, or -1.

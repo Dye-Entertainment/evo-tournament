@@ -91,9 +91,9 @@
             </div>
         </div>
         <div id="gear" class="box">
-            <div class="row"><div class="key">G</div><div class="grenade"></div><div class="name">GRENADES</div>
+            <div class="row"><div class="key">{{ grenadeKey }}</div><div class="grenade"></div><div class="name">GRENADES</div>
                 <div class="count" data-class-empty="grenades <= 0">{{ grenades }}</div></div>
-            <div class="row second"><div class="key">F</div><div class="mine"></div><div class="name">MINES</div>
+            <div class="row second"><div class="key">{{ mineKey }}</div><div class="mine"></div><div class="name">MINES</div>
                 <div class="count" data-class-empty="mines <= 0">{{ mines }}</div></div>
         </div>
         <div id="ammo" class="box">
@@ -101,12 +101,16 @@
             <div class="number" data-if="!reloading" data-class-low="ammo <= 1">{{ ammo }}<span class="mag"> / {{ magazine }}</span></div>
             <div class="reload" data-if="reloading">RELOADING
                 <div class="bar"><div class="fill" data-style-width="(reloadProgress * 120) + 'dp'"></div></div></div>
-            <div class="hint" data-if="!reloading && ammo < magazine">R RELOAD</div>
+            <div class="hint" data-if="!reloading && ammo < magazine">{{ reloadKey }} RELOAD</div>
         </div>
     </div>
     <div id="power" data-if="powerLeft > 0">
         <div class="name" data-style-color="powerColor">{{ power }}</div>
         <div class="bar"><div class="fill" data-style-width="(powerLeft * 220) + 'dp'" data-style-background-color="powerColor"></div></div>
+    </div>
+    <div id="stamina" data-if="showStamina" data-class-exhausted="exhausted">
+        <div class="bar"><div class="fill" data-style-width="(stamina * 220) + 'dp'"></div></div>
+        <div class="label">{{ exhausted ? 'WINDED' : 'HOLD ' + sprintKey + ' TO SPRINT' }}</div>
     </div>
     <div id="locked-on" data-if="lockedOn > 0">
         <div class="text">LOCKED ON - BREAK LINE OF SIGHT!</div>
@@ -209,6 +213,29 @@
             <label class="check"><input type="checkbox" data-checked="invertY"/>Invert mouse</label>
             <label class="check"><input type="checkbox" data-checked="gore"/>Blood and gore</label>
         </div>
+        <div class="header" data-event-click="showPauseControls = !showPauseControls">
+            <span class="arrow">{{ showPauseControls ? 'v' : '&gt;' }}</span>Controls
+        </div>
+        <div data-if="showPauseControls">
+            <div class="help">Click a key to change it, then press the new key or mouse button. Esc cancels,
+                Backspace clears it.</div>
+            <div class="binds">
+                <div class="bind" data-for="b : bindings">
+                    <div class="name">{{ b.label }}</div>
+                    <div class="keycap" data-class-listening="b.listening0" data-class-none="b.key0 == '-'"
+                         data-event-click="action(b.action0)">{{ b.key0 }}</div>
+                    <div class="keycap" data-class-listening="b.listening1" data-class-none="b.key1 == '-'"
+                         data-event-click="action(b.action1)">{{ b.key1 }}</div>
+                </div>
+            </div>
+            <div class="button small" data-event-click="action('bindReset')">Reset to defaults</div>
+            <div class="bullets">
+                <div>- Double-tap a direction to dodge that way too</div>
+                <div>- Jump along a wall while moving - wall run, jump again to kick off</div>
+                <div>- Mouse wheel switches weapons; 4 to 0 hold two each: press again to toggle</div>
+                <div>- Esc - menu</div>
+            </div>
+        </div>
         <div class="gap"></div>
         <div class="button" data-if="showResume" data-event-click="action('resume')">Resume</div>
         <div class="button" data-event-click="action('leave')">Leave match</div>
@@ -299,16 +326,25 @@
         <div class="header" data-event-click="showControls = !showControls">
             <span class="arrow">{{ showControls ? 'v' : '&gt;' }}</span>Controls
         </div>
-        <div class="bullets" data-if="showControls">
-            <div>- WASD / arrows - move,  mouse - aim,  left click - fire</div>
-            <div>- Space - jump, press again in the air to double jump</div>
-            <div>- Double-tap a direction or press Shift - dodge</div>
-            <div>- Jump along a wall while holding W - wall run, Space to kick off</div>
-            <div>- 1 to 0 / mouse wheel / Q - switch weapons (8, 9 and 0 hold two each: press again to toggle)</div>
-            <div>- R - melee blade: kills instantly at arm's length</div>
-            <div>- G or right click - grenade,  F - proximity mine</div>
-            <div>- Z X C V B N - emotes (E picks one at random)</div>
-            <div>- Tab - scoreboard,  Esc - menu</div>
+        <div data-if="showControls">
+            <div class="help">Click a key to change it, then press the new key or mouse button. Esc cancels,
+                Backspace clears it.</div>
+            <div class="binds">
+                <div class="bind" data-for="b : bindings">
+                    <div class="name">{{ b.label }}</div>
+                    <div class="keycap" data-class-listening="b.listening0" data-class-none="b.key0 == '-'"
+                         data-event-click="action(b.action0)">{{ b.key0 }}</div>
+                    <div class="keycap" data-class-listening="b.listening1" data-class-none="b.key1 == '-'"
+                         data-event-click="action(b.action1)">{{ b.key1 }}</div>
+                </div>
+            </div>
+            <div class="button small" data-event-click="action('bindReset')">Reset to defaults</div>
+            <div class="bullets">
+                <div>- Double-tap a direction to dodge that way too</div>
+                <div>- Jump along a wall while moving - wall run, jump again to kick off</div>
+                <div>- Mouse wheel switches weapons; 4 to 0 hold two each: press again to toggle</div>
+                <div>- Esc - menu</div>
+            </div>
         </div>
     </div></div>
 </div>

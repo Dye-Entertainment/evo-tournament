@@ -320,6 +320,16 @@ int ValidateMechanics()
         world.projectiles.clear();
         world.monsters.clear();
         world.drops.clear();
+        // The arena Maws stay away unless a check brings one out: one turning up at random on
+        // the test spot would eat the players.
+        for (size_t h = 0; h < world.arena.hazards.size() && h < world.hazardStates.size(); ++h)
+        {
+            if (world.arena.hazards[h].kind == HazardKind::MAW)
+            {
+                world.hazardStates[h].away = true;
+                world.hazardStates[h].stayTimer = 1000.0f;
+            }
+        }
         // Earlier checks rack up frags: keep the match going.
         world.match.phase = MatchPhase::PLAYING;
         for (Player &player : world.players)
@@ -596,13 +606,6 @@ int ValidateMechanics()
 
     reset();
     place(c, spot + FVec3{30.0f, 0.0f, 0.0f});
-    place(b, spot + FVec3{0.0f, 0.0f, 3.0f});
-    shoot_with(WeaponId::JAWS, b);
-    tick(0.4f);
-    check(!world.players[b].alive && killed_by(DamageSource::JAWS), "maw jaws bite what's in front");
-
-    reset();
-    place(c, spot + FVec3{30.0f, 0.0f, 0.0f});
     place(b, spot + FVec3{0.0f, 0.0f, 9.0f});
     shoot_with(WeaponId::BUDDY, b);
     Bool buddy_kill = false;
@@ -637,6 +640,29 @@ int ValidateMechanics()
     }
     check(jelly_kill, "thumper cannon jelly crushes on landing");
     world.players[c].active = false;
+
+    // The Anvil Caller locks onto someone aimed near and drifts after them while it falls.
+    reset();
+    {
+        place(b, spot + FVec3{0.0f, 0.0f, 14.0f});
+        Player &shooter = world.players[a];
+        shooter.weapon = WeaponId::ANVIL;
+        shooter.hasWeapon[static_cast<int>(WeaponId::ANVIL)] = true;
+        shooter.ammo[static_cast<int>(WeaponId::ANVIL)] = 2;
+        shooter.fireCooldown = 0.0f;
+        const FVec3 eye = World::PlayerEye(shooter);
+        const FVec3 near_miss = math::GetNormalized(world.players[b].move.position + FVec3{1.4f, 1.0f, 0.0f} - eye);
+        world.HostFire(a, eye, near_miss, 1);
+        Bool squashed = false;
+        for (int f = 0; f < 90 && !squashed; ++f)
+        {
+            // Walking sideways at a steady pace.
+            world.players[b].move.position.x += 4.5f * STEP;
+            world.HostTick(STEP, MoveInput{}, FireRequest{});
+            squashed = !world.players[b].alive;
+        }
+        check(squashed && killed_by(DamageSource::ANVIL), "the anvil locks on and drops on a walking target");
+    }
 
     std::printf("== reloading\n");
     reset();
@@ -708,9 +734,35 @@ int ValidateMechanics()
         world.players[a].move.position = maw.position + FVec3{30.0f, 0.0f, 0.0f};
         tick(0.05f);
         check(maw.hunting == a, "the maw charges whoever shot it");
+        // Its whole body can be hit, not just the head.
+        maw.body.clear();
+        World::UpdateMawBody(maw);
+        {
+            const Int16 before = maw.health;
+            const FVec3 tail = maw.body[static_cast<size_t>(MAW_SEGMENTS - 3)] + FVec3{0.0f, 0.4f, 0.0f};
+            Player &shooter = world.players[a];
+            shooter.weapon = WeaponId::RAIL;
+            shooter.hasWeapon[static_cast<int>(WeaponId::RAIL)] = true;
+            shooter.ammo[static_cast<int>(WeaponId::RAIL)] = 5;
+            shooter.fireCooldown = 0.0f;
+            static_cast<void>(world.TakeNewEvents());
+            world.HostFire(a, tail + FVec3{0.0f, 3.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 1);
+            Bool marker = false;
+            for (const GameEvent &event : world.TakeNewEvents())
+            {
+                marker |= event.type == EventType::HIT && event.a == a && event.b == 254;
+            }
+            check(maw.health < before && marker, "shooting the maw's tail hurts it and shows a hit marker");
+        }
         maw.health = 5;
         shoot();
         check(maw.away && maw.health <= 0, "the maw can be killed");
+        Bool power_left = false;
+        for (const Drop &drop : world.drops)
+        {
+            power_left |= drop.kind == PickupKind::POWER_MAW;
+        }
+        check(power_left, "a slain maw leaves the maw power-up behind");
         break;
     }
 
@@ -762,6 +814,41 @@ int ValidateMechanics()
             }
         }
         check(maws_out() <= 1, "never more than one maw out");
+    }
+
+    std::printf("== maw sprint and death\n");
+    reset();
+    {
+        Player &snake = world.players[a];
+        empower(PowerKind::MAW);
+        snake.stamina = 1.0f;
+        snake.exhausted = false;
+        MoveInput walk;
+        walk.forward = 1.0f;
+        const Float cruise = world.StatusMove(snake, walk).speedScale;
+        snake.sprintHeld = true;
+        const Float sprint = world.StatusMove(snake, walk).speedScale;
+        check(sprint > cruise * 1.4f, "holding sprint makes the maw faster");
+        for (int f = 0; f < 60 * 4; ++f)
+        {
+            World::StepStatusTimers(snake, STEP);
+        }
+        check(snake.exhausted && world.StatusMove(snake, walk).speedScale <= cruise + 0.001f,
+              "sprinting runs the maw's stamina dry");
+        snake.sprintHeld = false;
+        for (int f = 0; f < 60 * 2; ++f)
+        {
+            World::StepStatusTimers(snake, STEP);
+        }
+        check(!snake.exhausted && snake.stamina > MAW_STAMINA_RESTART, "the maw's stamina comes back");
+        world.drops.clear();
+        world.Kill(a, b, DamageSource::RIFLE, false);
+        Bool dropped = false;
+        for (const Drop &drop : world.drops)
+        {
+            dropped |= drop.kind == PickupKind::POWER_MAW;
+        }
+        check(dropped && snake.power == PowerKind::NONE, "a player maw drops the power-up when killed");
     }
 
     std::printf("== banana peel mortar\n");
@@ -1454,3 +1541,4 @@ int RunNetTest()
 }
 } // namespace evo
 #endif
+

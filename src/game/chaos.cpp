@@ -30,8 +30,6 @@ constexpr Float LASER_RANGE = 60.0f;
 constexpr Float METEOR_MIN_FALL = 7.0f;
 // Monster guns.
 constexpr Float GAZE_RANGE_RAY = 80.0f;
-constexpr Float JAWS_BITE = 4.5f;
-constexpr Float JAWS_LUNGE_SPEED = 9.0f;
 // A Titan landing from a jump shakes the ground: everyone this close is flattened.
 constexpr Float TITAN_QUAKE_RADIUS = 5.0f;
 constexpr Float TITAN_QUAKE_FALL = 6.0f;
@@ -364,6 +362,26 @@ int World::NearestEnemy(const FVec3 &from, const int owner, const Float range) c
 
 void World::DropMonsterGun(const MonsterKind kind, const FVec3 &position)
 {
+    switch (kind)
+    {
+    case MonsterKind::GAZER:
+        DropPickup(PickupKind::WEAPON_GAZE, position);
+        break;
+    case MonsterKind::BOOMER:
+        DropPickup(PickupKind::WEAPON_BUDDY, position);
+        break;
+    case MonsterKind::THUMPER:
+        DropPickup(PickupKind::WEAPON_JELLY, position);
+        break;
+    default:
+        // A slain Maw leaves its power behind: whoever grabs it becomes the next Maw.
+        DropPickup(PickupKind::POWER_MAW, position);
+        break;
+    }
+}
+
+void World::DropPickup(const PickupKind kind, const FVec3 &position)
+{
     if (drops.size() >= 16)
     {
         return;
@@ -374,21 +392,7 @@ void World::DropMonsterGun(const MonsterKind kind, const FVec3 &position)
     {
         nextDropId = 1;
     }
-    switch (kind)
-    {
-    case MonsterKind::GAZER:
-        drop.kind = PickupKind::WEAPON_GAZE;
-        break;
-    case MonsterKind::BOOMER:
-        drop.kind = PickupKind::WEAPON_BUDDY;
-        break;
-    case MonsterKind::THUMPER:
-        drop.kind = PickupKind::WEAPON_JELLY;
-        break;
-    default:
-        drop.kind = PickupKind::WEAPON_JAWS;
-        break;
-    }
+    drop.kind = kind;
     // On the floor under where it died (Gazers float).
     drop.landing = position;
     RayHit floor;
@@ -459,62 +463,15 @@ void World::ReleaseCharge(const int player_id)
             Float distance = 0.0f;
             FVec3 normal;
             if (arena.hazards[h].kind == HazardKind::MAW && MawShootable(hazardStates[h]) &&
-                primitive::IntersectRay(MawBounds(hazardStates[h]), eye, aim, reach, distance, normal))
+                RayHitsMaw(hazardStates[h], eye, aim, reach, distance, normal))
             {
                 monster_targets.push_back(MAW_TARGET + static_cast<int>(h));
             }
         }
         event.p1 = eye + aim * reach;
     }
-    else
-    {
-        // The bite: a lunge forward and everything in a wide cone in front gets eaten.
-        if (player.control != PlayerControl::REMOTE)
-        {
-            const FVec3 flat = math::GetNormalized(FVec3{aim.x, 0.0f, aim.z} + FVec3{0.0f, 0.0f, 0.001f});
-            player.move.velocity = player.move.velocity + flat * JAWS_LUNGE_SPEED + FVec3{0.0f, 2.0f, 0.0f};
-            player.move.onGround = false;
-        }
-        const auto in_jaws = [&](const FVec3 &point, const Float extra)
-        {
-            const FVec3 to = point - eye;
-            const Float distance = math::GetLength(to);
-            return distance < JAWS_BITE + extra &&
-                   (distance < 1.0f || math::GetDotProduct(to * (1.0f / distance), aim) > 0.6f) &&
-                   arena.HasLineOfSight(eye, point);
-        };
-        for (int i = 0; i < MAX_PLAYERS; ++i)
-        {
-            const Player &other = players[i];
-            if (i != player_id && other.active && other.alive && in_jaws(other.move.position + FVec3{0.0f, 1.0f, 0.0f}, 0.0f))
-            {
-                victims.push_back(i);
-            }
-        }
-        for (const Monster &monster : monsters)
-        {
-            const primitive::AxisAlignedBox box = MonsterBounds(monster);
-            if (MonsterPresence(monster) > 0.5f && in_jaws((box.min + box.max) * 0.5f, 1.0f))
-            {
-                monster_targets.push_back(monster.id);
-            }
-        }
-        for (size_t h = 0; h < hazardStates.size() && h < arena.hazards.size(); ++h)
-        {
-            if (arena.hazards[h].kind != HazardKind::MAW || !MawShootable(hazardStates[h]))
-            {
-                continue;
-            }
-            const primitive::AxisAlignedBox box = MawBounds(hazardStates[h]);
-            if (in_jaws((box.min + box.max) * 0.5f, 1.5f))
-            {
-                monster_targets.push_back(MAW_TARGET + static_cast<int>(h));
-            }
-        }
-        event.p1 = eye + aim * JAWS_BITE;
-    }
     EmitEvent(event);
-    const DamageSource source = player.chargeWeapon == WeaponId::GAZE ? DamageSource::GAZE : DamageSource::JAWS;
+    const DamageSource source = DamageSource::GAZE;
     for (const int victim : victims)
     {
         if (players[victim].alive)
@@ -544,6 +501,81 @@ primitive::AxisAlignedBox World::MawBounds(const HazardState &state)
 {
     const FVec3 center = state.position + ForwardXZ(state.yaw) * 0.2f + FVec3{0.0f, 1.2f, 0.0f};
     return primitive::AxisAlignedBox{center - FVec3{1.5f, 1.2f, 1.5f}, center + FVec3{1.5f, 1.3f, 1.5f}};
+}
+
+std::vector<primitive::AxisAlignedBox> World::MawHitBoxes(const HazardState &state)
+{
+    std::vector<primitive::AxisAlignedBox> boxes;
+    boxes.push_back(MawBounds(state));
+    // The body tapers from the neck to the tail like the drawn one (see DrawMaw); the first
+    // segments sit inside the head box already.
+    for (size_t i = 2; i < state.body.size(); ++i)
+    {
+        const Float t = static_cast<Float>(i) / static_cast<Float>(MAW_SEGMENTS - 1);
+        const Float radius = std::max(0.3f, 0.95f - 0.65f * t);
+        const FVec3 center = state.body[i] + FVec3{0.0f, radius * 0.85f, 0.0f};
+        const FVec3 half{radius * 1.15f, radius * 1.0f, radius * 1.15f};
+        boxes.push_back(primitive::AxisAlignedBox{center - half, center + half});
+    }
+    return boxes;
+}
+
+Bool World::RayHitsMaw(const HazardState &state, const FVec3 &origin, const FVec3 &direction, const Float max_distance,
+                       Float &distance, FVec3 &normal)
+{
+    Bool hit = false;
+    Float best = max_distance;
+    for (const primitive::AxisAlignedBox &box : MawHitBoxes(state))
+    {
+        Float d = 0.0f;
+        FVec3 n;
+        if (primitive::IntersectRay(box, origin, direction, best, d, n) && d <= best)
+        {
+            best = d;
+            normal = n;
+            hit = true;
+        }
+    }
+    distance = best;
+    return hit;
+}
+
+Float World::MawDistance(const HazardState &state, const FVec3 &point)
+{
+    Float best = 1e9f;
+    for (const primitive::AxisAlignedBox &box : MawHitBoxes(state))
+    {
+        const FVec3 closest{math::Clamp(point.x, box.min.x, box.max.x), math::Clamp(point.y, box.min.y, box.max.y),
+                            math::Clamp(point.z, box.min.z, box.max.z)};
+        best = std::min(best, math::GetLength(closest - point));
+    }
+    return best;
+}
+
+void World::UpdateMawBody(HazardState &state)
+{
+    // Stretched out straight behind the head when it (re)appears; afterwards each segment keeps
+    // MAW_SEGMENT_SPACING behind the one in front, so the body follows the head's path.
+    if (state.body.empty() || math::GetLength(state.body.front() - state.position) > 6.0f)
+    {
+        state.body.clear();
+        const FVec3 back{-std::sin(state.yaw), 0.0f, -std::cos(state.yaw)};
+        for (int i = 0; i < MAW_SEGMENTS; ++i)
+        {
+            state.body.push_back(state.position + back * (MAW_SEGMENT_SPACING * static_cast<Float>(i)));
+        }
+        return;
+    }
+    state.body.front() = state.position;
+    for (size_t i = 1; i < state.body.size(); ++i)
+    {
+        const FVec3 to = state.body[i] - state.body[i - 1];
+        const Float length = math::GetLength(to);
+        if (length > MAW_SEGMENT_SPACING)
+        {
+            state.body[i] = state.body[i - 1] + to * (MAW_SEGMENT_SPACING / length);
+        }
+    }
 }
 
 Bool World::MawSlotFree(const size_t except_hazard) const
@@ -605,6 +637,18 @@ void World::DamageMaw(const size_t hazard, const int attacker, const Int16 amoun
         return;
     }
     state.health = static_cast<Int16>(state.health - amount);
+    if (attacker >= 0 && attacker < MAX_PLAYERS)
+    {
+        // A hit marker for the shooter (no player was hit, so `b` names nobody) and a spray of gore.
+        GameEvent hit;
+        hit.type = EventType::HIT;
+        hit.a = static_cast<UInt8>(attacker);
+        hit.b = 254;
+        hit.c = static_cast<UInt8>(std::min<int>(amount, 255));
+        hit.p0 = state.position + FVec3{0.0f, 1.4f, 0.0f};
+        hit.p1 = players[attacker].move.position;
+        EmitEvent(hit);
+    }
     // Furious: it goes after whoever hurt it last, twice as fast.
     if (attacker >= 0 && attacker < MAX_PLAYERS && players[attacker].alive)
     {
@@ -1469,11 +1513,7 @@ void World::StepPower(const int player_id, const Float delta_seconds)
         {
             continue;
         }
-        const primitive::AxisAlignedBox bounds = MawBounds(hazardStates[h]);
-        const FVec3 body = me + FVec3{0.0f, 0.9f, 0.0f};
-        const FVec3 closest{math::Clamp(body.x, bounds.min.x, bounds.max.x), math::Clamp(body.y, bounds.min.y, bounds.max.y),
-                            math::Clamp(body.z, bounds.min.z, bounds.max.z)};
-        if (math::GetLength(closest - body) < 1.0f)
+        if (MawDistance(hazardStates[h], me + FVec3{0.0f, 0.9f, 0.0f}) < 1.0f)
         {
             DamageMaw(h, player_id, static_cast<Int16>(600.0f * delta_seconds));
         }

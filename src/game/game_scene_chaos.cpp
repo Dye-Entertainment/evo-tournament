@@ -862,9 +862,6 @@ void GameScene::DrawDrops()
         case PickupKind::WEAPON_JELLY:
             DrawWeaponModel(WeaponId::JELLY, icon, turn, 0.0f, 2.4f);
             break;
-        case PickupKind::WEAPON_JAWS:
-            DrawWeaponModel(WeaponId::JAWS, icon, turn, 0.0f, 3.4f);
-            break;
         case PickupKind::POWER_TITAN:
             // A crown.
             renderer.DrawShape(MeshShape::CUBE, icon, {0.6f, 0.2f, 0.6f}, color, 1.0f, turn);
@@ -904,7 +901,7 @@ void GameScene::DrawDrops()
             renderer.DrawShape(MeshShape::SPHERE, icon + ForwardXZ(turn) * 0.24f, {0.35f, 0.2f, 0.2f}, {0.05f, 0.0f, 0.05f}, 0.0f, turn);
             break;
         case PickupKind::POWER_MAW:
-            DrawWeaponModel(WeaponId::JAWS, icon, turn, 0.0f, 2.6f);
+            DrawMawHead(icon, turn, 0.0f, 2.6f);
             break;
         case PickupKind::POWER_METEOR:
             for (int side = -1; side <= 1; side += 2)

@@ -286,6 +286,43 @@
     }
   }, { capture: true });
 
+  // Pointer-lock mouse spikes. Chrome on Linux (and some other browser/OS pairs) now and then
+  // reports one absurd movementX/Y with pointer lock (the cursor warping back to the middle),
+  // above all right after the lock starts, which snaps the view. Drop those before the engine
+  // sees them: the first couple of moves after locking, and a lone move far bigger than recent
+  // motion. Two big moves in a row are a real flick and go through.
+  (function () {
+    var SPIKE_MIN = 220;      // pixels in one event below which nothing is ever dropped
+    var SPIKE_RATIO = 8;      // ... and how many times the recent average a spike must be
+    var skipAfterLock = 0;
+    var average = 0;
+    var droppedLast = false;
+    document.addEventListener('pointerlockchange', function () {
+      skipAfterLock = document.pointerLockElement ? 2 : 0;
+      average = 0;
+      droppedLast = false;
+    });
+    window.addEventListener('mousemove', function (e) {
+      if (!document.pointerLockElement || document.pointerLockElement !== canvas) {
+        return;
+      }
+      var size = Math.max(Math.abs(e.movementX || 0), Math.abs(e.movementY || 0));
+      var drop = false;
+      if (skipAfterLock > 0) {
+        skipAfterLock--;
+        drop = size > 50;
+      } else if (!droppedLast && size > SPIKE_MIN && size > SPIKE_RATIO * Math.max(average, 4)) {
+        drop = true;
+      }
+      droppedLast = drop;
+      if (drop) {
+        e.stopImmediatePropagation();
+        return;
+      }
+      average = average * 0.85 + size * 0.15;
+    }, { capture: true });
+  })();
+
   window.addEventListener('webglcontextlost', function () {
     statusText.textContent = 'The graphics context was lost. Reload the page to continue.';
   });

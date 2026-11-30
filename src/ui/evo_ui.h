@@ -65,6 +65,19 @@ struct UiScoreRow
     Bool local = false;
 };
 
+// One row of the Controls list: an action and its two bindings, each a button that starts
+// listening for a new key (`action0`/`action1` name the button's action).
+struct UiBinding
+{
+    std::string label;
+    std::string key0;
+    std::string key1;
+    std::string action0;
+    std::string action1;
+    Bool listening0 = false;
+    Bool listening1 = false;
+};
+
 // Everything resources/ui/evo.rml shows. The game fills it in every frame; the document reads
 // it through an RmlUi data model. The form fields (name, sliders, text boxes) are two-way: the
 // document writes them back when the player edits them.
@@ -89,6 +102,16 @@ struct UiState
     Bool showOptions = false;
     Bool showControls = false;
     Bool showPauseOptions = false;
+    Bool showPauseControls = false;
+
+    // Controls: the bindings, and whether one is waiting for a new key.
+    std::vector<UiBinding> bindings;
+    Bool rebinding = false;
+    // Key hints on the HUD.
+    std::string reloadKey = "R";
+    std::string grenadeKey = "G";
+    std::string mineKey = "F";
+    std::string sprintKey = "Left Shift";
 
     // Main menu
     Int32 mode = 0;
@@ -126,6 +149,10 @@ struct UiState
     std::string power;
     std::string powerColor = "#ffffff";
     Float powerLeft = 0.0f;
+    // Playing the Maw: its sprint stamina (0 to 1), and whether it ran dry.
+    Bool showStamina = false;
+    Float stamina = 1.0f;
+    Bool exhausted = false;
     std::string weaponName;
     std::string weaponColor = "#ffffff";
     Int32 ammo = 0;

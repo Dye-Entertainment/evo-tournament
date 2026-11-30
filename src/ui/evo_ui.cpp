@@ -87,6 +87,17 @@ Bool EvoUi::Initialize(const std::string &ui_dir)
         s.RegisterMember("deaths", &UiScoreRow::deaths);
         s.RegisterMember("local", &UiScoreRow::local);
     }
+    if (auto s = c.RegisterStruct<UiBinding>())
+    {
+        s.RegisterMember("label", &UiBinding::label);
+        s.RegisterMember("key0", &UiBinding::key0);
+        s.RegisterMember("key1", &UiBinding::key1);
+        s.RegisterMember("action0", &UiBinding::action0);
+        s.RegisterMember("action1", &UiBinding::action1);
+        s.RegisterMember("listening0", &UiBinding::listening0);
+        s.RegisterMember("listening1", &UiBinding::listening1);
+    }
+    c.RegisterArray<std::vector<UiBinding>>();
     c.RegisterArray<std::vector<UiFeedEntry>>();
     c.RegisterArray<std::vector<UiNameplate>>();
     c.RegisterArray<std::vector<UiWeaponSlot>>();
@@ -120,8 +131,18 @@ Bool EvoUi::Initialize(const std::string &ui_dir)
     form("showOptions", &s.showOptions);
     form("showControls", &s.showControls);
     form("showPauseOptions", &s.showPauseOptions);
+    form("showPauseControls", &s.showPauseControls);
 
     display("screen", &s.screen);
+    display("bindings", &s.bindings);
+    display("rebinding", &s.rebinding);
+    display("reloadKey", &s.reloadKey);
+    display("grenadeKey", &s.grenadeKey);
+    display("mineKey", &s.mineKey);
+    display("sprintKey", &s.sprintKey);
+    display("showStamina", &s.showStamina);
+    display("stamina", &s.stamina);
+    display("exhausted", &s.exhausted);
     display("skillName", &s.skillName);
     display("arena", &s.arena);
     display("arenaDescription", &s.arenaDescription);

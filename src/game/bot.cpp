@@ -50,10 +50,6 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
             }
         }
         // Monster guns first: they're the best things a bot can be holding.
-        if (distance < 4.0f && usable(WeaponId::JAWS))
-        {
-            return WeaponId::JAWS;
-        }
         if (distance > 6.0f && distance < 60.0f && usable(WeaponId::GAZE))
         {
             return WeaponId::GAZE;
@@ -268,8 +264,6 @@ Float PickupDesire(const Player &bot, const PickupKind kind)
         return weapon_desire(WeaponId::BUDDY) * 1.4f;
     case PickupKind::WEAPON_JELLY:
         return weapon_desire(WeaponId::JELLY) * 1.5f;
-    case PickupKind::WEAPON_JAWS:
-        return weapon_desire(WeaponId::JAWS) * 1.4f;
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
     case PickupKind::POWER_OVERKILL:
@@ -817,6 +811,9 @@ void UpdateBot(
     input.yaw = bot.yaw;
     input.forward = brain.padFlight ? 0.0f : math::GetDotProduct(move_direction, ForwardXZ(bot.yaw));
     input.right = brain.padFlight ? 0.0f : math::GetDotProduct(move_direction, RightXZ(bot.yaw));
+    // The Maw bursts at prey it can see, saving some stamina rather than running itself dry.
+    input.sprint = bot.power == PowerKind::MAW && target_visible && target != nullptr && target_distance < 22.0f &&
+                   (bot.stamina > 0.15f || target_distance < 8.0f);
 
     brain.throwTimer -= delta_seconds;
     brain.mineTimer -= delta_seconds;

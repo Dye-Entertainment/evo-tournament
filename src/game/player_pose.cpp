@@ -434,6 +434,27 @@ PlayerPose ComputePose(const Player &player)
             pose.headTilt = 0.25f * std::sin(player.walkPhase * 0.5f);
             pose.headNod = -0.15f;
         }
+        pose.reload = player.infected ? -1.0f : ReloadProgress(player);
+        if (pose.reload >= 0.0f && player.meleeTime >= MELEE_SWING)
+        {
+            // Reloading: the gun comes down and tips up, the off hand goes to the belt for fresh
+            // ammo and back up to the gun (twice for weapons that take rounds one by one).
+            const Float t = pose.reload;
+            const Float hold = Smooth(t / 0.15f) * Smooth((1.0f - t) / 0.15f);
+            pose.gun = pose.gun + FVec3{-0.06f, -0.12f, 0.04f} * hold;
+            pose.gunTilt = 0.45f * hold;
+            const Float trips = player.weapon == WeaponId::NOVA || player.weapon == WeaponId::SCATTER ||
+                                        player.weapon == WeaponId::BEES || player.weapon == WeaponId::JELLY
+                                    ? 2.0f
+                                    : 1.0f;
+            const Float work = math::Clamp((t - 0.15f) / 0.7f, 0.0f, 1.0f);
+            const Float reach = 0.5f - 0.5f * std::cos(work * trips * 2.0f * math::PI);
+            const FVec3 at_gun = pose.gun + FVec3{-0.08f, -0.06f, 0.06f};
+            const FVec3 at_belt{-0.3f, 0.98f, 0.12f};
+            pose.hand[0] = pose.gun - aim * 0.12f + FVec3{0.0f, -0.05f, 0.0f};
+            pose.hand[1] = Lerp(pose.hand[1], Lerp(at_gun, at_belt, reach), hold);
+            pose.headNod += (0.35f - pose.headNod) * hold;
+        }
         if (player.meleeTime < MELEE_SWING)
         {
             Swing(pose, player.meleeTime / MELEE_SWING);
@@ -461,6 +482,15 @@ PlayerPose ComputePose(const Player &player)
         pose.knee[s] = Bend(pose.hip[s], pose.foot[s], THIGH, SHIN, FVec3{0.08f * side, 0.0f, 1.0f});
     }
     return pose;
+}
+
+Float ReloadProgress(const Player &player)
+{
+    if (player.reloadTimer <= 0.0f || player.reloadWeapon != player.weapon)
+    {
+        return -1.0f;
+    }
+    return math::Clamp(1.0f - player.reloadTimer / WeaponReloadTime(player.weapon), 0.0f, 1.0f);
 }
 
 FVec3 PoseToWorld(const PlayerPose &pose, const FVec3 &base, const Float yaw, const FVec3 &point)

@@ -30,6 +30,9 @@ struct PlayerPose
     // Where the gun sits; hidden while acting something out.
     Bool showGun = true;
     FVec3 gun;
+    // Reloading: the gun tips by this much (radians, muzzle up), and how far along it is (0 to 1).
+    Float gunTilt = 0.0f;
+    Float reload = -1.0f;
     // Melee: the blade in the left hand, from the grip to its tip.
     Bool blade = false;
     FVec3 bladeTip;
@@ -37,6 +40,10 @@ struct PlayerPose
 
 [[nodiscard]]
 PlayerPose ComputePose(const Player &player);
+
+// How far `player` is through reloading the gun in hand, 0 to 1, or -1 when not reloading.
+[[nodiscard]]
+Float ReloadProgress(const Player &player);
 
 // Turns a point in pose space into the world for a player standing at `base` facing `yaw`.
 [[nodiscard]]

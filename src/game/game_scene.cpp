@@ -27,58 +27,6 @@ constexpr Float MAX_PITCH = 1.5f;
 constexpr Float WALL_RUN_CAMERA_TILT = 0.14f;
 constexpr int DEMO_BOTS = 6;
 
-enum KeySlot
-{
-    KEY_W,
-    KEY_A,
-    KEY_S,
-    KEY_D,
-    KEY_SPACE,
-    KEY_SHIFT,
-    KEY_1,
-    KEY_2,
-    KEY_3,
-    KEY_4,
-    KEY_5,
-    KEY_6,
-    KEY_7,
-    KEY_8,
-    KEY_9,
-    KEY_0,
-    KEY_R,
-    KEY_G,
-    KEY_F,
-    KEY_Q,
-    KEY_TAB,
-    KEY_ESCAPE,
-    KEY_UP,
-    KEY_DOWN,
-    KEY_LEFT,
-    KEY_RIGHT,
-    KEY_Z,
-    KEY_X,
-    KEY_C,
-    KEY_V,
-    KEY_B,
-    KEY_N,
-    KEY_E,
-    KEY_T,
-    KEY_COUNT
-};
-
-const input::KeyboardKey KEY_MAP[KEY_COUNT] = {
-    input::KeyboardKey::W,     input::KeyboardKey::A,      input::KeyboardKey::S,
-    input::KeyboardKey::D,     input::KeyboardKey::Space,  input::KeyboardKey::LShift,
-    input::KeyboardKey::Num1,  input::KeyboardKey::Num2,   input::KeyboardKey::Num3,
-    input::KeyboardKey::Num4,  input::KeyboardKey::Num5,   input::KeyboardKey::Num6,  input::KeyboardKey::Num7,
-    input::KeyboardKey::Num8,  input::KeyboardKey::Num9,   input::KeyboardKey::Num0,  input::KeyboardKey::R,
-    input::KeyboardKey::G,     input::KeyboardKey::F,      input::KeyboardKey::Q,     input::KeyboardKey::Tab,    input::KeyboardKey::Escape,
-    input::KeyboardKey::Up,    input::KeyboardKey::Down,   input::KeyboardKey::Left,
-    input::KeyboardKey::Right, input::KeyboardKey::Z,     input::KeyboardKey::X,
-    input::KeyboardKey::C,     input::KeyboardKey::V,      input::KeyboardKey::B,
-    input::KeyboardKey::N,     input::KeyboardKey::E,      input::KeyboardKey::T,
-};
-
 Float *globalWheel = nullptr;
 
 Float HorizontalToVerticalFov(const Float horizontal_degrees, const Float aspect)
@@ -115,7 +63,6 @@ Sound PickupSound(const PickupKind kind)
     case PickupKind::WEAPON_GAZE:
     case PickupKind::WEAPON_BUDDY:
     case PickupKind::WEAPON_JELLY:
-    case PickupKind::WEAPON_JAWS:
         return Sound::PICKUP_WEAPON;
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
@@ -186,8 +133,6 @@ FVec3 PickupColor(const PickupKind kind)
         return GetWeaponDef(WeaponId::BUDDY).color;
     case PickupKind::WEAPON_JELLY:
         return GetWeaponDef(WeaponId::JELLY).color;
-    case PickupKind::WEAPON_JAWS:
-        return GetWeaponDef(WeaponId::JAWS).color;
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
     case PickupKind::POWER_OVERKILL:
@@ -250,6 +195,7 @@ void GameScene::LoadOptions()
         math::GetHash(static_cast<UInt32>(SDL_GetTicks())) % 1000
     );
     options.name = bridge::LoadSetting("name", default_name);
+    bindings = Bindings::Load();
     options.sensitivity = std::strtof(bridge::LoadSetting("sensitivity", "1.0").c_str(), nullptr);
     options.fieldOfView = std::strtof(bridge::LoadSetting("fov", "100").c_str(), nullptr);
     options.volume = std::strtof(bridge::LoadSetting("volume", "0.8").c_str(), nullptr);
@@ -294,71 +240,139 @@ void GameScene::SaveOptions() const
 InputFrame GameScene::ReadInput(const Float delta_seconds)
 {
     InputFrame frame;
-    std::array<Bool, KEY_COUNT> keys{};
-    if (auto keyboard = input::Manager::GetInstance()->GetKeyboard(); keyboard.has_value())
+    const input::Keyboard *keyboard = nullptr;
+    if (auto found = input::Manager::GetInstance()->GetKeyboard(); found.has_value())
     {
-        for (int i = 0; i < KEY_COUNT; ++i)
+        keyboard = found.value();
+    }
+    const input::Mouse *mouse = nullptr;
+    if (auto found = input::Manager::GetInstance()->GetMouse(0); found.has_value())
+    {
+        mouse = found.value();
+    }
+    // Typing a name or a room code: the keyboard doesn't play.
+    const Bool typing = IsTypingInUi();
+    const auto held = [&](const Binding binding)
+    {
+        if (binding >= MOUSE_BINDING)
         {
-            keys[i] = input::IsKeyDown(*keyboard.value(), KEY_MAP[i]);
+            return mouse != nullptr &&
+                   input::isButtonDown(*mouse, static_cast<input::MouseButton>(binding - MOUSE_BINDING));
+        }
+        return binding > 0 && keyboard != nullptr && !typing &&
+               input::IsKeyDown(*keyboard, static_cast<input::KeyboardKey>(binding));
+    };
+    std::array<Bool, ACTION_COUNT> down{};
+    for (int a = 0; a < ACTION_COUNT; ++a)
+    {
+        for (const Binding binding : bindings.Of(static_cast<Action>(a)))
+        {
+            down[static_cast<size_t>(a)] = down[static_cast<size_t>(a)] || held(binding);
         }
     }
-    const Bool typing = IsTypingInUi();
-    if (typing)
-    {
-        keys = {};
-    }
-    const auto pressed = [&](const int slot) { return keys[slot] && !previousKeys[slot]; };
-
-    Bool fire = false;
-    Bool alt_fire = false;
-    Bool middle = false;
-    if (auto mouse = input::Manager::GetInstance()->GetMouse(0); mouse.has_value())
-    {
-        fire = input::isButtonDown(*mouse.value(), input::MouseButton::Left);
-        alt_fire = input::isButtonDown(*mouse.value(), input::MouseButton::Right);
-        middle = input::isButtonDown(*mouse.value(), input::MouseButton::Middle);
-    }
+    const Bool escape_down = held(static_cast<Binding>(input::KeyboardKey::Escape));
+    const Bool escape_pressed = escape_down && !previousEscape;
+    previousEscape = escape_down;
+    const auto is_down = [&](const Action action) { return down[static_cast<size_t>(action)]; };
+    const auto pressed = [&](const Action action)
+    { return down[static_cast<size_t>(action)] && !previousActions[static_cast<size_t>(action)]; };
+    const auto finish = [&]() { previousActions = down; };
 
     Float dx = 0.0f;
     Float dy = 0.0f;
     input::TakeMouseDelta(dx, dy);
+
+    if (rebinding.action >= 0)
+    {
+        // Changing a binding in the menu: the next key or mouse button pressed is the new one.
+        // The click on the binding itself is still held at first, so wait for everything to let go.
+        Binding first = NO_BINDING;
+        Bool anything = false;
+        for (int k = 1; k < static_cast<int>(input::KeyboardKey::Count); ++k)
+        {
+            if (held(k))
+            {
+                anything = true;
+                first = first == NO_BINDING ? k : first;
+            }
+        }
+        for (int m = 0; m < static_cast<int>(input::MouseButton::Count); ++m)
+        {
+            if (held(MOUSE_BINDING + m))
+            {
+                anything = true;
+                first = first == NO_BINDING ? MOUSE_BINDING + m : first;
+            }
+        }
+        if (rebinding.waitRelease)
+        {
+            rebinding.waitRelease = anything;
+        }
+        else if (first != NO_BINDING)
+        {
+            const auto action = static_cast<Action>(rebinding.action);
+            if (first == static_cast<Binding>(input::KeyboardKey::Escape))
+            {
+                // Cancelled.
+            }
+            else if (first == static_cast<Binding>(input::KeyboardKey::Backspace) ||
+                     first == static_cast<Binding>(input::KeyboardKey::Delete))
+            {
+                bindings.Assign(action, rebinding.slot, NO_BINDING);
+                bindings.Save();
+            }
+            else
+            {
+                bindings.Assign(action, rebinding.slot, first);
+                bindings.Save();
+            }
+            rebinding = Rebinding{};
+            // The key that ended it is still down: don't let it count as a press when released.
+            previousEscape = true;
+        }
+        finish();
+        // Whatever was pressed doesn't play: no fire, no menu toggle.
+        for (Bool &d : previousActions)
+        {
+            d = true;
+        }
+        return frame;
+    }
+
     frame.lookX = dx;
     frame.lookY = dy;
 
-    frame.forward = (keys[KEY_W] || keys[KEY_UP] ? 1.0f : 0.0f) - (keys[KEY_S] || keys[KEY_DOWN] ? 1.0f : 0.0f);
-    frame.right = (keys[KEY_D] || keys[KEY_RIGHT] ? 1.0f : 0.0f) - (keys[KEY_A] || keys[KEY_LEFT] ? 1.0f : 0.0f);
-    frame.jump = pressed(KEY_SPACE);
+    const Bool fire = is_down(Action::FIRE);
+    frame.forward = (is_down(Action::FORWARD) ? 1.0f : 0.0f) - (is_down(Action::BACK) ? 1.0f : 0.0f);
+    frame.right = (is_down(Action::RIGHT) ? 1.0f : 0.0f) - (is_down(Action::LEFT) ? 1.0f : 0.0f);
+    frame.jump = pressed(Action::JUMP);
+    frame.sprint = is_down(Action::SPRINT);
     frame.fireHeld = fire;
-    frame.firePressed = fire && !previousFire;
-    frame.scoreboard = keys[KEY_TAB];
-    frame.escape = pressed(KEY_ESCAPE);
-    frame.lastWeapon = pressed(KEY_Q);
-    const int weapon_keys[] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0};
+    frame.firePressed = pressed(Action::FIRE);
+    frame.scoreboard = is_down(Action::SCOREBOARD);
+    frame.escape = escape_pressed;
+    frame.lastWeapon = pressed(Action::LAST_WEAPON);
     for (int w = 0; w < 10; ++w)
     {
-        if (pressed(weapon_keys[w]))
+        if (pressed(static_cast<Action>(static_cast<int>(Action::WEAPON_1) + w)))
         {
             frame.selectSlot = w;
             break;
         }
     }
-    // T or the middle mouse button stabs; R reloads.
-    frame.melee = pressed(KEY_T) || (middle && !previousMiddle);
-    previousMiddle = middle;
-    frame.reload = pressed(KEY_R);
-    frame.throwGrenade = pressed(KEY_G) || (alt_fire && !previousAltFire);
-    frame.placeMine = pressed(KEY_F) && !frame.throwGrenade;
-    // Z X C V B N pick an emote; E plays a random one.
-    const int emote_keys[] = {KEY_Z, KEY_X, KEY_C, KEY_V, KEY_B, KEY_N};
-    static_assert(sizeof(emote_keys) / sizeof(emote_keys[0]) == EMOTE_COUNT - 1);
+    frame.melee = pressed(Action::MELEE);
+    frame.reload = pressed(Action::RELOAD);
+    frame.throwGrenade = pressed(Action::GRENADE);
+    frame.placeMine = pressed(Action::MINE) && !frame.throwGrenade;
+    static_assert(static_cast<int>(Action::EMOTE_6) - static_cast<int>(Action::EMOTE_1) + 1 == EMOTE_COUNT - 1);
     for (int e = 0; e < EMOTE_COUNT - 1; ++e)
     {
-        if (pressed(emote_keys[e]))
+        if (pressed(static_cast<Action>(static_cast<int>(Action::EMOTE_1) + e)))
         {
             frame.emote = static_cast<Emote>(e + 1);
         }
     }
-    if (pressed(KEY_E))
+    if (pressed(Action::EMOTE_RANDOM))
     {
         frame.emote = static_cast<Emote>(1 + static_cast<int>(realTime * 997.0f) % (EMOTE_COUNT - 1));
     }
@@ -368,7 +382,7 @@ InputFrame GameScene::ReadInput(const Float delta_seconds)
         wheel = 0.0f;
     }
 
-    const int tap_keys[4] = {KEY_W, KEY_S, KEY_A, KEY_D};
+    const Action tap_keys[4] = {Action::FORWARD, Action::BACK, Action::LEFT, Action::RIGHT};
     const DodgeDirection tap_directions[4] = {DodgeDirection::FORWARD, DodgeDirection::BACK, DodgeDirection::LEFT,
                                               DodgeDirection::RIGHT};
     for (int i = 0; i < 4; ++i)
@@ -387,7 +401,7 @@ InputFrame GameScene::ReadInput(const Float delta_seconds)
             lastTapTime[i] = realTime;
         }
     }
-    if (pressed(KEY_SHIFT) && frame.dodge == DodgeDirection::NONE)
+    if (pressed(Action::DODGE) && frame.dodge == DodgeDirection::NONE)
     {
         if (std::fabs(frame.right) > std::fabs(frame.forward))
         {
@@ -399,12 +413,7 @@ InputFrame GameScene::ReadInput(const Float delta_seconds)
         }
     }
 
-    for (int i = 0; i < KEY_COUNT; ++i)
-    {
-        previousKeys[i] = keys[i];
-    }
-    previousFire = fire;
-    previousAltFire = alt_fire;
+    finish();
     static_cast<void>(delta_seconds);
     return frame;
 }
@@ -724,7 +733,7 @@ void GameScene::HandleWeaponInput(Player &player, const InputFrame &input)
         static const std::vector<WeaponId> GROUPS[7] = {
             {WeaponId::SCATTER, WeaponId::BOWLING, WeaponId::JELLY},
             {WeaponId::DUBSTEP, WeaponId::BEES, WeaponId::BUDDY},
-            {WeaponId::PEEL, WeaponId::ANVIL, WeaponId::JAWS},
+            {WeaponId::PEEL, WeaponId::ANVIL},
             {WeaponId::CRICKET, WeaponId::POLYMORPH, WeaponId::GAZE},
             {WeaponId::GRAV, WeaponId::SINGULARITY},
             {WeaponId::SHRINK, WeaponId::FREEZE},
@@ -790,6 +799,7 @@ void GameScene::UpdateLocalPlayerHost(const Float delta_seconds, const InputFram
             HandleWeaponInput(player, input);
         }
         move.yaw = player.yaw;
+        player.sprintHeld = !menuOpen && player.alive && input.sprint && (input.forward != 0.0f || input.right != 0.0f);
         if (!menuOpen && player.alive)
         {
             move.forward = input.forward;
@@ -931,6 +941,7 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
     }
     MoveInput move;
     move.yaw = player.yaw;
+    player.sprintHeld = !menuOpen && input.sprint && (input.forward != 0.0f || input.right != 0.0f);
     player.danceTimer = std::max(0.0f, player.danceTimer - delta_seconds);
     if (!menuOpen)
     {
@@ -1289,10 +1300,6 @@ void GameScene::HandleShot(
         effects.AddBeam(muzzle, origin + (end - origin) * 30.0f, {1.0f, 0.2f, 0.2f}, 0.015f, 0.7f);
         effects.AddSparks(muzzle, {0.0f, 1.0f, 0.0f}, def.color, 8);
         sound = Sound::CHARGE;
-    }
-    else if (weapon == WeaponId::JAWS)
-    {
-        sound = Sound::GROWL;
     }
     else if (weapon == WeaponId::BUDDY)
     {
@@ -1831,8 +1838,7 @@ void GameScene::HandleEvent(const GameEvent &event)
                             IsExplosive(weapon) || weapon == DamageSource::SCATTER || weapon == DamageSource::MAW ||
                                 weapon == DamageSource::SPIKES || weapon == DamageSource::SQUASH ||
                                 weapon == DamageSource::GAZER || weapon == DamageSource::LASER ||
-                                weapon == DamageSource::POLYMORPH || weapon == DamageSource::GAZE ||
-                                weapon == DamageSource::JAWS);
+                                weapon == DamageSource::POLYMORPH || weapon == DamageSource::GAZE);
             if (weapon == DamageSource::POLYMORPH)
             {
                 // Nuggets and feathers.
@@ -1957,10 +1963,6 @@ void GameScene::HandleEvent(const GameEvent &event)
             else if (weapon == DamageSource::GAZE)
             {
                 by = PlayerName(killer) + " disintegrated you with a Gazer's eye";
-            }
-            else if (weapon == DamageSource::JAWS)
-            {
-                by = PlayerName(killer) + " bit you in half with the Maw's jaws";
             }
             else if (weapon == DamageSource::JELLY)
             {

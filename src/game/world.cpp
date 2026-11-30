@@ -68,9 +68,6 @@ const WeaponDef WEAPON_DEFS[WEAPON_COUNT] = {
     // Thumper Cannon: a jelly cube that hops after enemies, crushing on every landing.
     {"Thumper Cannon", 1.4f, 0, 8, 0, 4, false, 0.0f, 15.0f, 0.0f, 0, 0.0f, 1.0f,
      FVec3{0.35f, 1.0f, 0.3f}, 1, 0.0f, ProjectileKind::JELLY},
-    // Maw Jaws: a short wind-up, then a lunging bite that eats everything in front of you.
-    {"Maw Jaws", 1.0f, 0, 12, 0, 6, true, 0.0f, 0.0f, 0.0f, 0, 0.0f, 1.0f,
-     FVec3{0.9f, 0.22f, 0.45f}},
 };
 
 const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
@@ -87,7 +84,7 @@ const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
     {3.6f, 85, 14.0f, DamageSource::CLUCKER},
     {0.0f, 0, 0.0f, DamageSource::BEES},
     // The anvil's landing shockwave (a direct hit kills outright).
-    {2.6f, 45, 12.0f, DamageSource::ANVIL},
+    {3.4f, 60, 14.0f, DamageSource::ANVIL},
     {0.0f, 0, 0.0f, DamageSource::BOWLING},
     {5.5f, 160, 24.0f, DamageSource::BOOMER},
     // A Meteor Boots crater: kills everyone near the landing (but not the jumper).
@@ -101,12 +98,11 @@ const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
 };
 
 // Magazine size and reload time per weapon (in WeaponId order): the stronger, the slower.
-constexpr Int16 MAGAZINES[WEAPON_COUNT] = {30, 4, 3, 6, 40, 6, 2, 3, 5, 3, 1, 4, 4, 4, 2, 3, 2, 1, 2, 2, 2};
+constexpr Int16 MAGAZINES[WEAPON_COUNT] = {30, 4, 3, 6, 40, 6, 2, 3, 5, 3, 1, 4, 4, 4, 2, 3, 2, 1, 2, 2};
 constexpr Float RELOAD_TIMES[WEAPON_COUNT] = {1.2f, 2.0f, 2.6f, 2.0f, 2.4f, 1.8f, 2.2f, 2.4f, 1.8f, 2.2f, 4.0f,
-                                              2.2f, 2.4f, 2.4f, 3.2f, 3.0f, 3.0f, 4.5f, 3.5f, 3.8f, 3.5f};
+                                              2.2f, 2.4f, 2.4f, 3.2f, 3.0f, 3.0f, 4.5f, 3.5f, 3.8f};
 
 constexpr Float GAZE_CHARGE = 0.7f;
-constexpr Float JAWS_CHARGE = 0.3f;
 constexpr Float BUDDY_SPEED = 7.5f;
 constexpr Float BUDDY_LIFETIME = 8.0f;
 constexpr Float BUDDY_TRIGGER = 2.5f;
@@ -128,7 +124,12 @@ constexpr Float BEE_TURN_RATE = 5.0f;
 constexpr Float BOWLING_LIFETIME = 6.0f;
 // A bowling ball only flattens people while it's still going this fast.
 constexpr Float BOWLING_KILL_SPEED = 6.0f;
-constexpr Float ANVIL_DROP_HEIGHT = 14.0f;
+constexpr Float ANVIL_DROP_HEIGHT = 10.0f;
+// The Anvil Caller locks onto anyone within this angle of the aim (radians), up to this far away,
+// and the anvil drifts after them while it falls, a bit slower than they can run.
+constexpr Float ANVIL_LOCK_ANGLE = 0.14f;
+constexpr Float ANVIL_LOCK_RANGE = 70.0f;
+constexpr Float ANVIL_DRIFT_SPEED = 6.5f;
 // Floating rises this fast at most, and the slam comes down this fast.
 constexpr Float FLOAT_RISE = 4.5f;
 // Black hole core: where it hurts, how much, and how often.
@@ -244,8 +245,6 @@ const Char *DamageSourceName(const DamageSource source)
         return "BOOMER PACK";
     case DamageSource::JELLY:
         return "THUMPER CANNON";
-    case DamageSource::JAWS:
-        return "MAW JAWS";
     case DamageSource::GAZER:
         return "GAZER";
     case DamageSource::BOOMER:
@@ -274,8 +273,7 @@ Bool IsExplosive(const DamageSource source)
            source == DamageSource::CLUCKER || source == DamageSource::BOOMER || source == DamageSource::METEOR ||
            source == DamageSource::THUMPER || source == DamageSource::ANVIL || source == DamageSource::STOMP ||
            source == DamageSource::RAMPAGE || source == DamageSource::BOWLING || source == DamageSource::DEVOUR ||
-           source == DamageSource::GAZE || source == DamageSource::BUDDY || source == DamageSource::JELLY ||
-           source == DamageSource::JAWS;
+           source == DamageSource::GAZE || source == DamageSource::BUDDY || source == DamageSource::JELLY;
 }
 
 FVec3 DamageSourceColor(const DamageSource source)
@@ -458,8 +456,6 @@ const Char *PickupName(const PickupKind kind)
         return "Boomer Pack";
     case PickupKind::WEAPON_JELLY:
         return "Thumper Cannon";
-    case PickupKind::WEAPON_JAWS:
-        return "Maw Jaws";
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
     case PickupKind::POWER_OVERKILL:
@@ -684,7 +680,7 @@ World::TraceResult World::Trace(
         }
         Float distance = 0.0f;
         FVec3 normal;
-        if (primitive::IntersectRay(MawBounds(hazardStates[h]), origin, direction, best, distance, normal) && distance < best)
+        if (RayHitsMaw(hazardStates[h], origin, direction, best, distance, normal) && distance < best)
         {
             best = distance;
             result.hitPlayer = -1;
@@ -798,10 +794,10 @@ void World::HostFire(
         return;
     }
 
-    if (shooter.weapon == WeaponId::GAZE || shooter.weapon == WeaponId::JAWS)
+    if (shooter.weapon == WeaponId::GAZE)
     {
         // Charged: the shot itself goes off a moment later, wherever the shooter is looking then.
-        shooter.chargeTimer = shooter.weapon == WeaponId::GAZE ? GAZE_CHARGE : JAWS_CHARGE;
+        shooter.chargeTimer = GAZE_CHARGE;
         shooter.chargeWeapon = shooter.weapon;
         shot.p1 = origin + direction;
         EmitEvent(shot);
@@ -811,8 +807,44 @@ void World::HostFire(
     if (shooter.weapon == WeaponId::ANVIL)
     {
         // Mark where the shot lands; the anvil appears high above it (under any ceiling) and drops.
+        // Aimed at (or close to) someone, it locks on: it appears over them and drifts after them.
         const TraceResult trace = Trace(origin, direction, 90.0f, player_id);
         FVec3 target = trace.end - direction * 0.3f;
+        int mark = trace.hitPlayer;
+        if (mark < 0)
+        {
+            Float best_angle = ANVIL_LOCK_ANGLE;
+            for (int i = 0; i < MAX_PLAYERS; ++i)
+            {
+                const Player &other = players[i];
+                if (i == player_id || !other.active || !other.alive || SameTeam(player_id, i))
+                {
+                    continue;
+                }
+                const FVec3 chest = other.move.position + FVec3{0.0f, 1.0f, 0.0f};
+                const FVec3 to = chest - origin;
+                const Float distance = math::GetLength(to);
+                if (distance < 0.5f || distance > ANVIL_LOCK_RANGE)
+                {
+                    continue;
+                }
+                const Float angle =
+                    std::acos(math::Clamp(math::GetDotProduct(to * (1.0f / distance), direction), -1.0f, 1.0f));
+                if (angle < best_angle && arena.HasLineOfSight(origin, chest))
+                {
+                    best_angle = angle;
+                    mark = i;
+                }
+            }
+        }
+        if (mark >= 0 && SameTeam(player_id, mark))
+        {
+            mark = -1;
+        }
+        if (mark >= 0)
+        {
+            target = players[mark].move.position + FVec3{0.0f, 0.3f, 0.0f};
+        }
         RayHit floor;
         if (arena.RayCast(target, {0.0f, -1.0f, 0.0f}, 40.0f, floor))
         {
@@ -825,6 +857,7 @@ void World::HostFire(
             height = std::max(2.5f, ceiling.distance - 0.6f);
         }
         SpawnProjectile(player_id, ProjectileKind::ANVIL, target + FVec3{0.0f, height, 0.0f}, {0.0f, -3.0f, 0.0f}, 6.0f);
+        projectiles.back().target = static_cast<Int8>(mark);
         shot.p1 = target;
         EmitEvent(shot);
         return;
@@ -1319,6 +1352,7 @@ void World::StepPlayers(
             {
                 fire = FireRequest{};
             }
+            player.sprintHeld = input.sprint && (input.forward != 0.0f || input.right != 0.0f);
             input = StatusMove(player, input);
             MoveEvents events;
             StepMovement(player.move, input, delta_seconds, arena, events);
@@ -1454,6 +1488,20 @@ void World::StepStatusTimers(Player &player, const Float delta_seconds)
     {
         StartReload(player);
     }
+    // Maw stamina: drains while sprinting, refills otherwise; running dry means a breather.
+    if (player.power == PowerKind::MAW && player.sprintHeld && !player.exhausted)
+    {
+        player.stamina = std::max(0.0f, player.stamina - MAW_STAMINA_DRAIN * delta_seconds);
+        player.exhausted = player.stamina <= 0.0f;
+    }
+    else
+    {
+        player.stamina = std::min(1.0f, player.stamina + MAW_STAMINA_REGEN * delta_seconds);
+        if (player.stamina >= MAW_STAMINA_RESTART)
+        {
+            player.exhausted = false;
+        }
+    }
     player.shrinkTimer = std::max(0.0f, player.shrinkTimer - delta_seconds);
     player.freezeTimer = std::max(0.0f, player.freezeTimer - delta_seconds);
     player.slipTimer = std::max(0.0f, player.slipTimer - delta_seconds);
@@ -1538,8 +1586,12 @@ MoveInput World::StatusMove(const Player &player, const MoveInput &input) const
         result.speedScale *= 1.3f;
         break;
     case PowerKind::MAW:
-        // A big fast serpent: no dodging or wall running.
+        // A big fast serpent: no dodging or wall running. Sprinting burns stamina.
         result.speedScale *= 1.35f;
+        if (player.sprintHeld && !player.exhausted && player.stamina > 0.0f)
+        {
+            result.speedScale *= MAW_SPRINT_SPEEDUP;
+        }
         result.dodge = DodgeDirection::NONE;
         result.allowWallRun = false;
         break;
@@ -2120,6 +2172,21 @@ void World::StepProjectiles(const Float delta_seconds)
             // Anvils fall like, well, anvils.
             projectile.velocity.y -= GRAVITY * (kind == ProjectileKind::ANVIL ? 1.6f : 1.0f) * delta_seconds;
         }
+        if (kind == ProjectileKind::ANVIL && projectile.target >= 0)
+        {
+            // Drift over the marked player's head, slower than they can run: keep moving to get away.
+            const Player &mark = players[projectile.target];
+            FVec3 drift{};
+            if (mark.active && mark.alive)
+            {
+                drift = mark.move.position - projectile.position;
+                drift.y = 0.0f;
+                const Float length = LengthXZ(drift);
+                drift = length > 0.05f ? drift * (std::min(ANVIL_DRIFT_SPEED, length * 8.0f) / length) : FVec3{};
+            }
+            projectile.velocity.x = drift.x;
+            projectile.velocity.z = drift.z;
+        }
 
         const FVec3 motion = projectile.velocity * delta_seconds;
         const Float distance = math::GetLength(motion);
@@ -2192,8 +2259,7 @@ void World::StepProjectiles(const Float delta_seconds)
             }
             Float maw_distance = 0.0f;
             FVec3 maw_normal;
-            if (primitive::IntersectRay(MawBounds(hazardStates[h]), projectile.position, direction, best, maw_distance,
-                                        maw_normal) &&
+            if (RayHitsMaw(hazardStates[h], projectile.position, direction, best, maw_distance, maw_normal) &&
                 maw_distance <= best)
             {
                 best = maw_distance;
@@ -2787,11 +2853,7 @@ void World::Explode(const Projectile &projectile, const FVec3 &position)
         {
             continue;
         }
-        const primitive::AxisAlignedBox bounds = MawBounds(hazardStates[h]);
-        const FVec3 closest{math::Clamp(position.x, bounds.min.x, bounds.max.x),
-                            math::Clamp(position.y, bounds.min.y, bounds.max.y),
-                            math::Clamp(position.z, bounds.min.z, bounds.max.z)};
-        const Float distance = math::GetLength(closest - position);
+        const Float distance = MawDistance(hazardStates[h], position);
         if (distance <= def.radius)
         {
             DamageMaw(h, owner, static_cast<Int16>(static_cast<Float>(def.damage) * (1.0f - 0.5f * distance / def.radius)));
@@ -2957,6 +3019,11 @@ void World::Kill(const int victim, int attacker, const DamageSource source, cons
     player.slamming = false;
     player.chickenTimer = 0.0f;
     player.chargeTimer = 0.0f;
+    if (player.power == PowerKind::MAW)
+    {
+        // The Maw's power spills out where it fell, for anyone brave enough to grab it.
+        DropPickup(PickupKind::POWER_MAW, player.move.position);
+    }
     player.power = PowerKind::NONE;
     player.powerTimer = 0.0f;
     player.emote = Emote::NONE;
@@ -3151,8 +3218,6 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
         return give_weapon(WeaponId::BUDDY);
     case PickupKind::WEAPON_JELLY:
         return give_weapon(WeaponId::JELLY);
-    case PickupKind::WEAPON_JAWS:
-        return give_weapon(WeaponId::JAWS);
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
     case PickupKind::POWER_OVERKILL:
@@ -3186,6 +3251,8 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
         }
         player.power = PowerOf(kind);
         player.powerTimer = PowerSeconds(player.power);
+        player.stamina = 1.0f;
+        player.exhausted = false;
         player.laserTimer = 0.5f;
         player.fallPeak = 0.0f;
         GameEvent event;
@@ -3316,6 +3383,7 @@ void World::StepHazards(const Float delta_seconds)
                 break;
             }
             StepMaw(h, delta_seconds);
+            UpdateMawBody(state);
             const FVec3 bite = MawBiteCenter(state.position, state.yaw);
             const auto in_reach = [&](const Player &player, const Float radius)
             {

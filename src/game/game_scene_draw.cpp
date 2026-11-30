@@ -209,20 +209,6 @@ std::vector<Part> WeaponParts(const WeaponId weapon)
             {{0.0f, -0.04f, 0.215f}, {0.16f, 0.03f, 0.02f}, {0.15f, 0.02f, 0.05f}, 0.0f, MeshShape::CUBE},
             {{0.0f, -0.16f, -0.06f}, {0.05f, 0.12f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
         };
-    case WeaponId::JAWS:
-        // The Maw's head worn on your fist: long snout, rows of teeth, yellow eyes, flicking tongue.
-        return {
-            {{0.0f, 0.0f, -0.1f}, {0.14f, 0.13f, 0.22f}, {0.55f, 0.12f, 0.28f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.035f, 0.1f}, {0.15f, 0.07f, 0.32f}, {0.6f, 0.14f, 0.3f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, -0.05f, 0.09f}, {0.13f, 0.05f, 0.3f}, {0.5f, 0.1f, 0.25f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, -0.005f, 0.1f}, {0.13f, 0.03f, 0.3f}, {0.15f, 0.02f, 0.06f}, 0.0f, MeshShape::CUBE},
-            {{0.05f, 0.0f, 0.12f}, {0.02f, 0.035f, 0.26f}, {1.0f, 0.97f, 0.9f}, 0.3f, MeshShape::CUBE},
-            {{-0.05f, 0.0f, 0.12f}, {0.02f, 0.035f, 0.26f}, {1.0f, 0.97f, 0.9f}, 0.3f, MeshShape::CUBE},
-            {{0.06f, 0.08f, 0.0f}, {0.04f, 0.04f, 0.05f}, {1.0f, 0.85f, 0.1f}, 1.0f, MeshShape::SPHERE},
-            {{-0.06f, 0.08f, 0.0f}, {0.04f, 0.04f, 0.05f}, {1.0f, 0.85f, 0.1f}, 1.0f, MeshShape::SPHERE},
-            {{0.0f, -0.01f, 0.3f}, {0.02f, 0.01f, 0.1f}, {1.0f, 0.2f, 0.3f}, 0.5f, MeshShape::CUBE},
-            {{0.0f, -0.1f, -0.2f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
     case WeaponId::BOWLING:
         // A fat cannon with a bowling ball sitting in the mouth.
         return {
@@ -254,6 +240,151 @@ std::vector<Part> WeaponParts(const WeaponId weapon)
             {{0.0f, -0.06f, 0.1f}, {0.04f, 0.08f, 0.06f}, color * 0.5f, 0.3f, MeshShape::CUBE},
         };
     }
+}
+
+// The Maw's head (the Maw power-up's pickup icon): long snout, rows of teeth, yellow eyes, flicking tongue.
+std::vector<Part> MawHeadParts()
+{
+    return {
+        {{0.0f, 0.0f, -0.1f}, {0.14f, 0.13f, 0.22f}, {0.55f, 0.12f, 0.28f}, 0.0f, MeshShape::CUBE},
+        {{0.0f, 0.035f, 0.1f}, {0.15f, 0.07f, 0.32f}, {0.6f, 0.14f, 0.3f}, 0.0f, MeshShape::CUBE},
+        {{0.0f, -0.05f, 0.09f}, {0.13f, 0.05f, 0.3f}, {0.5f, 0.1f, 0.25f}, 0.0f, MeshShape::CUBE},
+        {{0.0f, -0.005f, 0.1f}, {0.13f, 0.03f, 0.3f}, {0.15f, 0.02f, 0.06f}, 0.0f, MeshShape::CUBE},
+        {{0.05f, 0.0f, 0.12f}, {0.02f, 0.035f, 0.26f}, {1.0f, 0.97f, 0.9f}, 0.3f, MeshShape::CUBE},
+        {{-0.05f, 0.0f, 0.12f}, {0.02f, 0.035f, 0.26f}, {1.0f, 0.97f, 0.9f}, 0.3f, MeshShape::CUBE},
+        {{0.06f, 0.08f, 0.0f}, {0.04f, 0.04f, 0.05f}, {1.0f, 0.85f, 0.1f}, 1.0f, MeshShape::SPHERE},
+        {{-0.06f, 0.08f, 0.0f}, {0.04f, 0.04f, 0.05f}, {1.0f, 0.85f, 0.1f}, 1.0f, MeshShape::SPHERE},
+        {{0.0f, -0.01f, 0.3f}, {0.02f, 0.01f, 0.1f}, {1.0f, 0.2f, 0.3f}, 0.5f, MeshShape::CUBE},
+        {{0.0f, -0.1f, -0.2f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+    };
+}
+
+// How each gun reloads in first person. MAGAZINE: the old one drops out, a new one goes in.
+// ROUNDS: rounds pushed in one by one. CELL: the hand pulls the old cell, slots a new one and it
+// glows up. FEED: the gun tips up and the hand drops fresh ammo in the muzzle.
+enum class ReloadStyle : UInt8
+{
+    MAGAZINE,
+    ROUNDS,
+    CELL,
+    FEED
+};
+
+struct ReloadLook
+{
+    ReloadStyle style = ReloadStyle::MAGAZINE;
+    // Where the ammo goes on the gun, and the direction it comes in from (gun space).
+    FVec3 slot;
+    FVec3 from;
+    // The ammo itself.
+    FVec3 size;
+    FVec3 color;
+    Float emissive = 0.0f;
+    MeshShape shape = MeshShape::CUBE;
+    // Gun parts (bit per WeaponParts index) that are the ammo: hidden until the new ammo is in.
+    UInt32 hidden = 0;
+    int rounds = 1;
+    // How the gun is held meanwhile: muzzle tipped up, and turned to show its side.
+    Float pitch = 0.0f;
+    Float yaw = 0.0f;
+};
+
+ReloadLook ReloadLookFor(const WeaponId weapon)
+{
+    const FVec3 color = GetWeaponDef(weapon).color;
+    const auto look = [](const ReloadStyle style, const FVec3 &slot, const FVec3 &from, const FVec3 &size,
+                         const FVec3 &tint, const Float emissive, const MeshShape shape, const UInt32 hidden,
+                         const int rounds, const Float pitch, const Float yaw)
+    {
+        ReloadLook result;
+        result.style = style;
+        result.slot = slot;
+        result.from = math::GetNormalized(from);
+        result.size = size;
+        result.color = tint;
+        result.emissive = emissive;
+        result.shape = shape;
+        result.hidden = hidden;
+        result.rounds = rounds;
+        result.pitch = pitch;
+        result.yaw = yaw;
+        return result;
+    };
+    using S = ReloadStyle;
+    const MeshShape CUBE = MeshShape::CUBE;
+    const MeshShape BALL = MeshShape::SPHERE;
+    switch (weapon)
+    {
+    case WeaponId::NOVA:
+        return look(S::ROUNDS, {0.0f, 0.03f, -0.17f}, {0.0f, 0.4f, -1.0f}, {0.06f, 0.06f, 0.06f}, color, 1.0f, BALL, 0, 3,
+                    0.3f, 0.2f);
+    case WeaponId::RAIL:
+        return look(S::CELL, {0.0f, 0.055f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.025f, 0.025f, 0.36f}, {0.95f, 0.85f, 1.0f},
+                    1.0f, CUBE, 1U << 3, 1, 0.1f, 0.3f);
+    case WeaponId::SCATTER:
+        return look(S::ROUNDS, {0.0f, 0.02f, 0.0f}, {0.0f, 1.0f, -0.6f}, {0.035f, 0.035f, 0.08f}, {0.85f, 0.15f, 0.1f},
+                    0.2f, CUBE, 0, 2, 0.45f, 0.15f);
+    case WeaponId::DUBSTEP:
+        // A fresh mixtape in the side.
+        return look(S::MAGAZINE, {0.095f, 0.0f, -0.04f}, {1.0f, 0.0f, 0.0f}, {0.02f, 0.08f, 0.12f}, color * 0.6f, 0.6f,
+                    CUBE, 0, 1, 0.0f, -0.45f);
+    case WeaponId::PEEL:
+        return look(S::FEED, {0.0f, 0.02f, 0.27f}, {0.0f, 1.0f, 0.2f}, {0.07f, 0.07f, 0.16f}, {1.0f, 0.95f, 0.7f}, 0.3f,
+                    BALL, (1U << 4) | (1U << 5), 1, 0.7f, 0.0f);
+    case WeaponId::CRICKET:
+        return look(S::CELL, {0.0f, 0.005f, 0.085f}, {0.0f, 1.0f, 0.0f}, {0.05f, 0.05f, 0.05f}, color, 1.0f, BALL,
+                    1U << 1, 1, 0.2f, 0.3f);
+    case WeaponId::GRAV:
+        return look(S::CELL, {0.0f, 0.0f, 0.14f}, {0.0f, 1.0f, 0.3f}, {0.11f, 0.11f, 0.11f}, color, 1.0f, BALL, 1U << 1,
+                    1, 0.3f, 0.0f);
+    case WeaponId::SHRINK:
+        return look(S::CELL, {0.0f, 0.07f, -0.04f}, {0.0f, 1.0f, 0.0f}, {0.04f, 0.04f, 0.04f}, color, 1.0f, BALL,
+                    1U << 3, 1, 0.1f, 0.3f);
+    case WeaponId::SWAP:
+        return look(S::MAGAZINE, {0.0f, -0.07f, 0.04f}, {0.0f, -1.0f, 0.0f}, {0.05f, 0.06f, 0.1f}, color, 0.8f, CUBE, 0,
+                    1, -0.1f, 0.3f);
+    case WeaponId::SINGULARITY:
+        return look(S::FEED, {0.0f, 0.02f, 0.15f}, {0.0f, 1.0f, 0.3f}, {0.17f, 0.17f, 0.17f}, {0.02f, 0.02f, 0.03f},
+                    0.0f, BALL, (1U << 1) | (1U << 2), 1, 0.5f, 0.0f);
+    case WeaponId::FREEZE:
+        return look(S::MAGAZINE, {0.0f, 0.07f, -0.06f}, {0.0f, 1.0f, 0.0f}, {0.09f, 0.09f, 0.18f}, color, 0.6f, CUBE,
+                    1U << 1, 1, -0.1f, 0.3f);
+    case WeaponId::CLUCKER:
+        return look(S::FEED, {0.0f, 0.02f, 0.14f}, {0.0f, 1.0f, 0.3f}, {0.1f, 0.1f, 0.1f}, {0.97f, 0.95f, 0.9f}, 0.15f,
+                    BALL, (1U << 1) | (1U << 2) | (1U << 3), 1, 0.6f, 0.0f);
+    case WeaponId::BEES:
+        return look(S::ROUNDS, {0.0f, 0.02f, 0.22f}, {0.0f, 0.6f, 1.0f}, {0.03f, 0.02f, 0.04f}, {1.0f, 0.85f, 0.1f}, 0.8f,
+                    BALL, 0, 3, 0.3f, 0.0f);
+    case WeaponId::ANVIL:
+        return look(S::FEED, {0.0f, 0.075f, -0.06f}, {0.0f, 1.0f, 0.0f}, {0.12f, 0.05f, 0.05f}, color * 0.5f, 0.0f, CUBE,
+                    (1U << 2) | (1U << 3), 1, 0.2f, 0.3f);
+    case WeaponId::POLYMORPH:
+        return look(S::CELL, {-0.06f, 0.0f, -0.06f}, {-1.0f, 0.0f, 0.0f}, {0.03f, 0.06f, 0.12f}, color, 0.8f, CUBE, 0, 1,
+                    0.0f, 0.35f);
+    case WeaponId::BOWLING:
+        return look(S::FEED, {0.0f, 0.0f, 0.2f}, {0.0f, 1.0f, 0.4f}, {0.2f, 0.2f, 0.2f}, {0.05f, 0.06f, 0.12f}, 0.0f,
+                    BALL, (1U << 2) | (1U << 3) | (1U << 4), 1, 0.6f, 0.0f);
+    case WeaponId::GAZE:
+        // A fresh iris rolls into the eye.
+        return look(S::CELL, {0.0f, 0.02f, 0.225f}, {0.0f, 0.3f, 1.0f}, {0.14f, 0.14f, 0.04f}, color, 0.8f, BALL,
+                    (1U << 2) | (1U << 3), 1, 0.2f, 0.0f);
+    case WeaponId::BUDDY:
+        // Relighting the fuse.
+        return look(S::FEED, {0.0f, 0.26f, 0.02f}, {0.0f, 1.0f, 0.3f}, {0.04f, 0.04f, 0.04f}, color, 1.0f, BALL, 1U << 6,
+                    1, 0.1f, 0.0f);
+    case WeaponId::JELLY:
+        return look(S::ROUNDS, {0.0f, -0.04f, 0.215f}, {0.0f, 0.2f, 1.0f}, {0.07f, 0.07f, 0.07f}, {0.35f, 1.0f, 0.3f},
+                    0.5f, BALL, 0, 2, 0.2f, 0.0f);
+    default:
+        return look(S::MAGAZINE, {0.0f, -0.06f, 0.1f}, {0.0f, -1.0f, 0.0f}, {0.04f, 0.08f, 0.06f}, color * 0.5f, 0.3f,
+                    CUBE, 1U << 4, 1, -0.1f, 0.35f);
+    }
+}
+
+Float SmoothStep(const Float t)
+{
+    const Float k = math::Clamp(t, 0.0f, 1.0f);
+    return k * k * (3.0f - 2.0f * k);
 }
 
 Float MuzzleDistance(const WeaponId weapon)
@@ -290,23 +421,41 @@ Float MuzzleDistance(const WeaponId weapon)
     case WeaponId::BUDDY:
     case WeaponId::JELLY:
         return 0.24f;
-    case WeaponId::JAWS:
-        return 0.34f;
     default:
         return 0.4f;
     }
 }
 } // namespace
 
+void GameScene::DrawMawHead(const FVec3 &position, const Float yaw, const Float pitch, const Float scale)
+{
+    const FVec3 forward = math::GetDirectionFromYawPitch(yaw, pitch);
+    const FVec3 right = RightXZ(yaw);
+    const FVec3 up = math::GetCrossProduct(forward, right);
+    for (const Part &part : MawHeadParts())
+    {
+        const FVec3 center =
+            position + (right * (part.offset.x * scale) + up * (part.offset.y * scale) +
+                        forward * (part.offset.z * scale));
+        renderer.DrawShape(part.shape, center, part.size * scale, part.color, part.emissive, yaw, pitch);
+    }
+}
+
 void GameScene::DrawWeaponModel(
-    const WeaponId weapon, const FVec3 &position, const Float yaw, const Float pitch, const Float scale
+    const WeaponId weapon, const FVec3 &position, const Float yaw, const Float pitch, const Float scale,
+    const UInt32 hidden_parts
 )
 {
     const FVec3 forward = math::GetDirectionFromYawPitch(yaw, pitch);
     const FVec3 right = RightXZ(yaw);
     const FVec3 up = math::GetCrossProduct(forward, right);
+    UInt32 index = 0;
     for (const Part &part : WeaponParts(weapon))
     {
+        if ((hidden_parts & (1U << index++)) != 0)
+        {
+            continue;
+        }
         const FVec3 center =
             position + (right * (part.offset.x * scale) + up * (part.offset.y * scale) +
                         forward * (part.offset.z * scale));
@@ -400,7 +549,160 @@ void GameScene::DrawViewmodel()
         renderer.DrawGlow((hand + tip) * 0.5f, 0.25f, {1.0f, 0.3f, 0.2f}, 0.35f * fade);
     }
     const FVec3 dipped = position + up * (-0.25f * dip) + right * (0.08f * dip);
-    DrawWeaponModel(player->weapon, dipped, cameraYaw, cameraPitch + recoil * 0.06f - dip * 0.6f, 0.75f);
+    Float reload = swing < 1.0f ? -1.0f : ReloadProgress(*player);
+    // Developer aid for screenshots: EVO_RELOAD=p freezes the reload at progress p, showing each
+    // gun in turn for two seconds.
+    static const Char *reload_preview = std::getenv("EVO_RELOAD");
+    if (reload_preview != nullptr)
+    {
+        Player model = *player;
+        model.weapon = static_cast<WeaponId>(static_cast<int>(realTime / 2.0f) % WEAPON_COUNT);
+        DrawReload(model, dipped, math::Clamp(static_cast<Float>(std::atof(reload_preview)), 0.0f, 1.0f));
+        return;
+    }
+    if (reload < 0.0f)
+    {
+        DrawWeaponModel(player->weapon, dipped, cameraYaw, cameraPitch + recoil * 0.06f - dip * 0.6f, 0.75f);
+        return;
+    }
+    DrawReload(*player, dipped, reload);
+}
+
+void GameScene::DrawReload(const Player &player, const FVec3 &position, const Float progress)
+{
+    constexpr Float SCALE = 0.75f;
+    const ReloadLook look = ReloadLookFor(player.weapon);
+    const FVec3 view_forward = math::GetDirectionFromYawPitch(cameraYaw, cameraPitch);
+    const FVec3 view_right = RightXZ(cameraYaw);
+    const FVec3 view_up = math::GetCrossProduct(view_forward, view_right);
+
+    // The gun comes down and tips over at the start, and back up at the end; the work happens in
+    // between (`work` runs 0 to 1). Ammo seating gives the gun a little knock.
+    const Float hold = SmoothStep(progress / 0.15f) * SmoothStep((1.0f - progress) / 0.15f);
+    const Float work = math::Clamp((progress - 0.15f) / 0.7f, 0.0f, 1.0f);
+    const Float seat = look.style == ReloadStyle::FEED ? 0.8f : 0.85f;
+    Float knock = 0.0f;
+    if (look.style == ReloadStyle::ROUNDS)
+    {
+        const Float k = std::fmod(work * static_cast<Float>(look.rounds), 1.0f);
+        knock = k > 0.6f && k < 0.8f ? std::sin((k - 0.6f) / 0.2f * math::PI) * 0.012f : 0.0f;
+    }
+    else if (work > seat - 0.05f && work < seat + 0.1f)
+    {
+        knock = std::sin((work - seat + 0.05f) / 0.15f * math::PI) * 0.02f;
+    }
+    // Held further out and lower so the tipped-up gun doesn't point at the camera.
+    const FVec3 gun = position + view_up * (-0.1f * hold + knock) + view_right * (-0.03f * hold) +
+                      view_forward * (0.1f * hold);
+    const Float yaw = cameraYaw + look.yaw * 0.6f * hold;
+    const Float pitch = cameraPitch + recoil * 0.06f + look.pitch * 0.45f * hold;
+    const UInt32 hidden = work < seat ? look.hidden : 0;
+    DrawWeaponModel(player.weapon, gun, yaw, pitch, SCALE, hidden);
+
+    // Gun space to the world.
+    const FVec3 forward = math::GetDirectionFromYawPitch(yaw, pitch);
+    const FVec3 right = RightXZ(yaw);
+    const FVec3 up = math::GetCrossProduct(forward, right);
+    const auto at = [&](const FVec3 &local)
+    { return gun + (right * local.x + up * local.y + forward * local.z) * SCALE; };
+    const FVec3 slot = at(look.slot);
+    const FVec3 near = at(look.slot + look.from * 0.08f);
+    const FVec3 out = at(look.slot + look.from * 0.4f);
+    // Where the off hand waits, below the view.
+    const FVec3 rest = cameraEye + view_forward * 0.4f + view_right * -0.02f + view_up * -0.45f;
+    const auto lerp = [](const FVec3 &a, const FVec3 &b, const Float t) { return math::GetLerp(a, b, math::Clamp(t, 0.0f, 1.0f)); };
+
+    Bool show_item = false;
+    FVec3 item;
+    FVec3 hand = rest;
+    Bool show_old = false;
+    FVec3 old;
+    Float glow = 0.0f;
+    switch (look.style)
+    {
+    case ReloadStyle::MAGAZINE:
+    case ReloadStyle::CELL:
+    {
+        const Bool cell = look.style == ReloadStyle::CELL;
+        if (work < 0.35f)
+        {
+            // Out with the old: a magazine drops away by itself, the hand pulls a cell.
+            const Float k = work / 0.35f;
+            show_old = true;
+            old = cell ? lerp(slot, out, SmoothStep(k)) : lerp(slot, at(look.slot + look.from * 0.6f), k * k);
+            hand = cell ? lerp(lerp(rest, slot, SmoothStep(k / 0.4f)), rest, SmoothStep((k - 0.6f) / 0.4f)) : rest;
+            if (cell && k > 0.6f)
+            {
+                old = lerp(out, rest, SmoothStep((k - 0.6f) / 0.4f));
+                hand = old;
+            }
+        }
+        else if (work < 0.75f)
+        {
+            const Float k = (work - 0.35f) / 0.4f;
+            show_item = true;
+            item = lerp(lerp(rest, out, SmoothStep(k / 0.4f)), near, SmoothStep((k - 0.4f) / 0.6f));
+            hand = item;
+        }
+        else if (work < seat)
+        {
+            show_item = true;
+            item = lerp(near, slot, (work - 0.75f) / (seat - 0.75f));
+            hand = item;
+        }
+        else
+        {
+            // Seated (a slap for good measure); a fresh cell glows up.
+            hand = lerp(slot, rest, SmoothStep((work - seat) / 0.15f));
+            glow = cell ? 1.0f - math::Clamp((work - seat) / 0.15f, 0.0f, 1.0f) : 0.0f;
+        }
+        break;
+    }
+    case ReloadStyle::ROUNDS:
+    case ReloadStyle::FEED:
+    {
+        const int rounds = look.style == ReloadStyle::FEED ? 1 : look.rounds;
+        const Float span = look.style == ReloadStyle::FEED ? seat : 1.0f;
+        const Float scaled = math::Clamp(work / span, 0.0f, 0.9999f) * static_cast<Float>(rounds);
+        const Float k = work >= span ? 1.0f : scaled - std::floor(scaled);
+        if (k < 0.6f)
+        {
+            show_item = true;
+            item = lerp(lerp(rest, out, SmoothStep(k / 0.25f)), near, SmoothStep((k - 0.25f) / 0.35f));
+            hand = item;
+        }
+        else if (k < 0.8f)
+        {
+            show_item = true;
+            item = lerp(near, slot, (k - 0.6f) / 0.2f);
+            hand = item;
+        }
+        else
+        {
+            hand = lerp(slot, rest, SmoothStep((k - 0.8f) / 0.2f));
+        }
+        break;
+    }
+    }
+
+    const FVec3 size = look.size * SCALE;
+    if (show_old)
+    {
+        renderer.DrawShape(look.shape, old, size, look.color * 0.6f, look.emissive * 0.2f, yaw, pitch);
+    }
+    if (show_item)
+    {
+        renderer.DrawShape(look.shape, item, size, look.color, look.emissive, yaw, pitch);
+    }
+    if (glow > 0.0f)
+    {
+        renderer.DrawGlow(slot, 0.12f, look.color, 0.6f * glow);
+    }
+    // The off hand: a glove on a sleeve reaching up from below the view, holding the ammo.
+    const FVec3 grip = hand - view_up * 0.03f - view_forward * 0.02f;
+    const FVec3 elbow = cameraEye + view_forward * 0.15f + view_right * -0.14f + view_up * -0.65f;
+    renderer.DrawBeam(elbow, grip, 0.032f, PlayerColor(player.colorIndex) * 0.55f, 0.0f);
+    renderer.DrawShape(MeshShape::CUBE, grip, {0.045f, 0.04f, 0.05f}, {0.1f, 0.1f, 0.12f}, 0.0f, cameraYaw, cameraPitch);
 }
 
 void GameScene::DrawPlayer(const Player &player)
@@ -547,7 +849,7 @@ void GameScene::DrawPlayer(const Player &player)
     if (pose.showGun)
     {
         const FVec3 gun_position = W(pose.gun);
-        DrawWeaponModel(player.weapon, gun_position, yaw, player.renderPitch, 1.4f * k);
+        DrawWeaponModel(player.weapon, gun_position, yaw, player.renderPitch + pose.gunTilt, 1.4f * k);
         if (player.fireFlash > 0.0f)
         {
             const FVec3 muzzle = gun_position + math::GetDirectionFromYawPitch(yaw, player.renderPitch) * 0.65f;

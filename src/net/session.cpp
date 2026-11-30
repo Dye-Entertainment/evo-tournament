@@ -20,6 +20,7 @@ constexpr UInt8 FLAG_BOT = 1 << 1;
 constexpr UInt8 FLAG_GROUND = 1 << 2;
 constexpr UInt8 FLAG_FIRING = 1 << 3;
 constexpr UInt8 FLAG_INFECTED = 1 << 4;
+constexpr UInt8 FLAG_RELOADING = 1 << 5;
 
 std::vector<UInt8> SingleByte(const MessageType type)
 {
@@ -588,6 +589,7 @@ std::vector<UInt8> Session::BuildSnapshot(const World &world) const
         flags |= player.move.onGround ? FLAG_GROUND : 0;
         flags |= player.fireFlash > 0.0f ? FLAG_FIRING : 0;
         flags |= player.infected ? FLAG_INFECTED : 0;
+        flags |= player.reloadTimer > 0.0f && player.reloadWeapon == player.weapon ? FLAG_RELOADING : 0;
         writer.U8(static_cast<UInt8>(i));
         writer.U8(flags);
         writer.Vec3(player.move.position);
@@ -1182,6 +1184,16 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
         if ((flags & FLAG_FIRING) != 0)
         {
             player.fireFlash = 0.08f;
+        }
+        // Reloading: the animation runs here from when we first hear of it.
+        if ((flags & FLAG_RELOADING) == 0 || !alive)
+        {
+            player.reloadTimer = 0.0f;
+        }
+        else if (player.reloadTimer <= 0.0f || player.reloadWeapon != player.weapon)
+        {
+            player.reloadWeapon = player.weapon;
+            player.reloadTimer = WeaponReloadTime(player.weapon);
         }
     }
     for (int i = 0; i < MAX_PLAYERS; ++i)

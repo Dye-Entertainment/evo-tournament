@@ -14,12 +14,18 @@ in the browser.
 
 ### Controls
 
+These are the default keys. Every action can be rebound under *Controls* in the main menu or the
+pause menu: click a binding, then press the new key or mouse button (Esc cancels, Backspace
+clears it). Each action takes up to two inputs, and the bindings are saved with the other
+options. The touch controls always use the default keys.
+
 | Action | Keys |
 | --- | --- |
 | Move | WASD / arrow keys |
 | Aim / fire | Mouse / left click |
 | Jump, double jump | Space (press again in the air) |
 | Dodge | Double-tap a direction, or Shift |
+| Sprint (as the Maw) | Shift, burning stamina (see *The Maw* power-up) |
 | Wall run | Jump alongside a wall while holding forward; Space kicks off it |
 | Weapons | 1–0, mouse wheel, Q for the last weapon. 4 to 0 each hold two or three weapons: press again to cycle |
 | Reload | R (an empty gun reloads by itself) |
@@ -44,7 +50,10 @@ to reload, or just keep firing: an empty gun reloads by itself. Switching weapon
 reload. The stronger the gun, the smaller the magazine and the longer the reload: the Pulse
 Rifle holds 30 and reloads in 1.2 seconds, the Rail Lance holds 3 and takes 2.6, and the
 Singularity and Gazer Eye hold a single shot and take 4 to 4.5 seconds. There are no ammo
-packs in the arenas; picking up a gun you already have refills its magazine.
+packs in the arenas; picking up a gun you already have refills its magazine. Every gun has
+its own reload animation: magazines drop out and get slapped in, rounds are thumbed in one by
+one, power cells are swapped and glow up, and the silly guns get a fresh banana, chicken,
+bowling ball or anvil fed in by hand. Other players are seen reloading too.
 
 Every time you spawn you get the Pulse Rifle plus two other guns picked at random (any of
 them, sky-only guns included), with the random one in your hands.
@@ -116,8 +125,10 @@ Sky-only guns (each shares a key with an ordinary gun; press the key again to to
 - **Beezooka** (5, press again): every shot lets loose a swarm of five angry bees. They wobble
   about, home in on whoever is nearest, and sting.
 - **Anvil Caller** (6, press again): drops a one-ton anvil from the sky onto wherever you
-  point. A red ring marks the spot, so the victim has a moment to run. A direct hit kills
-  instantly, and the landing hurts anyone nearby.
+  point. Aim at someone, or close to them, and it locks on: the anvil appears over them and
+  drifts after them as it falls, a bit slower than they can run. A red ring marks the spot, so
+  the victim can keep moving to get away. A direct hit kills instantly, and the landing hurts
+  anyone nearby.
 - **Poultry Ray** (7, press again): turns the target into a chicken for seven seconds. A
   chicken can't shoot, throw, dodge or wall run, and dies to any hit at all.
 
@@ -140,8 +151,11 @@ beating):
   that kills anyone around you. You're immune to your own crater.
 - **The Maw**: you become the Maw for 15 seconds. You're a huge serpent with a chase camera
   behind your head; you move a third faster, take a third of the damage, and eat anyone in
-  front of your jaws. You can't shoot, throw, stab, dodge or wall run. The arena's own Maw
-  slinks away while you're it, and nobody else can pick this power-up up until you're done.
+  front of your jaws. Hold Shift to sprint even faster; that burns the stamina bar under the
+  power-up timer, and if you run it dry you're winded until it refills a little. You can't
+  shoot, throw, stab, dodge or wall run. The arena's own Maw slinks away while you're it, and
+  nobody else can pick this power-up up until you're done. If you're killed as the Maw, the
+  power-up drops where you fell for someone else to grab.
 
 ### Hazards
 
@@ -155,10 +169,12 @@ seconds, they get the frag; otherwise it counts as a suicide.
 - **The Maw** is a huge serpent that slithers around the ground floor. It hunts anyone it
   can see within about 25 metres, nearly as fast as you can run; when you're in front of its
   head it rears up, gapes and snaps shut, eating anyone in reach. It gives up on prey it
-  can't catch after a while. Get up high to escape it. It can be killed, but it has 2000
-  health (a bar over it shows what's left once it's hurt). Every hit enrages it: it roars
+  can't catch after a while. Get up high to escape it. It can be killed, but it has 1500
+  health (a bar shows what's left once it's hurt). Its whole body can be shot, head to tail,
+  and every hit shows a hit marker. Every hit enrages it: it roars
   and charges whoever hit it last at twice its normal speed, wherever they are, for eight
-  seconds. A slain Maw is replaced by a fresh one about half a minute later. It doesn't stay
+  seconds. A slain Maw drops the Maw power-up, and a fresh one turns up about half a minute
+  later. It doesn't stay
   forever: every
   half minute or so it sinks into a gate in the floor (or vanishes in a puff of smoke), and
   a little later it comes back somewhere else. There's only ever one Maw out at a time.
@@ -201,8 +217,6 @@ monster attacks:
 - **Thumper Cannon** (4): a small jelly cube with googly eyes. It fires a jelly cube that
   crushes everything where it lands, then leaps at the nearest enemy and does it again, three
   landings in all.
-- **Maw Jaws** (6): the Maw's head worn on your fist. It opens wide for a moment, then you
-  lunge forward and bite everything in a wide cone up to 4.5 metres in front of you.
 
 Monster guns never turn up in a spawn loadout or a sky crate. You only get them from monsters.
 

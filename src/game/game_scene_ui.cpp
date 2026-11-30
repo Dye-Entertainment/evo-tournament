@@ -149,6 +149,30 @@ void GameScene::InitializeUi()
         }
     );
 
+    // Controls: a button per binding starts listening for a new key; see ReadInput.
+    for (int a = 0; a < ACTION_COUNT; ++a)
+    {
+        for (int slot = 0; slot < BINDING_SLOTS; ++slot)
+        {
+            ui.OnAction("bind" + std::to_string(a) + "_" + std::to_string(slot),
+                        [this, a, slot]
+                        {
+                            rebinding = Rebinding{};
+                            rebinding.action = a;
+                            rebinding.slot = slot;
+                        });
+        }
+    }
+    ui.OnAction(
+        "bindReset",
+        [this]
+        {
+            bindings = Bindings::Defaults();
+            bindings.Save();
+            rebinding = Rebinding{};
+        }
+    );
+
     UiState &s = ui.State();
     s.name = options.name;
     s.botCount = options.match.botCount;
@@ -280,6 +304,29 @@ void GameScene::UpdateUi()
         }
         s.connectStatus += std::string(static_cast<size_t>(dots), '.');
     }
+    s.bindings.resize(ACTION_COUNT);
+    for (int a = 0; a < ACTION_COUNT; ++a)
+    {
+        UiBinding &row = s.bindings[static_cast<size_t>(a)];
+        const auto action = static_cast<Action>(a);
+        row.label = ActionLabel(action);
+        const auto name = [](const Binding binding)
+        {
+            const std::string text = BindingName(binding);
+            return text.empty() ? std::string("-") : text;
+        };
+        row.listening0 = rebinding.action == a && rebinding.slot == 0;
+        row.listening1 = rebinding.action == a && rebinding.slot == 1;
+        row.key0 = row.listening0 ? "press a key" : name(bindings.Of(action)[0]);
+        row.key1 = row.listening1 ? "press a key" : name(bindings.Of(action)[1]);
+        row.action0 = "bind" + std::to_string(a) + "_0";
+        row.action1 = "bind" + std::to_string(a) + "_1";
+    }
+    s.rebinding = rebinding.action >= 0;
+    s.reloadKey = bindings.Hint(Action::RELOAD);
+    s.grenadeKey = bindings.Hint(Action::GRENADE);
+    s.mineKey = bindings.Hint(Action::MINE);
+    s.sprintKey = bindings.Hint(Action::SPRINT);
     if (screen == Screen::IN_MATCH)
     {
         FillHud();
@@ -317,6 +364,7 @@ void GameScene::FillHud()
         s.lowHealth = math::Clamp((0.25f + 0.5f * danger) * (0.55f + 0.45f * pulse), 0.0f, 1.0f);
     }
     s.alive = player != nullptr && player->alive;
+    s.showStamina = false;
     s.respawn = !s.alive && player != nullptr && world.match.phase == MatchPhase::PLAYING;
     s.respawnAlpha = 0.6f + 0.4f * std::sin(realTime * 4.0f);
 
@@ -441,16 +489,15 @@ void GameScene::FillHud()
             slot.selected = w == weapon;
             // Keys 1-3 hold one weapon each; 4 to 0 hold two that the key toggles between.
             static const Char *const KEYS[WEAPON_COUNT] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "8",
-                                                           "9", "0", "5", "6", "7", "4", "7", "5", "4", "6"};
+                                                           "9", "0", "5", "6", "7", "4", "7", "5", "4"};
             static const Char *const SHORT[WEAPON_COUNT] = {"PULSE",  "NOVA",   "RAIL", "SCATTER", "DUBSTEP",
                                                             "PEEL", "CRICKET", "GRAV", "SHRINK", "SWAP",
                                                             "HOLE",   "FREEZE", "CLUCK", "BEES",   "ANVIL",
-                                                            "POULTRY", "BOWL", "EYE",   "BOOMER", "JELLY",
-                                                            "JAWS"};
+                                                            "POULTRY", "BOWL", "EYE",   "BOOMER", "JELLY"};
             slot.label = std::string(KEYS[w]) + " " + SHORT[w];
             // One row per key from 4 up (keys 1-3 share the top row), each key's weapons side by side.
-            static const int ROW[WEAPON_COUNT] = {0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 5, 6, 7, 2, 3, 4, 1, 4, 2, 1, 3};
-            static const int COLUMN[WEAPON_COUNT] = {0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2};
+            static const int ROW[WEAPON_COUNT] = {0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 5, 6, 7, 2, 3, 4, 1, 4, 2, 1};
+            static const int COLUMN[WEAPON_COUNT] = {0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2};
             slot.x = COLUMN[w] * 60;
             slot.y = ROW[w] * 30;
             slot.color = slot.owned ? Hex(GetWeaponDef(id).color) : "#6e6e78";
@@ -464,6 +511,9 @@ void GameScene::FillHud()
         s.lockedOn = realTime < lockWarningUntil ? lockWarning : 0.0f;
         s.power.clear();
         s.powerLeft = 0.0f;
+        s.showStamina = player->power == PowerKind::MAW && player->alive;
+        s.stamina = player->stamina;
+        s.exhausted = player->exhausted;
         if (player->power != PowerKind::NONE && player->powerTimer > 0.0f)
         {
             s.power = PowerName(player->power);

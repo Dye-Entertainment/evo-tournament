@@ -43,7 +43,6 @@ enum class PickupKind : UInt8
     WEAPON_GAZE,
     WEAPON_BUDDY,
     WEAPON_JELLY,
-    WEAPON_JAWS,
     POWER_TITAN,
     POWER_RAMPAGE,
     POWER_OVERKILL,
@@ -70,7 +69,7 @@ inline Bool IsAmmoPickup(const PickupKind kind)
 // A slain monster's gun: lies where it died instead of falling from the sky.
 inline Bool IsMonsterGun(const PickupKind kind)
 {
-    return kind >= PickupKind::WEAPON_GAZE && kind <= PickupKind::WEAPON_JAWS;
+    return kind >= PickupKind::WEAPON_GAZE && kind <= PickupKind::WEAPON_JELLY;
 }
 
 // Selectable levels. The id travels over the network, so keep the order stable.
@@ -196,11 +195,16 @@ constexpr Float MAW_HUNT_SPEED = 7.2f;
 constexpr Float MAW_SIGHT = 24.0f;
 // The Maw can be killed, but it takes a lot: hurting it enrages it for a while, and it charges
 // whoever hit it last at double speed.
-constexpr int MAW_HEALTH = 2000;
+constexpr int MAW_HEALTH = 1500;
 constexpr Float MAW_RAGE_SECONDS = 8.0f;
 constexpr Float MAW_RAGE_SPEEDUP = 2.0f;
 constexpr int MAW_SEGMENTS = 16;
 constexpr Float MAW_SEGMENT_SPACING = 0.8f;
+// Playing the Maw: the sprint key makes it this much faster, burning stamina while held.
+constexpr Float MAW_SPRINT_SPEEDUP = 1.6f;
+constexpr Float MAW_STAMINA_DRAIN = 1.0f / 3.0f;
+constexpr Float MAW_STAMINA_REGEN = 1.0f / 6.0f;
+constexpr Float MAW_STAMINA_RESTART = 0.3f;
 
 // How far the spikes are out (0 down, 1 fully up) at hazard clock `time`.
 [[nodiscard]]

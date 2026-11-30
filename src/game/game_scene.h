@@ -1,6 +1,7 @@
 #pragma once
 #include "audio/sfx.h"
 #include "core/scene.h"
+#include "game/bindings.h"
 #include "game/world.h"
 #include "net/session.h"
 #include "render/effects.h"
@@ -51,6 +52,8 @@ struct InputFrame
     int selectSlot = -1;
     Bool melee = false;
     Bool reload = false;
+    // Held: the Maw's stamina sprint.
+    Bool sprint = false;
     Bool throwGrenade = false;
     Bool placeMine = false;
     int cycleWeapon = 0;
@@ -154,7 +157,12 @@ class GameScene final : public core::Scene
 
     void DrawWorld();
     void DrawPlayer(const Player &player);
-    void DrawWeaponModel(WeaponId weapon, const FVec3 &position, Float yaw, Float pitch, Float scale);
+    void DrawWeaponModel(WeaponId weapon, const FVec3 &position, Float yaw, Float pitch, Float scale,
+                         UInt32 hidden_parts = 0);
+    // First person: the gun reloading (`progress` 0 to 1) with the off hand bringing in the ammo.
+    void DrawReload(const Player &player, const FVec3 &position, Float progress);
+    // The Maw's head, as the Maw power-up's pickup icon.
+    void DrawMawHead(const FVec3 &position, Float yaw, Float pitch, Float scale);
     void DrawPickups();
     void DrawJumpPads();
     void DrawProjectiles();
@@ -188,11 +196,20 @@ class GameScene final : public core::Scene
     std::string joinAddress;
     std::string hostAddress;
     std::string roomCode;
-    std::array<Bool, 48> previousKeys{};
+    // Key bindings, and which actions were held last frame (for presses).
+    Bindings bindings;
+    std::array<Bool, ACTION_COUNT> previousActions{};
+    Bool previousEscape = false;
+    // Changing a binding in the Controls menu: which action and slot (-1: not changing one), and
+    // whether we're still waiting for the click that started it to be let go.
+    struct Rebinding
+    {
+        int action = -1;
+        int slot = 0;
+        Bool waitRelease = true;
+    };
+    Rebinding rebinding;
     std::array<Float, 4> lastTapTime{};
-    Bool previousFire = false;
-    Bool previousAltFire = false;
-    Bool previousMiddle = false;
     // For the reload sounds: the local player's reload timer last frame.
     Float lastReloadTimer = 0.0f;
     // Thrown things leave a trail every other frame.

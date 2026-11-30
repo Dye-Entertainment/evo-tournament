@@ -79,6 +79,7 @@ h2 { text-align: center; font-size: 28dp; line-height: 36dp; color: #ff8c28; }
 .button:active { background-color: #bf590d; }
 .button.huge { height: 48dp; line-height: 48dp; font-size: 21dp; }
 .button.large { height: 40dp; line-height: 40dp; font-size: 19dp; }
+.button.small { height: 30dp; line-height: 30dp; font-size: 15dp; margin-bottom: 10dp; }
 
 .row { display: flex; align-items: center; margin-bottom: 9dp; }
 
@@ -202,6 +203,26 @@ input.checkbox:checked { background-color: #ff9933; border: 6dp #242430; }
 .header .arrow { display: inline-block; width: 22dp; color: #ff9933; }
 .bullets div { font-size: 15dp; line-height: 22dp; padding-left: 16dp; }
 
+/* Controls: one row per action, its two bindings as keycap buttons. */
+.binds { margin: 6dp 0 10dp 0; }
+.bind { display: flex; align-items: center; height: 28dp; margin-bottom: 3dp; }
+.bind .name { flex: 1; font-size: 14dp; }
+.bind .keycap
+{
+    flex: 0 0 116dp;
+    height: 24dp;
+    margin-left: 6dp;
+    line-height: 24dp;
+    text-align: center;
+    font-size: 13dp;
+    background-color: #242430;
+    border-radius: 5dp;
+    cursor: pointer;
+}
+.bind .keycap:hover { background-color: #33333f; }
+.bind .keycap.none { color: #6e6e78; }
+.bind .keycap.listening { background-color: #ff8c26; color: #000000; }
+
 .link
 {
     padding: 7dp 10dp;
@@ -282,16 +303,15 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 .slot.missing .label, .slot.missing .count { color: #6e6e78a0; }
 
 #gear { right: 262dp; bottom: 24dp; width: 168dp; height: 72dp; }
-#gear .row { position: absolute; left: 10dp; right: 10dp; top: 9dp; height: 24dp; }
+#gear .row { position: absolute; left: 10dp; right: 10dp; top: 9dp; height: 24dp; display: flex; align-items: center; }
 #gear .row.second { top: 39dp; }
-#gear .key { position: absolute; left: 0; top: 2dp; width: 18dp; height: 18dp; border-radius: 4dp;
+/* The keycap grows with the bound key's name (G, M2, Shift). */
+#gear .key { min-width: 12dp; height: 18dp; padding: 0 3dp; border-radius: 4dp;
     background-color: #ffffff22; font-size: 12dp; line-height: 18dp; text-align: center; color: #c8c8d2; }
-#gear .grenade { position: absolute; left: 26dp; top: 4dp; width: 14dp; height: 16dp; border-radius: 7dp;
-    background-color: #ffa63a; }
-#gear .mine { position: absolute; left: 25dp; top: 9dp; width: 16dp; height: 8dp; border-radius: 3dp;
-    background-color: #ff4030; }
-#gear .name { position: absolute; left: 48dp; top: 5dp; font-size: 11dp; color: #aaaab9; }
-#gear .count { position: absolute; right: 0; top: -2dp; font-size: 22dp; }
+#gear .grenade { margin-left: 7dp; width: 14dp; height: 16dp; border-radius: 7dp; background-color: #ffa63a; }
+#gear .mine { margin-left: 6dp; width: 16dp; height: 8dp; border-radius: 3dp; background-color: #ff4030; }
+#gear .name { margin-left: 7dp; font-size: 11dp; color: #aaaab9; }
+#gear .count { margin-left: auto; font-size: 22dp; }
 
 #respawn { position: absolute; left: 0; right: 0; top: 62%; text-align: center; font-size: 24dp; }
 
@@ -325,6 +345,11 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 #power .name { position: absolute; left: 0; right: 0; top: 0; text-align: center; font-size: 20dp; font-weight: bold; }
 #power .bar { position: absolute; left: 50%; margin-left: -110dp; top: 28dp; width: 220dp; height: 8dp; background-color: #08080eb4; border-radius: 4dp; }
 #power .fill { position: absolute; left: 0; top: 0; height: 8dp; border-radius: 4dp; }
+#stamina { position: absolute; left: 0; right: 0; bottom: 100dp; height: 28dp; }
+#stamina .bar { position: absolute; left: 50%; margin-left: -110dp; top: 0; width: 220dp; height: 8dp; background-color: #08080eb4; border-radius: 4dp; }
+#stamina .fill { position: absolute; left: 0; top: 0; height: 8dp; border-radius: 4dp; background-color: #7dff9a; }
+#stamina.exhausted .fill { background-color: #ff5a4a; }
+#stamina .label { position: absolute; left: 0; right: 0; top: 12dp; text-align: center; font-size: 11dp; color: #ffffffa0; }
 #pickup { position: absolute; left: 0; right: 0; bottom: 130dp; text-align: center; font-size: 20dp; }
 
 #scoreboard { position: absolute; left: 0; right: 0; top: 60dp; display: flex; justify-content: center; }
