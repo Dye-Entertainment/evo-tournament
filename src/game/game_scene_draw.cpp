@@ -722,7 +722,17 @@ void GameScene::DrawPlayer(const Player &player)
         return;
     }
     const FVec3 base = player.renderPosition;
-    const Float yaw = player.renderYaw;
+    // Jumpscaring the local player: whichever way it was really facing, it turns its face to the camera.
+    const Float scare = index == jumpscareBy ? JumpscareProgress() : -1.0f;
+    Float yaw = player.renderYaw;
+    if (scare >= 0.0f)
+    {
+        const FVec3 to_camera = cameraEye - base;
+        if (LengthXZ(to_camera) > 0.01f)
+        {
+            yaw = std::atan2(to_camera.x, to_camera.z);
+        }
+    }
     const FVec3 color = PlayerColor(player.colorIndex);
     const PlayerPose pose = ComputePose(player);
     const Float twist = yaw + pose.spin;
@@ -826,7 +836,6 @@ void GameScene::DrawPlayer(const Player &player)
     if (zombie)
     {
         // Jumpscaring the local player: eyes blazing and the jaw torn wide open, shuddering.
-        const Float scare = index == jumpscareBy ? JumpscareProgress() : -1.0f;
         const Float gape = scare >= 0.0f ? math::Clamp(scare / 0.12f, 0.0f, 1.0f) * (0.85f + 0.15f * std::sin(realTime * 70.0f))
                                          : 0.0f;
         const FVec3 head_right = math::GetNormalized(math::GetCrossProduct(head_up, head_forward));
