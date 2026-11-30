@@ -620,6 +620,10 @@ int World::AddPlayer(const std::string &player_name, const PlayerControl control
             // Each bot that joins gets a character of its own (none of the secret ones).
             static UInt32 bots_added = 0;
             player.character = static_cast<UInt8>(BotCharacter(++bots_added * 7919u + static_cast<UInt32>(i)));
+            if (botCharacter >= 0 && botCharacter < CHARACTER_COUNT)
+            {
+                player.character = static_cast<UInt8>(botCharacter);
+            }
             player.finisher = static_cast<UInt8>(math::GetHash(bots_added * 104729u + 17u) % FINISHER_COUNT);
         }
         player.lastHeard = time;
@@ -1476,7 +1480,10 @@ void World::StepPlayers(
         {
             MoveInput input;
             FireRequest fire;
-            UpdateBot(*this, i, delta_seconds, input, fire);
+            if (!botsPaused)
+            {
+                UpdateBot(*this, i, delta_seconds, input, fire);
+            }
             if (dancing)
             {
                 fire = FireRequest{};

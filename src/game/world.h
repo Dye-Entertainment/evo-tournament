@@ -942,6 +942,10 @@ class World final
 
     Arena arena;
     MatchSettings settings;
+    // Console switches (host only): bots stand still and do nothing, and the character every bot
+    // plays as (a CharacterId; -1 for each its own).
+    Bool botsPaused = false;
+    Int8 botCharacter = -1;
     MatchState match;
     std::array<Player, MAX_PLAYERS> players;
     std::vector<Projectile> projectiles;

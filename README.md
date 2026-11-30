@@ -35,6 +35,18 @@ options. The touch controls always use the default keys.
 | Emotes | Z Disco, X Chicken, C Flex, V Point and laugh, B Wave, N Play dead; E for a random one |
 | Scoreboard | Tab |
 | Menu | Esc (in the browser, Esc releases the mouse and opens the menu) |
+| Console | ` (the key left of 1); Enter runs a command, Esc or ` closes it |
+
+### Console
+
+Press ` to open the console. Commands (host or offline only, since the bots run there):
+
+- `ai_model <name>`: every bot plays as that model: `trooper`, `bolt`, `sirclank`, `zorp`,
+  `rattles` or `gillian` (the secret one works here, unlocked or not). `ai_model random` goes
+  back to a mix.
+- `ai_pause` toggles the bots freezing in place (or `ai_pause on` / `ai_pause off`). Paused bots
+  stand still and do nothing, but can still be shot.
+- `help` lists the commands; `clear` wipes the console. `bot_model` and `bot_pause` work too.
 
 On phones and tablets the browser version shows touch controls: drag on the left side to move
 (flick the stick twice for a dodge), swipe on the right side to aim, and use the FIRE, JUMP,

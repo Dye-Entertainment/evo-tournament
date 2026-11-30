@@ -251,6 +251,19 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 }
 #error .panel { width: 520dp; }
 
+#console
+{
+    position: absolute;
+    left: 0; right: 0; top: 0;
+    padding: 10dp 16dp;
+    background-color: #05050cdd;
+    border-bottom: 2dp #ff8c28;
+    font-size: 15dp;
+    color: #d8d8e0;
+}
+#console .console-line { display: block; }
+#console .console-input { display: block; color: #ffb060; margin-top: 4dp; }
+
 /* ---------- HUD ---------- */
 
 #hud { position: absolute; left: 0; top: 0; right: 0; bottom: 0; font-effect: shadow(2dp 2dp #000000aa); }

@@ -1,4 +1,5 @@
 #include "game/self_test.h"
+#include "game/characters.h"
 #include "audio/sfx.h"
 #include "game/bot.h"
 #include "game/world.h"
@@ -1408,12 +1409,93 @@ int SimulateArena(const ArenaId arena_id)
 }
 } // namespace
 
+// The console's bot switches: one model for every bot, and pausing them in place.
+int ValidateBotSwitches()
+{
+    std::printf("== bot switches\n");
+    int failures = 0;
+    const auto check = [&failures](const Bool ok, const char *what)
+    {
+        std::printf("  %-34s %s\n", what, ok ? "ok" : "FAILED");
+        failures += ok ? 0 : 1;
+    };
+    World world;
+    MatchSettings settings;
+    settings.botCount = 4;
+    settings.botSkill = 0.8f;
+    world.Initialize(settings);
+    world.botCharacter = static_cast<Int8>(CharacterId::GILLIAN);
+    for (int i = 0; i < settings.botCount; ++i)
+    {
+        world.AddPlayer(BotName(i), PlayerControl::BOT, -1);
+    }
+    Bool all_gillian = true;
+    for (const Player &player : world.players)
+    {
+        all_gillian = all_gillian && (!player.active || player.character == static_cast<UInt8>(CharacterId::GILLIAN));
+    }
+    check(all_gillian, "new bots take the forced model");
+
+    constexpr Float STEP = 1.0f / 60.0f;
+    for (int frame = 0; frame < 120; ++frame)
+    {
+        world.HostTick(STEP, MoveInput{}, FireRequest{});
+    }
+    world.botsPaused = true;
+    // Let them come to a stop and land, then watch.
+    for (int frame = 0; frame < 120; ++frame)
+    {
+        world.HostTick(STEP, MoveInput{}, FireRequest{});
+    }
+    static_cast<void>(world.TakeNewEvents());
+    std::array<FVec3, MAX_PLAYERS> before{};
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        before[static_cast<size_t>(i)] = world.players[i].move.position;
+    }
+    int shots = 0;
+    for (int frame = 0; frame < 300; ++frame)
+    {
+        world.HostTick(STEP, MoveInput{}, FireRequest{});
+        for (const GameEvent &event : world.TakeNewEvents())
+        {
+            shots += event.type == EventType::SHOT || event.type == EventType::MELEE ? 1 : 0;
+        }
+    }
+    Float moved = 0.0f;
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        const Player &player = world.players[i];
+        if (player.active && player.alive)
+        {
+            const FVec3 delta = player.move.position - before[static_cast<size_t>(i)];
+            moved = std::max(moved, std::sqrt(delta.x * delta.x + delta.z * delta.z));
+        }
+    }
+    std::printf("  paused bots moved %.2f m, fired %d time(s)\n", moved, shots);
+    check(moved < 0.3f && shots == 0, "paused bots stand still and hold fire");
+    world.botsPaused = false;
+    Float unpaused = 0.0f;
+    for (int frame = 0; frame < 300; ++frame)
+    {
+        world.HostTick(STEP, MoveInput{}, FireRequest{});
+    }
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        const FVec3 delta = world.players[i].move.position - before[static_cast<size_t>(i)];
+        unpaused = std::max(unpaused, std::sqrt(delta.x * delta.x + delta.z * delta.z));
+    }
+    check(unpaused > 1.0f, "unpaused bots get going again");
+    return failures;
+}
+
 int RunSelfTest()
 {
     int failures = ValidateSounds();
     failures += ValidateWallRun();
     failures += ValidateMechanics();
     failures += ValidateInfected();
+    failures += ValidateBotSwitches();
     for (int arena = 0; arena < ARENA_COUNT; ++arena)
     {
         const int arena_failures = SimulateArena(static_cast<ArenaId>(arena));

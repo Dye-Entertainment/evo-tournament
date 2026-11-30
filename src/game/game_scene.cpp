@@ -30,6 +30,7 @@ constexpr int DEMO_BOTS = 6;
 Float *globalWheel = nullptr;
 // Letters typed since the last update (for the character unlock codes).
 std::string *globalTyped = nullptr;
+std::vector<UInt32> *globalKeys = nullptr;
 
 Float HorizontalToVerticalFov(const Float horizontal_degrees, const Float aspect)
 {
@@ -174,6 +175,7 @@ GameScene::GameScene()
     // The mouse wheel switches weapons.
     globalWheel = &wheel;
     globalTyped = &typedLetters;
+    globalKeys = &consoleKeys;
     window::Manager::GetInstance()->AddWindowMessageListener(
         [](const window::WindowMessage message)
         {
@@ -187,6 +189,11 @@ GameScene::GameScene()
             {
                 globalTyped->push_back(static_cast<Char>('a' + (event->key.key - SDLK_A)));
             }
+            if (event != nullptr && event->type == SDL_EVENT_KEY_DOWN && globalKeys != nullptr)
+            {
+                const Bool shift = (event->key.mod & SDL_KMOD_SHIFT) != 0;
+                globalKeys->push_back(static_cast<UInt32>(event->key.key) | (shift ? 0x80000000u : 0u));
+            }
         }
     );
     StartDemo();
@@ -197,6 +204,7 @@ GameScene::~GameScene()
     session.Shutdown(world);
     globalWheel = nullptr;
     globalTyped = nullptr;
+    globalKeys = nullptr;
     ui.Shutdown();
 }
 
@@ -332,13 +340,13 @@ InputFrame GameScene::ReadInput(const Float delta_seconds)
     {
         mouse = found.value();
     }
-    // Typing a name or a room code: the keyboard doesn't play.
-    const Bool typing = IsTypingInUi();
+    // Typing a name, a room code or into the console: the keyboard doesn't play.
+    const Bool typing = IsTypingInUi() || consoleOpen;
     const auto held = [&](const Binding binding)
     {
         if (binding >= MOUSE_BINDING)
         {
-            return mouse != nullptr &&
+            return mouse != nullptr && !consoleOpen &&
                    input::isButtonDown(*mouse, static_cast<input::MouseButton>(binding - MOUSE_BINDING));
         }
         return binding > 0 && keyboard != nullptr && !typing &&
@@ -363,6 +371,11 @@ InputFrame GameScene::ReadInput(const Float delta_seconds)
     Float dx = 0.0f;
     Float dy = 0.0f;
     input::TakeMouseDelta(dx, dy);
+    if (consoleOpen)
+    {
+        dx = 0.0f;
+        dy = 0.0f;
+    }
 
     if (rebinding.action >= 0)
     {
@@ -681,9 +694,11 @@ void GameScene::Update(const double elapsed_seconds)
     const Float delta_seconds =
         math::Clamp(static_cast<Float>(elapsed_seconds), 0.0005f, MAX_DELTA);
     realTime += delta_seconds;
+    UpdateConsole();
+    ApplyBotSwitches();
     const InputFrame input = ReadInput(delta_seconds);
-    // Unlock codes are typed anywhere, as long as it isn't into a text box.
-    const Bool typing = IsTypingInUi();
+    // Unlock codes are typed anywhere, as long as it isn't into a text box or the console.
+    const Bool typing = IsTypingInUi() || consoleOpen;
     for (const Char letter : typedLetters)
     {
         if (!typing)
@@ -710,6 +725,32 @@ void GameScene::Update(const double elapsed_seconds)
             {
                 joinAddress = std::string(mode).substr(5);
                 StartJoin();
+            }
+        }
+        // Developer aid: EVO_CONSOLE="cmd;cmd" runs console commands at the start, console open.
+        if (const Char *commands = std::getenv("EVO_CONSOLE"); commands != nullptr)
+        {
+            consoleOpen = true;
+            std::string line;
+            for (const Char *c = commands;; ++c)
+            {
+                if (*c == ';' || *c == '\0')
+                {
+                    if (!line.empty())
+                    {
+                        ConsolePrint("> " + line);
+                        RunConsoleCommand(line);
+                    }
+                    line.clear();
+                    if (*c == '\0')
+                    {
+                        break;
+                    }
+                }
+                else
+                {
+                    line.push_back(*c);
+                }
             }
         }
     }

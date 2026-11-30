@@ -378,6 +378,12 @@
     </div></div>
 </div>
 
+<!-- ================= Console ================= -->
+<div id="console" data-if="consoleOpen">
+    <div class="console-line" data-for="l : consoleLog">{{ l.text }}</div>
+    <div class="console-input">&gt; {{ consoleLine }}_</div>
+</div>
+
 <!-- ================= Errors ================= -->
 <div id="error" data-if="error != ''">
     <div class="panel"><div class="scroll">

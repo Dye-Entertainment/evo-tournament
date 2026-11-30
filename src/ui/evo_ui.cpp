@@ -212,6 +212,9 @@ Bool EvoUi::Initialize(const std::string &ui_dir)
     display("nameplates", &s.nameplates);
     display("status", &s.status);
     display("notices", &s.notices);
+    display("consoleOpen", &s.consoleOpen);
+    display("consoleLine", &s.consoleLine);
+    display("consoleLog", &s.consoleLog);
     display("banner", &s.banner);
     display("bannerSub", &s.bannerSub);
     display("bannerColor", &s.bannerColor);

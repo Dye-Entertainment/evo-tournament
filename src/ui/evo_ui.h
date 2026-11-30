@@ -201,6 +201,10 @@ struct UiState
     std::vector<UiNameplate> nameplates;
     std::string status;
     std::vector<UiNotice> notices;
+    // The console (` key): the line being typed and the lines above it.
+    Bool consoleOpen = false;
+    std::string consoleLine;
+    std::vector<UiNotice> consoleLog;
     std::string banner;
     std::string bannerSub;
     std::string bannerColor = "#ffffff";

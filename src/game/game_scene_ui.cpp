@@ -324,6 +324,13 @@ void GameScene::UpdateUi()
     s.arena = static_cast<Int32>(options.match.arena);
     s.arenaDescription = ArenaDescription(options.match.arena);
     s.error = errorMessage;
+    s.consoleOpen = consoleOpen;
+    s.consoleLine = consoleLine;
+    s.consoleLog.clear();
+    for (const std::string &text : consoleLog)
+    {
+        s.consoleLog.push_back({text, 1.0f});
+    }
     if (screen == Screen::CONNECTING)
     {
         const int dots = static_cast<int>(realTime * 3.0f) % 4;

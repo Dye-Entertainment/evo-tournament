@@ -205,6 +205,11 @@ class GameScene final : public core::Scene
     // Clients: a finisher is over (or was cut short); lets both players go.
     void ClearFinisher(int player_id);
     void SelectFinisher(FinisherId picked);
+    // The console: feeds it this frame's keys, runs a typed line, prints a line.
+    void UpdateConsole();
+    void RunConsoleCommand(const std::string &line);
+    void ConsolePrint(const std::string &text);
+    void ApplyBotSwitches();
     // Clients: runs a player's finisher clock along.
     void AdvanceFinisher(int player_id, Float delta_seconds);
     // Sounds and effects as finishers pass their moments (cuts, the stab, pump strokes).
@@ -257,6 +262,15 @@ class GameScene final : public core::Scene
     Bindings bindings;
     std::array<Bool, ACTION_COUNT> previousActions{};
     Bool previousEscape = false;
+    // The console: open or not, the line being typed and what it has printed.
+    Bool consoleOpen = false;
+    std::string consoleLine;
+    std::deque<std::string> consoleLog;
+    // Keys pressed this frame (SDL keycodes, with shift in the top bit) for the console.
+    std::vector<UInt32> consoleKeys;
+    // Console bot switches, applied to every world the host runs.
+    Bool botsPaused = false;
+    Int8 botCharacter = -1;
     // Changing a binding in the Controls menu: which action and slot (-1: not changing one), and
     // whether we're still waiting for the click that started it to be let go.
     struct Rebinding
