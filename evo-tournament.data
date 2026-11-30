@@ -19240,12 +19240,17 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 #ammo { right: 24dp; bottom: 24dp; width: 230dp; height: 72dp; }
 #ammo .name { position: absolute; left: 18dp; top: 10dp; font-size: 15dp; }
 #ammo .number { right: 18dp; text-align: right; }
+#ammo .mag { font-size: 18dp; color: #ffffffa0; }
+#ammo .reload { position: absolute; right: 18dp; top: 20dp; font-size: 18dp; font-weight: bold; color: #ffd060; text-align: right; }
+#ammo .reload .bar { position: relative; margin-top: 6dp; margin-left: auto; width: 120dp; height: 6dp; background-color: #08080eb4; border-radius: 3dp; }
+#ammo .reload .fill { position: absolute; left: 0; top: 0; height: 6dp; border-radius: 3dp; background-color: #ffd060; }
+#ammo .hint { position: absolute; left: 18dp; bottom: 8dp; font-size: 11dp; color: #ffffff80; }
 
-#slots { position: absolute; right: 24dp; bottom: 104dp; width: 236dp; height: 196dp; }
-.slot { position: absolute; top: 0; width: 56dp; height: 36dp; background-color: #08080e96; border-radius: 6dp; }
+#slots { position: absolute; right: 24dp; bottom: 104dp; width: 176dp; height: 236dp; }
+.slot { position: absolute; top: 0; width: 56dp; height: 27dp; background-color: #08080e96; border-radius: 6dp; }
 .slot.selected { background-color: #ff8c2878; }
 .slot .label { position: absolute; left: 4dp; top: 3dp; font-size: 10dp; margin: 0; }
-.slot .count { position: absolute; right: 6dp; top: 16dp; font-size: 14dp; }
+.slot .count { position: absolute; right: 5dp; top: 12dp; font-size: 12dp; }
 .slot.missing .label, .slot.missing .count { color: #6e6e78a0; }
 
 #gear { right: 262dp; bottom: 24dp; width: 168dp; height: 72dp; }
@@ -19416,7 +19421,10 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
         </div>
         <div id="ammo" class="box">
             <div class="name" data-style-color="weaponColor">{{ weaponName }}</div>
-            <div class="number" data-class-low="ammo <= 0">{{ ammo }}</div>
+            <div class="number" data-if="!reloading" data-class-low="ammo <= 1">{{ ammo }}<span class="mag"> / {{ magazine }}</span></div>
+            <div class="reload" data-if="reloading">RELOADING
+                <div class="bar"><div class="fill" data-style-width="(reloadProgress * 120) + 'dp'"></div></div></div>
+            <div class="hint" data-if="!reloading && ammo < magazine">R RELOAD</div>
         </div>
     </div>
     <div id="power" data-if="powerLeft > 0">
