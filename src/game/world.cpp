@@ -1,6 +1,10 @@
 #include "game/world.h"
 #include "game/bot.h"
 
+#include "compiled/warning_off.h"
+#include <tuple>
+#include "compiled/warning_on.h"
+
 namespace evo
 {
 namespace
@@ -43,6 +47,18 @@ const WeaponDef WEAPON_DEFS[WEAPON_COUNT] = {
     // Launches homing exploding chickens.
     {"Cluckbuster", 0.75f, 0, 16, 0, 6, false, 0.0f, 15.0f, 0.0f, 0, 0.0f, 1.0f,
      FVec3{1.0f, 0.92f, 0.55f}, 1, 0.0f, ProjectileKind::CHICKEN},
+    // Shakes out a cloud of angry bees (damage is per sting) that chase the nearest enemy.
+    {"Beezooka", 0.55f, 7, 30, 0, 12, false, 0.0f, 14.0f, 0.0f, 0, 0.5f, 1.0f,
+     FVec3{1.0f, 0.78f, 0.1f}, 1, 0.0f, ProjectileKind::BEE},
+    // Marks a spot; an anvil drops out of the sky onto it and flattens whoever is underneath.
+    {"Anvil Caller", 1.3f, 0, 10, 0, 5, false, 0.0f, 0.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{0.62f, 0.66f, 0.75f}, 1, 0.0f, ProjectileKind::ANVIL},
+    // Turns the target into a chicken: it can't fight back, and any hit kills it.
+    {"Poultry Ray", 0.9f, 0, 12, 0, 6, true, 0.0f, 0.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{1.0f, 0.55f, 0.2f}},
+    // Rolls a bowling ball that flattens everyone in its way.
+    {"Strike Cannon", 1.1f, 0, 10, 0, 5, false, 0.0f, 24.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{0.3f, 0.5f, 1.0f}, 1, 0.0f, ProjectileKind::BOWLING},
 };
 
 const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
@@ -57,6 +73,13 @@ const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
     {6.0f, 10, 0.0f, DamageSource::GRAV},
     {5.5f, 110, 22.0f, DamageSource::SINGULARITY},
     {3.6f, 85, 14.0f, DamageSource::CLUCKER},
+    {0.0f, 0, 0.0f, DamageSource::BEES},
+    // The anvil's landing shockwave (a direct hit kills outright).
+    {2.6f, 45, 12.0f, DamageSource::ANVIL},
+    {0.0f, 0, 0.0f, DamageSource::BOWLING},
+    {5.5f, 160, 24.0f, DamageSource::BOOMER},
+    // A Meteor Boots crater: kills everyone near the landing (but not the jumper).
+    {6.5f, 400, 26.0f, DamageSource::METEOR},
 };
 
 constexpr Float GRAVITY = 18.0f;
@@ -67,6 +90,13 @@ constexpr Float GRAV_LIFETIME = 3.0f;
 constexpr Float CHICKEN_LIFETIME = 5.0f;
 constexpr Float CHICKEN_TURN_RATE = 2.6f;
 constexpr Float CHICKEN_SIGHT = 30.0f;
+constexpr Float BEE_LIFETIME = 3.5f;
+constexpr int BEES_PER_SHOT = 5;
+constexpr Float BEE_TURN_RATE = 5.0f;
+constexpr Float BOWLING_LIFETIME = 6.0f;
+// A bowling ball only flattens people while it's still going this fast.
+constexpr Float BOWLING_KILL_SPEED = 6.0f;
+constexpr Float ANVIL_DROP_HEIGHT = 14.0f;
 // Floating rises this fast at most, and the slam comes down this fast.
 constexpr Float FLOAT_RISE = 4.5f;
 // Black hole core: where it hurts, how much, and how often.
@@ -159,6 +189,30 @@ const Char *DamageSourceName(const DamageSource source)
         return "SQUASH";
     case DamageSource::SHATTER:
         return "SHATTER";
+    case DamageSource::BEES:
+        return "BEES";
+    case DamageSource::ANVIL:
+        return "ANVIL";
+    case DamageSource::POLYMORPH:
+        return "CLUCKED";
+    case DamageSource::BOWLING:
+        return "STRIKE";
+    case DamageSource::GAZER:
+        return "GAZER";
+    case DamageSource::BOOMER:
+        return "BOOMER";
+    case DamageSource::THUMPER:
+        return "THUMPER";
+    case DamageSource::STOMP:
+        return "STOMP";
+    case DamageSource::RAMPAGE:
+        return "RAMPAGE";
+    case DamageSource::LIGHTNING:
+        return "LIGHTNING";
+    case DamageSource::DEVOUR:
+        return "DEVOURED";
+    case DamageSource::METEOR:
+        return "METEOR";
     default:
         return "PULSE";
     }
@@ -168,7 +222,9 @@ Bool IsExplosive(const DamageSource source)
 {
     return source == DamageSource::NOVA || source == DamageSource::DUBSTEP || source == DamageSource::CRICKET ||
            source == DamageSource::GRENADE || source == DamageSource::MINE || source == DamageSource::SINGULARITY ||
-           source == DamageSource::CLUCKER;
+           source == DamageSource::CLUCKER || source == DamageSource::BOOMER || source == DamageSource::METEOR ||
+           source == DamageSource::THUMPER || source == DamageSource::ANVIL || source == DamageSource::STOMP ||
+           source == DamageSource::RAMPAGE || source == DamageSource::BOWLING || source == DamageSource::DEVOUR;
 }
 
 FVec3 DamageSourceColor(const DamageSource source)
@@ -204,6 +260,27 @@ FVec3 DamageSourceColor(const DamageSource source)
     if (source == DamageSource::SHATTER)
     {
         return GetWeaponDef(WeaponId::FREEZE).color;
+    }
+    switch (source)
+    {
+    case DamageSource::GAZER:
+        return {1.0f, 0.2f, 0.3f};
+    case DamageSource::BOOMER:
+        return {1.0f, 0.4f, 0.1f};
+    case DamageSource::THUMPER:
+        return {0.4f, 1.0f, 0.35f};
+    case DamageSource::STOMP:
+        return PowerColor(PowerKind::TITAN);
+    case DamageSource::RAMPAGE:
+        return PowerColor(PowerKind::RAMPAGE);
+    case DamageSource::LIGHTNING:
+        return PowerColor(PowerKind::STORM);
+    case DamageSource::DEVOUR:
+        return PowerColor(PowerKind::GLUTTON);
+    case DamageSource::METEOR:
+        return PowerColor(PowerKind::METEOR);
+    default:
+        break;
     }
     return GetWeaponDef(static_cast<WeaponId>(source)).color;
 }
@@ -316,6 +393,21 @@ const Char *PickupName(const PickupKind kind)
         return "Grenades";
     case PickupKind::MINES:
         return "Proximity Mines";
+    case PickupKind::WEAPON_BEES:
+        return "Beezooka";
+    case PickupKind::WEAPON_ANVIL:
+        return "Anvil Caller";
+    case PickupKind::WEAPON_POLYMORPH:
+        return "Poultry Ray";
+    case PickupKind::WEAPON_BOWLING:
+        return "Strike Cannon";
+    case PickupKind::POWER_TITAN:
+    case PickupKind::POWER_RAMPAGE:
+    case PickupKind::POWER_OVERKILL:
+    case PickupKind::POWER_STORM:
+    case PickupKind::POWER_GLUTTON:
+    case PickupKind::POWER_METEOR:
+        return PowerName(PowerOf(kind));
     default:
         return "Pickup";
     }
@@ -338,6 +430,10 @@ void World::Initialize(const MatchSettings &match_settings)
     match.timeRemaining = settings.timeLimitSeconds;
     time = 0.0f;
     hazardClock = 0.0f;
+    monsters.clear();
+    drops.clear();
+    monsterTimer = 6.0f;
+    dropTimer = 4.0f;
     ResetHazards();
 }
 
@@ -417,6 +513,7 @@ void World::HostTick(
     StepProjectiles(delta_seconds);
     StepPickups(delta_seconds);
     StepHazards(delta_seconds);
+    StepChaos(delta_seconds);
     while (!eventLog.empty() && eventLog.front().time < time - EVENT_LOG_SECONDS)
     {
         eventLog.pop_front();
@@ -426,7 +523,8 @@ void World::HostTick(
 Bool World::CanFire(const Player &player) const
 {
     const int weapon = static_cast<int>(player.weapon);
-    return player.alive && !Helpless(player) && player.fireCooldown <= 0.0f && player.hasWeapon[weapon] &&
+    return player.alive && !Helpless(player) && player.chickenTimer <= 0.0f && player.fireCooldown <= 0.0f &&
+           player.hasWeapon[weapon] &&
            player.ammo[weapon] > 0 && match.phase == MatchPhase::PLAYING;
 }
 
@@ -486,6 +584,23 @@ World::TraceResult World::Trace(
             result.headshot = hit_height > PLAYER_HEAD_LINE * (player.shrinkTimer > 0.0f ? SHRINK_SCALE : 1.0f);
         }
     }
+    for (size_t m = 0; m < monsters.size(); ++m)
+    {
+        if (MonsterPresence(monsters[m]) < 0.5f)
+        {
+            continue;
+        }
+        Float distance = 0.0f;
+        FVec3 normal;
+        if (primitive::IntersectRay(MonsterBounds(monsters[m]), origin, direction, best, distance, normal) && distance < best)
+        {
+            best = distance;
+            result.hitPlayer = -1;
+            result.hitMonster = static_cast<int>(m);
+            result.normal = normal;
+            result.headshot = false;
+        }
+    }
     result.end = origin + direction * best;
     return result;
 }
@@ -512,6 +627,7 @@ void World::HostFire(
         EmitEvent(shot);
         std::array<int, MAX_PLAYERS> hits{};
         std::array<int, MAX_PLAYERS> head_hits{};
+        std::vector<int> monster_hits;
         for (int pellet = 0; pellet < def.pellets; ++pellet)
         {
             const FVec3 pellet_direction = PelletDirection(direction, seed, pellet, def.pelletSpread);
@@ -520,6 +636,19 @@ void World::HostFire(
             {
                 ++hits[trace.hitPlayer];
                 head_hits[trace.hitPlayer] += trace.headshot ? 1 : 0;
+            }
+            else if (trace.hitMonster >= 0)
+            {
+                monster_hits.push_back(trace.hitMonster);
+            }
+        }
+        // Back to front, so a monster dying doesn't shift the ones still to be hit.
+        std::sort(monster_hits.begin(), monster_hits.end());
+        for (auto it = monster_hits.rbegin(); it != monster_hits.rend(); ++it)
+        {
+            if (static_cast<size_t>(*it) < monsters.size())
+            {
+                DamageMonster(static_cast<size_t>(*it), player_id, def.damage);
             }
         }
         for (int i = 0; i < MAX_PLAYERS; ++i)
@@ -564,11 +693,45 @@ void World::HostFire(
         return;
     }
 
+    if (shooter.weapon == WeaponId::ANVIL)
+    {
+        // Mark where the shot lands; the anvil appears high above it (under any ceiling) and drops.
+        const TraceResult trace = Trace(origin, direction, 90.0f, player_id);
+        FVec3 target = trace.end - direction * 0.3f;
+        RayHit floor;
+        if (arena.RayCast(target, {0.0f, -1.0f, 0.0f}, 40.0f, floor))
+        {
+            target.y -= floor.distance;
+        }
+        Float height = ANVIL_DROP_HEIGHT;
+        RayHit ceiling;
+        if (arena.RayCast(target + FVec3{0.0f, 0.2f, 0.0f}, {0.0f, 1.0f, 0.0f}, ANVIL_DROP_HEIGHT, ceiling))
+        {
+            height = std::max(2.5f, ceiling.distance - 0.6f);
+        }
+        SpawnProjectile(player_id, ProjectileKind::ANVIL, target + FVec3{0.0f, height, 0.0f}, {0.0f, -3.0f, 0.0f}, 6.0f);
+        shot.p1 = target;
+        EmitEvent(shot);
+        return;
+    }
+
     if (def.hitscan)
     {
         const TraceResult trace = Trace(origin, direction, MAX_TRACE_DISTANCE, player_id);
         shot.p1 = trace.end;
         EmitEvent(shot);
+        if (trace.hitMonster >= 0)
+        {
+            // Monsters shrug off the gimmicks but take the hit.
+            DamageMonster(static_cast<size_t>(trace.hitMonster), player_id,
+                          std::max<Int16>(def.damage, shooter.weapon == WeaponId::RIFLE ? def.damage : 25));
+            return;
+        }
+        if (trace.hitPlayer >= 0 && shooter.weapon == WeaponId::POLYMORPH)
+        {
+            StartStatus(trace.hitPlayer, player_id, StatusKind::CHICKEN);
+            return;
+        }
         if (trace.hitPlayer >= 0 && shooter.weapon == WeaponId::SWAP)
         {
             // Trade places, and momentum, with the target.
@@ -629,6 +792,25 @@ void World::HostFire(
     {
         velocity = velocity + FVec3{0.0f, 5.0f, 0.0f};
     }
+    else if (def.projectile == ProjectileKind::BOWLING)
+    {
+        life = BOWLING_LIFETIME;
+        velocity = velocity + FVec3{0.0f, 1.5f, 0.0f};
+    }
+    else if (def.projectile == ProjectileKind::BEE)
+    {
+        // A whole swarm, scattered around the aim.
+        for (int bee = 0; bee < BEES_PER_SHOT; ++bee)
+        {
+            const FVec3 scatter = PelletDirection(direction, pellet_seed + 101U, bee + 1, 0.3f);
+            const FVec3 jitter{random.NextRange(-1.0f, 1.0f), random.NextRange(-0.5f, 1.0f), random.NextRange(-1.0f, 1.0f)};
+            SpawnProjectile(player_id, ProjectileKind::BEE, origin + direction * 0.6f,
+                            scatter * (def.projectileSpeed * random.NextRange(0.8f, 1.2f)) + jitter, BEE_LIFETIME);
+        }
+        shot.p1 = origin + direction;
+        EmitEvent(shot);
+        return;
+    }
     else if (def.projectile == ProjectileKind::CRICKET)
     {
         life = CRICKET_LIFETIME;
@@ -665,7 +847,7 @@ UInt16 World::SpawnProjectile(
 
 Bool World::CanThrow(const Player &player, const Bool mine) const
 {
-    return player.alive && !Helpless(player) && player.throwCooldown <= 0.0f &&
+    return player.alive && !Helpless(player) && player.chickenTimer <= 0.0f && player.throwCooldown <= 0.0f &&
            match.phase == MatchPhase::PLAYING &&
            (mine ? player.mines : player.grenades) > 0;
 }
@@ -767,6 +949,10 @@ void World::HostRespawn(const int player_id)
     player.freezeTimer = 0.0f;
     player.meleeCooldown = 0.0f;
     player.meleeTime = 10.0f;
+    player.chickenTimer = 0.0f;
+    player.power = PowerKind::NONE;
+    player.powerTimer = 0.0f;
+    player.fallPeak = 0.0f;
     player.emote = Emote::NONE;
     player.emoteTime = 0.0f;
     player.spawnCount = static_cast<UInt8>(player.spawnCount + 1);
@@ -892,6 +1078,11 @@ void World::StepPlayers(
         {
             continue;
         }
+        StepPower(i, delta_seconds);
+        if (!player.alive)
+        {
+            continue;
+        }
         if (player.emote != Emote::NONE)
         {
             player.emoteTime += delta_seconds;
@@ -972,7 +1163,8 @@ void World::StepPlayers(
 
 Bool World::CanEmote(const Player &player) const
 {
-    return player.alive && !Helpless(player) && player.floatTimer <= 0.0f && match.phase == MatchPhase::PLAYING;
+    return player.alive && !Helpless(player) && player.floatTimer <= 0.0f && player.chickenTimer <= 0.0f &&
+           match.phase == MatchPhase::PLAYING;
 }
 
 Bool World::Helpless(const Player &player)
@@ -987,24 +1179,52 @@ FVec3 World::PlayerEye(const Player &player)
     {
         eye.y = player.move.position.y + PLAYER_EYE_HEIGHT * SHRINK_SCALE;
     }
+    else if (player.chickenTimer > 0.0f)
+    {
+        eye.y = player.move.position.y + 0.75f;
+    }
+    else if (player.power == PowerKind::TITAN)
+    {
+        // Not the full height: the titan still has to fit under the ceilings it walks beneath.
+        eye.y = player.move.position.y + PLAYER_EYE_HEIGHT * 1.6f;
+    }
     return eye;
 }
 
 primitive::AxisAlignedBox World::HitBounds(const Player &player)
 {
-    if (player.shrinkTimer <= 0.0f)
+    Float scale = 1.0f;
+    if (player.shrinkTimer > 0.0f)
+    {
+        scale = SHRINK_SCALE;
+    }
+    else if (player.chickenTimer > 0.0f)
+    {
+        scale = 0.55f;
+    }
+    else if (player.power == PowerKind::TITAN)
+    {
+        scale = TITAN_SCALE;
+    }
+    if (scale == 1.0f)
     {
         return PlayerBounds(player.move.position);
     }
     const FVec3 p = player.move.position;
-    const Float half = PLAYER_HALF_WIDTH * SHRINK_SCALE;
-    return {{p.x - half, p.y, p.z - half}, {p.x + half, p.y + PLAYER_HEIGHT * SHRINK_SCALE, p.z + half}};
+    const Float half = PLAYER_HALF_WIDTH * scale;
+    return {{p.x - half, p.y, p.z - half}, {p.x + half, p.y + PLAYER_HEIGHT * scale, p.z + half}};
 }
 
 void World::StepStatusTimers(Player &player, const Float delta_seconds)
 {
     player.shrinkTimer = std::max(0.0f, player.shrinkTimer - delta_seconds);
     player.freezeTimer = std::max(0.0f, player.freezeTimer - delta_seconds);
+    player.chickenTimer = std::max(0.0f, player.chickenTimer - delta_seconds);
+    player.powerTimer = std::max(0.0f, player.powerTimer - delta_seconds);
+    if (player.powerTimer <= 0.0f)
+    {
+        player.power = PowerKind::NONE;
+    }
 }
 
 MoveInput World::StatusMove(const Player &player, const MoveInput &input) const
@@ -1047,6 +1267,48 @@ MoveInput World::StatusMove(const Player &player, const MoveInput &input) const
         result.jump = false;
         result.dodge = DodgeDirection::NONE;
     }
+    if (player.chickenTimer > 0.0f)
+    {
+        // Panicked flapping: quick, but no dodging or wall running.
+        result.speedScale *= 1.1f;
+        result.dodge = DodgeDirection::NONE;
+        result.allowWallRun = false;
+    }
+    switch (player.power)
+    {
+    case PowerKind::RAMPAGE:
+        result.speedScale *= 1.7f;
+        break;
+    case PowerKind::TITAN:
+        result.speedScale *= 1.15f;
+        break;
+    case PowerKind::METEOR:
+        // Moon jumps: floaty on the way up, normal on the way down so the landing hits hard.
+        if (player.move.velocity.y > 0.0f)
+        {
+            result.gravityScale *= 0.45f;
+        }
+        break;
+    default:
+        break;
+    }
+    // Gluttons drag everyone nearby towards their mouth.
+    for (const Player &glutton : players)
+    {
+        if (&glutton == &player || !glutton.active || !glutton.alive || glutton.power != PowerKind::GLUTTON)
+        {
+            continue;
+        }
+        const FVec3 to = glutton.move.position - player.move.position;
+        const Float distance = math::GetLength(to);
+        if (distance > GLUTTON_RADIUS || distance < 0.2f)
+        {
+            continue;
+        }
+        const Float strength = 1.0f - distance / GLUTTON_RADIUS;
+        result.push = result.push + to * ((24.0f + 56.0f * strength) / distance);
+        result.dodge = DodgeDirection::NONE;
+    }
     return result;
 }
 
@@ -1072,6 +1334,11 @@ void World::StartStatus(const int victim, const int attacker, const StatusKind k
         player.emote = Emote::NONE;
         break;
     case StatusKind::SLAM:
+        break;
+    case StatusKind::CHICKEN:
+        player.chickenTimer = CHICKEN_SECONDS;
+        player.emote = Emote::NONE;
+        player.lockTarget = -1;
         break;
     }
     if (attacker >= 0 && attacker != victim)
@@ -1196,7 +1463,8 @@ void World::StepStatus(const int player_id, const Float delta_seconds)
 
 Bool World::CanMelee(const Player &player) const
 {
-    return player.alive && !Helpless(player) && player.meleeCooldown <= 0.0f && match.phase == MatchPhase::PLAYING;
+    return player.alive && !Helpless(player) && player.chickenTimer <= 0.0f && player.meleeCooldown <= 0.0f &&
+           match.phase == MatchPhase::PLAYING;
 }
 
 int World::MeleeTarget(const int attacker, const FVec3 &origin, const FVec3 &direction) const
@@ -1311,10 +1579,16 @@ void World::SteerChicken(Projectile &projectile, const Float delta_seconds) cons
     {
         wanted = math::GetNormalized(players[best].move.position + FVec3{0.0f, 0.8f, 0.0f} - projectile.position);
     }
-    // Turn towards the prey at a limited rate, with a bit of flapping wobble.
-    const Float turn = std::min(1.0f, CHICKEN_TURN_RATE * delta_seconds);
+    // Turn towards the prey at a limited rate, with a bit of flapping wobble (bees zigzag).
+    const Bool bee = projectile.kind == ProjectileKind::BEE;
+    const Float turn = std::min(1.0f, (bee ? BEE_TURN_RATE : CHICKEN_TURN_RATE) * delta_seconds);
     FVec3 direction = math::GetNormalized(heading + (wanted - heading) * turn);
-    direction.y += std::sin(projectile.age * 9.0f + static_cast<Float>(projectile.id)) * 0.6f * delta_seconds;
+    const Float wobble = projectile.age * (bee ? 23.0f : 9.0f) + static_cast<Float>(projectile.id);
+    direction.y += std::sin(wobble) * (bee ? 2.5f : 0.6f) * delta_seconds;
+    if (bee)
+    {
+        direction = direction + RightXZ(std::atan2(direction.x, direction.z)) * (std::cos(wobble * 1.3f) * 2.5f * delta_seconds);
+    }
     projectile.velocity = math::GetNormalized(direction) * speed;
 }
 
@@ -1432,6 +1706,8 @@ void World::StepProjectiles(const Float delta_seconds)
     // Explosions can set off other explosives, so blasts are collected and applied after the
     // loop over a stable list.
     std::vector<std::pair<Projectile, FVec3>> blasts;
+    // Monster id, attacker, damage.
+    std::vector<std::tuple<UInt8, UInt8, Int16>> monster_damage;
     for (Projectile projectile : projectiles)
     {
         projectile.life -= delta_seconds;
@@ -1492,12 +1768,13 @@ void World::StepProjectiles(const Float delta_seconds)
             survivors.push_back(projectile);
             continue;
         }
-        if (kind == ProjectileKind::CHICKEN)
+        if (kind == ProjectileKind::CHICKEN || kind == ProjectileKind::BEE)
         {
             SteerChicken(projectile, delta_seconds);
         }
-        const Bool falls = kind == ProjectileKind::GRENADE ||
-                           kind == ProjectileKind::MINE || kind == ProjectileKind::SINGULARITY;
+        const Bool falls = kind == ProjectileKind::GRENADE || kind == ProjectileKind::MINE ||
+                           kind == ProjectileKind::SINGULARITY || kind == ProjectileKind::ANVIL ||
+                           kind == ProjectileKind::BOWLING;
         if (projectile.resting)
         {
             if (projectile.life <= 0.0f)
@@ -1510,7 +1787,8 @@ void World::StepProjectiles(const Float delta_seconds)
         }
         if (falls)
         {
-            projectile.velocity.y -= GRAVITY * delta_seconds;
+            // Anvils fall like, well, anvils.
+            projectile.velocity.y -= GRAVITY * (kind == ProjectileKind::ANVIL ? 1.6f : 1.0f) * delta_seconds;
         }
 
         const FVec3 motion = projectile.velocity * delta_seconds;
@@ -1556,10 +1834,173 @@ void World::StepProjectiles(const Float delta_seconds)
                 headshot = hit_height > PLAYER_HEAD_LINE;
             }
         }
+        int hit_monster = -1;
+        for (size_t m = 0; hits_players && distance > 0.0f && m < monsters.size(); ++m)
+        {
+            if (MonsterPresence(monsters[m]) < 0.5f)
+            {
+                continue;
+            }
+            Float monster_distance = 0.0f;
+            FVec3 monster_normal;
+            if (primitive::IntersectRay(primitive::GetExpanded(MonsterBounds(monsters[m]), FVec3{0.1f, 0.1f, 0.1f}),
+                                        projectile.position, direction, best, monster_distance, monster_normal) &&
+                monster_distance <= best)
+            {
+                best = monster_distance;
+                hit_monster = static_cast<int>(m);
+                hit_player = -1;
+                hit_arena = false;
+                normal = monster_normal;
+            }
+        }
         const FVec3 contact = projectile.position + direction * std::max(0.0f, best - 0.05f);
+        // Monster hits are applied after the sweep, so the list stays put while it runs.
+        const auto hurt_monster = [&](const Int16 amount)
+        {
+            monster_damage.emplace_back(monsters[static_cast<size_t>(hit_monster)].id, projectile.owner, amount);
+        };
+
+        if (kind == ProjectileKind::BEE)
+        {
+            if (hit_player >= 0)
+            {
+                Damage(hit_player, projectile.owner, GetWeaponDef(WeaponId::BEES).damage, DamageSource::BEES, false);
+                continue;
+            }
+            if (hit_monster >= 0)
+            {
+                hurt_monster(GetWeaponDef(WeaponId::BEES).damage);
+                continue;
+            }
+            if (projectile.life <= 0.0f)
+            {
+                continue;
+            }
+            if (hit_arena)
+            {
+                // Bounce off and keep buzzing.
+                projectile.velocity = projectile.velocity - normal * (2.0f * math::GetDotProduct(projectile.velocity, normal));
+                projectile.position = contact + normal * 0.1f;
+                survivors.push_back(projectile);
+                continue;
+            }
+            projectile.position = projectile.position + motion;
+            survivors.push_back(projectile);
+            continue;
+        }
+
+        if (kind == ProjectileKind::ANVIL)
+        {
+            if (hit_player >= 0)
+            {
+                // Flattened.
+                Kill(hit_player, projectile.owner == hit_player ? hit_player : projectile.owner, DamageSource::ANVIL, false);
+                projectile.position = contact;
+                survivors.push_back(projectile);
+                continue;
+            }
+            if (hit_monster >= 0)
+            {
+                hurt_monster(500);
+                blasts.emplace_back(projectile, contact);
+                continue;
+            }
+            if (hit_arena || projectile.life <= 0.0f)
+            {
+                blasts.emplace_back(projectile, contact);
+                continue;
+            }
+            projectile.position = projectile.position + motion;
+            survivors.push_back(projectile);
+            continue;
+        }
+
+        if (kind == ProjectileKind::BOWLING)
+        {
+            const Float speed = math::GetLength(projectile.velocity);
+            if (projectile.life <= 0.0f)
+            {
+                GameEvent event;
+                event.type = EventType::BOUNCE;
+                event.b = static_cast<UInt8>(kind);
+                event.c = 1;
+                event.p0 = projectile.position;
+                event.p1 = {0.0f, 1.0f, 0.0f};
+                EmitEvent(event);
+                continue;
+            }
+            if ((hit_player >= 0 || hit_monster >= 0) && speed > BOWLING_KILL_SPEED)
+            {
+                // STRIKE: the ball ploughs on through.
+                if (hit_player >= 0)
+                {
+                    const FVec3 fling = math::GetNormalized(FVec3{direction.x, 0.0f, direction.z} + FVec3{0.0f, 0.001f, 0.0f}) * 12.0f +
+                                        FVec3{0.0f, 9.0f, 0.0f};
+                    players[hit_player].move.velocity = players[hit_player].move.velocity + fling;
+                    Kill(hit_player, projectile.owner, DamageSource::BOWLING, false);
+                }
+                else
+                {
+                    hurt_monster(300);
+                }
+                GameEvent event;
+                event.type = EventType::BOUNCE;
+                event.b = static_cast<UInt8>(kind);
+                event.c = 2;
+                event.p0 = contact;
+                event.p1 = direction;
+                EmitEvent(event);
+                projectile.velocity = projectile.velocity * 0.85f;
+                projectile.position = projectile.position + motion;
+                survivors.push_back(projectile);
+                continue;
+            }
+            if (hit_arena)
+            {
+                const Float into = math::GetDotProduct(projectile.velocity, normal);
+                if (normal.y > 0.7f)
+                {
+                    // Rolling: lose the bounce, keep the roll.
+                    projectile.velocity.y = std::max(0.0f, -into * 0.25f);
+                    if (-into > 4.0f)
+                    {
+                        GameEvent event;
+                        event.type = EventType::BOUNCE;
+                        event.b = static_cast<UInt8>(kind);
+                        event.p0 = contact;
+                        event.p1 = normal;
+                        EmitEvent(event);
+                    }
+                }
+                else
+                {
+                    // Off the walls it rebounds.
+                    projectile.velocity = (projectile.velocity - normal * (1.7f * into)) * 0.8f;
+                }
+                projectile.position = contact + normal * 0.05f;
+                survivors.push_back(projectile);
+                continue;
+            }
+            // Barely any rolling friction.
+            projectile.velocity.x *= 1.0f - 0.08f * delta_seconds;
+            projectile.velocity.z *= 1.0f - 0.08f * delta_seconds;
+            projectile.position = projectile.position + motion;
+            if (projectile.position.y < -20.0f)
+            {
+                continue;
+            }
+            survivors.push_back(projectile);
+            continue;
+        }
 
         if (kind == ProjectileKind::DISC)
         {
+            if (hit_monster >= 0)
+            {
+                hurt_monster(GetWeaponDef(WeaponId::RIPPER).damage);
+                continue;
+            }
             if (hit_player >= 0)
             {
                 const WeaponDef &def = GetWeaponDef(WeaponId::RIPPER);
@@ -1606,10 +2047,10 @@ void World::StepProjectiles(const Float delta_seconds)
 
         if (kind == ProjectileKind::SINGULARITY)
         {
-            if (hit_arena || hit_player >= 0 || projectile.life <= 0.0f)
+            if (hit_arena || hit_player >= 0 || hit_monster >= 0 || projectile.life <= 0.0f)
             {
                 // Opens where it lands, hovering a little off the surface.
-                projectile.position = (hit_arena || hit_player >= 0 ? contact : projectile.position) +
+                projectile.position = (hit_arena || hit_player >= 0 || hit_monster >= 0 ? contact : projectile.position) +
                                       normal * 0.8f + FVec3{0.0f, 0.7f, 0.0f};
                 RayHit ceiling;
                 if (arena.RayCast(projectile.position, {0.0f, 1.0f, 0.0f}, 0.5f, ceiling))
@@ -1639,14 +2080,14 @@ void World::StepProjectiles(const Float delta_seconds)
         if (kind == ProjectileKind::NOVA || kind == ProjectileKind::CRICKET || kind == ProjectileKind::GRAV ||
             kind == ProjectileKind::CHICKEN)
         {
-            if (hit_arena || hit_player >= 0 || projectile.life <= 0.0f)
+            if (hit_arena || hit_player >= 0 || hit_monster >= 0 || projectile.life <= 0.0f)
             {
                 if (kind == ProjectileKind::CRICKET && hit_player >= 0)
                 {
                     // A direct hit adds a shove along the shot on top of the blast.
                     ApplyImpulse(hit_player, direction * 14.0f);
                 }
-                blasts.emplace_back(projectile, hit_arena || hit_player >= 0 ? contact : projectile.position);
+                blasts.emplace_back(projectile, hit_arena || hit_player >= 0 || hit_monster >= 0 ? contact : projectile.position);
                 continue;
             }
             projectile.position = projectile.position + motion;
@@ -1715,6 +2156,17 @@ void World::StepProjectiles(const Float delta_seconds)
     }
     projectiles.swap(survivors);
 
+    for (const auto &[id, attacker, amount] : monster_damage)
+    {
+        for (size_t m = 0; m < monsters.size(); ++m)
+        {
+            if (monsters[m].id == id)
+            {
+                DamageMonster(m, attacker < MAX_PLAYERS ? attacker : -1, amount);
+                break;
+            }
+        }
+    }
     for (const auto &[projectile, position] : blasts)
     {
         Explode(projectile, position);
@@ -1731,13 +2183,16 @@ void World::Explode(const Projectile &projectile, const FVec3 &position)
     event.p0 = position;
     EmitEvent(event);
 
+    // Monsters (Boomers, anvils, meteors) have no owner; their blasts count as hazards.
+    const int owner = projectile.owner < MAX_PLAYERS && players[projectile.owner].active ? projectile.owner : -1;
+
     // Grenades and mines caught in the blast go off too (a moment later, on the next tick).
     for (Projectile &other : projectiles)
     {
         if (other.id == projectile.id || GetBlastDef(other.kind).radius <= 0.0f ||
             other.kind == ProjectileKind::NOVA || other.kind == ProjectileKind::CRICKET ||
             other.kind == ProjectileKind::GRAV || other.kind == ProjectileKind::CHICKEN ||
-            other.kind == ProjectileKind::SINGULARITY)
+            other.kind == ProjectileKind::SINGULARITY || other.kind == ProjectileKind::ANVIL)
         {
             continue;
         }
@@ -1771,13 +2226,17 @@ void World::Explode(const Projectile &projectile, const FVec3 &position)
         {
             continue;
         }
-        const Bool self = i == projectile.owner;
+        const Bool self = i == owner;
+        if (self && projectile.kind == ProjectileKind::METEOR)
+        {
+            continue;
+        }
         if (projectile.kind == ProjectileKind::GRAV)
         {
             // Everyone in the field, the shooter included, starts to float.
             ApplyImpulse(i, FVec3{0.0f, 6.0f, 0.0f});
-            Damage(i, projectile.owner, self ? 0 : def.damage, def.source, false);
-            StartStatus(i, projectile.owner, StatusKind::FLOAT);
+            Damage(i, owner, self ? 0 : def.damage, def.source, false);
+            StartStatus(i, owner, StatusKind::FLOAT);
             continue;
         }
         // Grenades and mines keep their punch further out.
@@ -1791,7 +2250,44 @@ void World::Explode(const Projectile &projectile, const FVec3 &position)
         const FVec3 push_direction =
             math::GetNormalized(center - position + FVec3{0.0f, 0.4f, 0.0f});
         ApplyImpulse(i, push_direction * (def.knockback * scale * (self ? 1.25f : 1.0f)));
-        Damage(i, projectile.owner, static_cast<Int16>(amount), def.source, false);
+        if (owner < 0 && IsHazard(def.source))
+        {
+            HazardDamage(i, static_cast<Int16>(amount), def.source);
+        }
+        else
+        {
+            Damage(i, owner, static_cast<Int16>(amount), def.source, false);
+        }
+    }
+
+    // Monsters caught in the blast. Collected first: a Boomer that dies here goes off itself.
+    if (projectile.kind == ProjectileKind::GRAV)
+    {
+        return;
+    }
+    std::vector<std::pair<UInt8, Int16>> hurt;
+    for (const Monster &monster : monsters)
+    {
+        const primitive::AxisAlignedBox bounds = MonsterBounds(monster);
+        const FVec3 closest{math::Clamp(position.x, bounds.min.x, bounds.max.x),
+                            math::Clamp(position.y, bounds.min.y, bounds.max.y),
+                            math::Clamp(position.z, bounds.min.z, bounds.max.z)};
+        const Float distance = math::GetLength(closest - position);
+        if (distance <= def.radius && MonsterPresence(monster) > 0.5f)
+        {
+            hurt.emplace_back(monster.id, static_cast<Int16>(static_cast<Float>(def.damage) * (1.0f - 0.5f * distance / def.radius)));
+        }
+    }
+    for (const auto &[id, amount] : hurt)
+    {
+        for (size_t m = 0; m < monsters.size(); ++m)
+        {
+            if (monsters[m].id == id)
+            {
+                DamageMonster(m, owner, amount);
+                break;
+            }
+        }
     }
 }
 
@@ -1838,11 +2334,26 @@ void World::Damage(
         Kill(victim, attacker, DamageSource::SHATTER, false);
         return;
     }
-    // Shrunk attackers hit like it.
+    // A chicken dies to anything.
+    if (player.chickenTimer > 0.0f)
+    {
+        Kill(victim, attacker, DamageSource::POLYMORPH, false);
+        return;
+    }
+    // Shrunk attackers hit like it; Overkill hits ten times as hard; titans shrug most of it off.
     Int16 dealt = amount;
     if (attacker >= 0 && attacker != victim && players[attacker].shrinkTimer > 0.0f && !IsHazard(source))
     {
         dealt = static_cast<Int16>(std::max(1, amount / 2));
+    }
+    if (attacker >= 0 && attacker != victim && players[attacker].power == PowerKind::OVERKILL && !IsHazard(source))
+    {
+        // Everything hits like a truck: at least enough to drop a full-health player.
+        dealt = static_cast<Int16>(std::min(1000, std::max(150, dealt * 10)));
+    }
+    if (player.power == PowerKind::TITAN)
+    {
+        dealt = static_cast<Int16>(std::max(1, dealt / 3));
     }
     const auto absorbed = static_cast<Int16>(
         std::min<int>(player.armor, static_cast<int>(static_cast<Float>(dealt) * 2.0f / 3.0f))
@@ -1881,6 +2392,9 @@ void World::Kill(const int victim, const int attacker, const DamageSource source
     player.danceTimer = 0.0f;
     player.floatTimer = 0.0f;
     player.slamming = false;
+    player.chickenTimer = 0.0f;
+    player.power = PowerKind::NONE;
+    player.powerTimer = 0.0f;
     player.emote = Emote::NONE;
     player.wantsRespawn = false;
     player.health = std::min<Int16>(player.health, 0);
@@ -2042,6 +2556,37 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
         return give_weapon(WeaponId::FREEZE);
     case PickupKind::WEAPON_CLUCKER:
         return give_weapon(WeaponId::CLUCKER);
+    case PickupKind::WEAPON_BEES:
+        return give_weapon(WeaponId::BEES);
+    case PickupKind::WEAPON_ANVIL:
+        return give_weapon(WeaponId::ANVIL);
+    case PickupKind::WEAPON_POLYMORPH:
+        return give_weapon(WeaponId::POLYMORPH);
+    case PickupKind::WEAPON_BOWLING:
+        return give_weapon(WeaponId::BOWLING);
+    case PickupKind::POWER_TITAN:
+    case PickupKind::POWER_RAMPAGE:
+    case PickupKind::POWER_OVERKILL:
+    case PickupKind::POWER_STORM:
+    case PickupKind::POWER_GLUTTON:
+    case PickupKind::POWER_METEOR:
+    {
+        if (player.chickenTimer > 0.0f)
+        {
+            return false;
+        }
+        player.power = PowerOf(kind);
+        player.powerTimer = PowerSeconds(player.power);
+        player.stormTimer = 0.5f;
+        player.fallPeak = 0.0f;
+        GameEvent event;
+        event.type = EventType::POWER;
+        event.a = static_cast<UInt8>(&player - players.data());
+        event.b = static_cast<UInt8>(player.power);
+        event.p0 = player.move.position;
+        EmitEvent(event);
+        return true;
+    }
     case PickupKind::GRENADES:
         if (player.grenades >= MAX_GRENADES)
         {
@@ -2156,6 +2701,11 @@ void World::StepHazards(const Float delta_seconds)
         }
         case HazardKind::MAW:
         {
+            StepMawComings(h, delta_seconds);
+            if (state.away || state.phase != MonsterPhase::ACTIVE)
+            {
+                break;
+            }
             StepMaw(h, delta_seconds);
             const FVec3 bite = MawBiteCenter(state.position, state.yaw);
             const auto in_reach = [&](const Player &player, const Float radius)
@@ -2237,6 +2787,7 @@ void World::ResetHazards()
         state.renderPosition = hazard.position;
         state.renderYaw = hazard.yaw;
         state.stuckAnchor = hazard.position;
+        state.stayTimer = random.NextRange(25.0f, 50.0f);
     }
     // The maws keep to the ground floor: waypoints near y = 0 and the links between them.
     groundLinks.assign(arena.waypoints.size(), {});

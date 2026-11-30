@@ -145,6 +145,9 @@ Bool EvoUi::Initialize(const std::string &ui_dir)
     display("lock", &s.lock);
     display("lockedOn", &s.lockedOn);
     display("weaponName", &s.weaponName);
+    display("power", &s.power);
+    display("powerColor", &s.powerColor);
+    display("powerLeft", &s.powerLeft);
     display("weaponColor", &s.weaponColor);
     display("ammo", &s.ammo);
     display("slots", &s.slots);

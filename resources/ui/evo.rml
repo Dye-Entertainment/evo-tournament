@@ -101,6 +101,10 @@
             <div class="number" data-class-low="ammo <= 0">{{ ammo }}</div>
         </div>
     </div>
+    <div id="power" data-if="powerLeft > 0">
+        <div class="name" data-style-color="powerColor">{{ power }}</div>
+        <div class="bar"><div class="fill" data-style-width="(powerLeft * 220) + 'dp'" data-style-background-color="powerColor"></div></div>
+    </div>
     <div id="locked-on" data-if="lockedOn > 0">
         <div class="text">LOCKED ON - BREAK LINE OF SIGHT!</div>
         <div class="bar"><div class="fill" data-style-width="(lockedOn * 260) + 'dp'"></div></div>

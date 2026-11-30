@@ -132,6 +132,48 @@ std::vector<Part> WeaponParts(const WeaponId weapon)
             {{0.0f, 0.02f, 0.2f}, {0.03f, 0.025f, 0.04f}, {1.0f, 0.7f, 0.1f}, 0.4f, MeshShape::CUBE},
             {{0.0f, -0.1f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
         };
+    case WeaponId::BEES:
+        // A beehive on a stock, bees crawling round the entrance.
+        return {
+            {{0.0f, -0.02f, -0.1f}, {0.07f, 0.08f, 0.26f}, {0.4f, 0.26f, 0.12f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.03f, 0.1f}, {0.2f, 0.22f, 0.24f}, color, 0.25f, MeshShape::SPHERE},
+            {{0.0f, 0.07f, 0.1f}, {0.21f, 0.025f, 0.22f}, {0.45f, 0.3f, 0.08f}, 0.0f, MeshShape::SPHERE},
+            {{0.0f, -0.01f, 0.1f}, {0.215f, 0.025f, 0.23f}, {0.45f, 0.3f, 0.08f}, 0.0f, MeshShape::SPHERE},
+            {{0.0f, 0.02f, 0.22f}, {0.06f, 0.06f, 0.02f}, DARK, 0.0f, MeshShape::SPHERE},
+            {{0.05f, 0.09f, 0.18f}, {0.03f, 0.02f, 0.04f}, {1.0f, 0.85f, 0.1f}, 0.8f, MeshShape::SPHERE},
+            {{-0.06f, 0.06f, 0.2f}, {0.03f, 0.02f, 0.04f}, {1.0f, 0.85f, 0.1f}, 0.8f, MeshShape::SPHERE},
+            {{0.0f, -0.1f, -0.14f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+        };
+    case WeaponId::ANVIL:
+        // A remote with a big red button and a little anvil glued on top.
+        return {
+            {{0.0f, 0.0f, 0.0f}, {0.1f, 0.06f, 0.3f}, {0.85f, 0.82f, 0.75f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.045f, 0.06f}, {0.06f, 0.03f, 0.06f}, {1.0f, 0.15f, 0.1f}, 1.0f, MeshShape::SPHERE},
+            {{0.0f, 0.065f, -0.06f}, {0.08f, 0.03f, 0.05f}, color * 0.5f, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.09f, -0.06f}, {0.12f, 0.025f, 0.05f}, color * 0.5f, 0.0f, MeshShape::CUBE},
+            {{0.03f, 0.08f, 0.15f}, {0.01f, 0.14f, 0.01f}, GUNMETAL, 0.0f, MeshShape::CUBE},
+            {{0.03f, 0.15f, 0.15f}, {0.025f, 0.025f, 0.025f}, {1.0f, 0.3f, 0.2f}, 1.0f, MeshShape::SPHERE},
+        };
+    case WeaponId::POLYMORPH:
+        // A ray gun with a rubber chicken for a barrel.
+        return {
+            {{0.0f, 0.0f, -0.06f}, {0.1f, 0.11f, 0.2f}, {0.25f, 0.6f, 0.9f}, 0.1f, MeshShape::CUBE},
+            {{0.0f, 0.01f, 0.1f}, {0.08f, 0.08f, 0.22f}, {1.0f, 0.9f, 0.3f}, 0.15f, MeshShape::SPHERE},
+            {{0.0f, 0.05f, 0.22f}, {0.06f, 0.07f, 0.06f}, {1.0f, 0.9f, 0.3f}, 0.15f, MeshShape::SPHERE},
+            {{0.0f, 0.04f, 0.26f}, {0.03f, 0.02f, 0.04f}, color, 0.6f, MeshShape::CUBE},
+            {{0.0f, 0.09f, 0.22f}, {0.015f, 0.04f, 0.04f}, {1.0f, 0.15f, 0.1f}, 0.5f, MeshShape::CUBE},
+            {{0.0f, -0.09f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+        };
+    case WeaponId::BOWLING:
+        // A fat cannon with a bowling ball sitting in the mouth.
+        return {
+            {{0.0f, 0.0f, -0.02f}, {0.2f, 0.2f, 0.4f}, {0.15f, 0.2f, 0.35f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.0f, 0.17f}, {0.24f, 0.24f, 0.08f}, color * 0.6f, 0.5f, MeshShape::CUBE},
+            {{0.0f, 0.0f, 0.2f}, {0.2f, 0.2f, 0.2f}, {0.05f, 0.06f, 0.12f}, 0.0f, MeshShape::SPHERE},
+            {{0.04f, 0.05f, 0.29f}, {0.03f, 0.03f, 0.03f}, DARK, 0.0f, MeshShape::SPHERE},
+            {{-0.04f, 0.05f, 0.29f}, {0.03f, 0.03f, 0.03f}, DARK, 0.0f, MeshShape::SPHERE},
+            {{0.0f, -0.13f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+        };
     case WeaponId::RAIL:
         return {
             {{0.0f, 0.0f, -0.02f}, {0.06f, 0.08f, 0.56f}, {0.22f, 0.17f, 0.28f}, 0.0f, MeshShape::CUBE},
@@ -178,7 +220,13 @@ Float MuzzleDistance(const WeaponId weapon)
     case WeaponId::SINGULARITY:
     case WeaponId::FREEZE:
     case WeaponId::CLUCKER:
+    case WeaponId::BEES:
+    case WeaponId::POLYMORPH:
         return 0.26f;
+    case WeaponId::ANVIL:
+        return 0.16f;
+    case WeaponId::BOWLING:
+        return 0.3f;
     default:
         return 0.4f;
     }
@@ -217,7 +265,7 @@ FVec3 GameScene::ViewmodelMuzzle() const
 void GameScene::DrawViewmodel()
 {
     const Player *player = LocalPlayer();
-    if (player == nullptr || !player->alive || thirdPerson > 0.05f)
+    if (player == nullptr || !player->alive || thirdPerson > 0.05f || player->chickenTimer > 0.0f)
     {
         return;
     }
@@ -270,6 +318,11 @@ void GameScene::DrawViewmodel()
 
 void GameScene::DrawPlayer(const Player &player)
 {
+    if (player.chickenTimer > 0.0f)
+    {
+        DrawChicken(player);
+        return;
+    }
     const FVec3 base = player.renderPosition;
     const Float yaw = player.renderYaw;
     const FVec3 color = PlayerColor(player.colorIndex);
@@ -439,6 +492,7 @@ void GameScene::DrawPlayer(const Player &player)
                                realTime * (n == 0 ? 3.0f : -2.0f), n == 0 ? 0.5f : -0.4f, 0.0f);
         }
     }
+    DrawPowerEffects(player);
     if (player.emote == Emote::PLAY_DEAD && pose.lie > 0.8f)
     {
         // Little stars circle the head.
@@ -566,6 +620,9 @@ void GameScene::DrawPickups()
 
 void GameScene::DrawMaw(const Hazard &hazard, const HazardState &state)
 {
+    // Coming or going: the whole serpent sinks into (or rises out of) the floor.
+    const Float presence = World::MawPresence(state);
+    const FVec3 sink{0.0f, -(1.0f - presence) * 3.6f, 0.0f};
     const Float yaw = state.renderYaw;
     const FVec3 forward{std::sin(yaw), 0.0f, std::cos(yaw)};
     const FVec3 right = RightXZ(yaw);
@@ -630,7 +687,7 @@ void GameScene::DrawMaw(const Hazard &hazard, const HazardState &state)
         const Float segment_yaw = std::atan2(a.x - b.x, a.z - b.z);
         const FVec3 side = RightXZ(segment_yaw);
         const Float sway = std::sin(clock * 6.0f - static_cast<Float>(i) * 0.7f) * 0.18f * (0.3f + t);
-        const FVec3 center = p + side * sway + FVec3{0.0f, radius * 0.85f + 0.04f * std::sin(clock * 4.0f - static_cast<Float>(i)), 0.0f};
+        const FVec3 center = p + sink + side * sway + FVec3{0.0f, radius * 0.85f + 0.04f * std::sin(clock * 4.0f - static_cast<Float>(i)), 0.0f};
         const FVec3 skin = i % 3 == 1 ? flesh * 0.65f : flesh;
         renderer.DrawShape(MeshShape::SPHERE, center, FVec3{radius * 2.1f, radius * 1.7f, radius * 2.4f}, skin, 0.0f,
                            segment_yaw, 0.0f, 0.0f, wet);
@@ -645,7 +702,7 @@ void GameScene::DrawMaw(const Hazard &hazard, const HazardState &state)
     }
 
     // Head: rears up while winding up to strike.
-    const FVec3 base = state.renderPosition + FVec3{0.0f, 0.15f + rear * 0.6f, 0.0f};
+    const FVec3 base = state.renderPosition + sink + FVec3{0.0f, 0.15f + rear * 0.6f, 0.0f};
     constexpr Float S = 1.0f;
     const auto at = [&](const Float ahead, const Float up, const Float side)
     { return base + (forward * ahead + FVec3{0.0f, up, 0.0f} + right * side) * S; };
@@ -792,9 +849,16 @@ void GameScene::DrawHazards()
             break;
         }
         case HazardKind::MAW:
-            if (h < world.hazardStates.size())
+            if (h < world.hazardStates.size() && !world.hazardStates[h].away)
             {
-                DrawMaw(hazard, world.hazardStates[h]);
+                const HazardState &state = world.hazardStates[h];
+                if (state.phase != MonsterPhase::ACTIVE && state.gate)
+                {
+                    const Float presence = World::MawPresence(state);
+                    DrawGate(state.renderPosition, std::min(1.0f, std::sin(presence * math::PI) * 2.0f + 0.15f),
+                             {0.85f, 0.2f, 0.45f});
+                }
+                DrawMaw(hazard, state);
             }
             break;
         }
@@ -963,6 +1027,73 @@ void GameScene::DrawProjectiles()
             renderer.DrawGlow(fuse, 0.5f + 0.2f * std::sin(realTime * 40.0f + seed), {1.0f, 0.6f, 0.2f}, 0.6f);
             break;
         }
+        case ProjectileKind::BEE:
+        {
+            // A fat little bee, wings a blur.
+            Float yaw = 0.0f;
+            Float pitch = 0.0f;
+            if (math::GetLength(projectile.velocity) > 0.1f)
+            {
+                math::GetYawPitchFromDirection(projectile.velocity, yaw, pitch);
+            }
+            const FVec3 forward = math::GetDirectionFromYawPitch(yaw, pitch);
+            renderer.DrawShape(MeshShape::SPHERE, p, {0.14f, 0.14f, 0.22f}, {1.0f, 0.8f, 0.1f}, 0.4f, yaw, pitch);
+            renderer.DrawShape(MeshShape::SPHERE, p - forward * 0.03f, {0.145f, 0.145f, 0.05f}, {0.08f, 0.06f, 0.04f}, 0.0f,
+                               yaw, pitch);
+            renderer.DrawShape(MeshShape::SPHERE, p - forward * 0.08f, {0.12f, 0.12f, 0.04f}, {0.08f, 0.06f, 0.04f}, 0.0f,
+                               yaw, pitch);
+            const Float flap = std::sin(realTime * 60.0f + seed) * 0.6f;
+            for (int k = 0; k < 2; ++k)
+            {
+                const Float side = k == 0 ? 1.0f : -1.0f;
+                renderer.DrawShape(MeshShape::SPHERE, p + RightXZ(yaw) * (0.09f * side) + FVec3{0.0f, 0.07f, 0.0f},
+                                   {0.14f, 0.02f, 0.08f}, {0.9f, 0.95f, 1.0f}, 0.5f, yaw, 0.0f, flap * side);
+            }
+            break;
+        }
+        case ProjectileKind::ANVIL:
+        {
+            DrawAnvil(p, seed);
+            // A red target ring on the floor below, shrinking as it falls.
+            RayHit floor;
+            if (world.arena.RayCast(p, {0.0f, -1.0f, 0.0f}, 40.0f, floor))
+            {
+                const FVec3 spot = p - FVec3{0.0f, floor.distance - 0.03f, 0.0f};
+                const Float size = 1.2f + floor.distance * 0.12f;
+                renderer.DrawDecal(MeshShape::DISC, spot, {0.0f, 1.0f, 0.0f}, size, 0.0f, {0.0f, 0.0f, 0.0f}, 0.55f);
+                renderer.DrawShape(MeshShape::SPHERE, spot, {size * 1.6f, 0.02f, size * 1.6f},
+                                   FVec3{1.0f, 0.15f, 0.1f} * (0.6f + 0.4f * std::sin(realTime * 20.0f)), 1.0f);
+                renderer.DrawShape(MeshShape::SPHERE, spot + FVec3{0.0f, 0.01f, 0.0f}, {size * 1.3f, 0.025f, size * 1.3f},
+                                   {0.08f, 0.05f, 0.05f}, 0.0f);
+            }
+            break;
+        }
+        case ProjectileKind::BOWLING:
+        {
+            // A glossy ball, finger holes rolling round with it.
+            const Float roll = projectile.age * 12.0f;
+            Float yaw = 0.0f;
+            Float pitch = 0.0f;
+            if (LengthXZ(projectile.velocity) > 0.1f)
+            {
+                math::GetYawPitchFromDirection(projectile.velocity, yaw, pitch);
+            }
+            const FVec3 center = p + FVec3{0.0f, 0.38f, 0.0f};
+            const FVec3 color = GetWeaponDef(WeaponId::BOWLING).color;
+            renderer.DrawShape(MeshShape::SPHERE, center, {0.76f, 0.76f, 0.76f}, color * 0.45f, 0.1f, yaw, roll, 0.0f,
+                               SurfaceStyle{1.0f, 1.0f});
+            const FVec3 forward = ForwardXZ(yaw);
+            for (int k = 0; k < 3; ++k)
+            {
+                const Float a = roll + static_cast<Float>(k) * 0.35f;
+                const Float side = static_cast<Float>(k - 1) * 0.1f;
+                const FVec3 hole = center + forward * (std::sin(a) * 0.36f) + FVec3{0.0f, std::cos(a) * 0.36f, 0.0f} +
+                                   RightXZ(yaw) * side;
+                renderer.DrawShape(MeshShape::SPHERE, hole, {0.09f, 0.09f, 0.09f}, {0.02f, 0.02f, 0.03f}, 0.0f);
+            }
+            renderer.DrawGlow(center, 1.0f, color, 0.2f);
+            break;
+        }
         case ProjectileKind::GRENADE:
         {
             // Blinks faster as the fuse burns down.
@@ -1067,11 +1198,30 @@ void GameScene::DrawWorld()
             renderer.AddLight(DynamicLight{cameraEye, GetWeaponDef(local->weapon).color * (recoil * 0.8f), 5.0f});
         }
     }
+    for (const Monster &monster : world.monsters)
+    {
+        if (monster.kind == MonsterKind::GAZER)
+        {
+            const Float charge = math::Clamp(monster.windup / 1.1f, 0.0f, 1.0f);
+            renderer.AddLight(DynamicLight{monster.renderPosition, FVec3{1.0f, 0.15f + 0.4f * (1.0f - charge), 0.2f} * (0.8f + 2.0f * charge),
+                                           5.0f + 4.0f * charge});
+        }
+    }
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        const Player &player = world.players[i];
+        if (player.active && player.alive && player.power != PowerKind::NONE)
+        {
+            renderer.AddLight(DynamicLight{player.renderPosition + FVec3{0.0f, 1.5f, 0.0f}, PowerColor(player.power) * 1.2f, 6.0f});
+        }
+    }
     renderer.DrawSky();
     renderer.DrawLevel();
     DrawJumpPads();
     DrawPickups();
+    DrawDrops();
     DrawHazards();
+    DrawMonsters();
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
         const Player &player = world.players[i];

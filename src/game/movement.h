@@ -48,6 +48,8 @@ struct MoveInput
     Float gravityScale = 1.0f;
     Float maxRise = 1000.0f;
     FVec3 push;
+    // Running speed multiplier (power-ups).
+    Float speedScale = 1.0f;
 };
 
 struct MoveEvents

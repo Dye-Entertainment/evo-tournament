@@ -20,7 +20,7 @@ multi-level arenas. It runs natively on Linux and in the browser.
 | Jump, double jump | Space (press again in the air) |
 | Dodge | Double-tap a direction, or Shift |
 | Wall run | Jump alongside a wall while holding forward; Space kicks off it |
-| Weapons | 1–0, mouse wheel, Q for the last weapon. 8, 9 and 0 each hold two weapons: press again to toggle |
+| Weapons | 1–0, mouse wheel, Q for the last weapon. 4 to 0 each hold two weapons: press again to toggle |
 | Melee blade | R: kills instantly at arm's length |
 | Throw grenade | G or right click |
 | Place proximity mine | F |
@@ -79,6 +79,37 @@ or off.
 - Health, Mega Health, Armor and ammo packs respawn on timers. Controlling them is half the
   game.
 
+### Sky drops
+
+Every 6 to 11 seconds a crate parachutes into a random spot, with a beam of light marking
+where it will land. It sits there for 30 seconds, blinking before it vanishes. Crates hold
+the four sky-only guns or one of six power-ups, and are the only way to get them.
+
+Sky-only guns (each shares a key with an ordinary gun; press the key again to toggle):
+
+- **Strike Cannon** (4, press again): fires a bowling ball that rolls along the floor and
+  bowls over anyone in its way. It keeps going through them until it slows down. STRIKE!
+- **Beezooka** (5, press again): every shot lets loose a swarm of five angry bees. They wobble
+  about, home in on whoever is nearest, and sting.
+- **Anvil Caller** (6, press again): drops a one-ton anvil from the sky onto wherever you
+  point. A red ring marks the spot, so the victim has a moment to run. A direct hit kills
+  instantly, and the landing hurts anyone nearby.
+- **Poultry Ray** (7, press again): turns the target into a chicken for seven seconds. A
+  chicken can't shoot, throw, dodge or wall run, and dies to any hit at all.
+
+Power-ups last 10 to 14 seconds and blink as they run out. The HUD shows a bar for the one you
+have. Most of them kill by touch, and monsters don't survive them either:
+
+- **Titan**: you grow to more than twice your size, take a third of the damage, and stomp
+  flat anyone you walk over.
+- **Rampage**: you run 70% faster and splatter anyone you run into, as long as you're moving.
+- **Overkill**: every hit from any weapon is a kill shot.
+- **Storm**: a thundercloud follows you and strikes your nearest visible enemy within 30 metres
+  once a second.
+- **Glutton**: everyone within ten metres is dragged towards you and swallowed whole.
+- **Meteor Boots**: lighter jumps, and a hard landing makes a huge burning crater that kills
+  anyone around you. You're immune to your own crater.
+
 ### Hazards
 
 Every arena has environmental hazards. If someone knocked you into one in the last four
@@ -91,7 +122,29 @@ seconds, they get the frag; otherwise it counts as a suicide.
 - **The Maw** is a huge serpent that slithers around the ground floor. It hunts anyone it
   can see within about 25 metres, nearly as fast as you can run; when you're in front of its
   head it rears up, gapes and snaps shut, eating anyone in reach. It gives up on prey it
-  can't catch after a while. Get up high to escape it.
+  can't catch after a while. Get up high to escape it. It doesn't stay forever: every
+  half minute or so it sinks into a gate in the floor (or vanishes in a puff of smoke), and
+  a little later it comes back somewhere else.
+
+### Monsters
+
+Monsters come through purple gates in the floor, or pop out of a puff of smoke, at random
+spots every few seconds. After half a minute or so they leave the same way. They attack
+everyone. Shoot them, or blow them up, before they get you. A monster kill counts as a
+suicide unless someone knocked you into it in the last four seconds.
+
+- **Gazer**: a floating eyeball. It stares at you, its iris turning red and a thin targeting
+  beam thickening, and after about a second it fires a disintegrating ray for 75 damage.
+  Break line of sight to dodge.
+- **Boomers**: little walking bombs that come in packs of three. They run at the nearest
+  player, swell up and flash when they get close, then explode. Shoot them from a distance;
+  they go off when they die, too.
+- **Thumper**: a big cube of green jelly. It crouches, leaps high in an arc at you, and
+  flattens anyone it lands on. The shockwave hurts out to seven metres. It takes a lot of
+  killing.
+
+Monsters you kill with a blast or shot are on you: a Boomer you pop takes its neighbours
+with it, and anyone it kills counts as your frag.
 
 ### Arenas
 

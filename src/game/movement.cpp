@@ -290,7 +290,7 @@ void StepMovement(
         wish_length = 1.0f;
     }
     const FVec3 wish_direction = wish_length > 0.0f ? wish * (1.0f / wish_length) : FVec3{0, 0, 0};
-    const Float wish_speed = wish_length * MAX_GROUND_SPEED;
+    const Float wish_speed = wish_length * MAX_GROUND_SPEED * input.speedScale;
 
     const Bool was_on_ground = state.onGround;
     Bool left_ground_on_purpose = false;

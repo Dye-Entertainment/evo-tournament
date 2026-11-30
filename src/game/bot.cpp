@@ -33,6 +33,36 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
     {
         const Bool frozen = target->freezeTimer > 0.0f;
         const Bool shrunk = target->shrinkTimer > 0.0f;
+        // A chicken dies to anything: use the fastest-firing thing in hand.
+        if (target->chickenTimer > 0.0f)
+        {
+            const WeaponId quick[] = {WeaponId::RIFLE, WeaponId::RIPPER, WeaponId::SCATTER, WeaponId::RAIL};
+            for (const WeaponId weapon : quick)
+            {
+                if (usable(weapon))
+                {
+                    return weapon;
+                }
+            }
+        }
+        if (!frozen && target->power == PowerKind::NONE && target->chickenTimer <= 0.0f && distance > 5.0f &&
+            distance < 35.0f && usable(WeaponId::POLYMORPH))
+        {
+            return WeaponId::POLYMORPH;
+        }
+        if (distance > 6.0f && distance < 28.0f && usable(WeaponId::ANVIL) && target->move.onGround)
+        {
+            return WeaponId::ANVIL;
+        }
+        if (distance > 4.0f && distance < 22.0f && usable(WeaponId::BOWLING) && target->move.onGround &&
+            std::fabs(target->move.position.y - bot.move.position.y) < 1.0f)
+        {
+            return WeaponId::BOWLING;
+        }
+        if (distance > 4.0f && distance < 25.0f && usable(WeaponId::BEES))
+        {
+            return WeaponId::BEES;
+        }
         // Frozen: hit them hard with anything that shatters.
         if (frozen)
         {
@@ -198,6 +228,21 @@ Float PickupDesire(const Player &bot, const PickupKind kind)
         return weapon_desire(WeaponId::FREEZE) * 0.9f;
     case PickupKind::WEAPON_CLUCKER:
         return weapon_desire(WeaponId::CLUCKER) * 0.9f;
+    case PickupKind::WEAPON_BEES:
+        return weapon_desire(WeaponId::BEES) * 1.1f;
+    case PickupKind::WEAPON_ANVIL:
+        return weapon_desire(WeaponId::ANVIL) * 1.1f;
+    case PickupKind::WEAPON_POLYMORPH:
+        return weapon_desire(WeaponId::POLYMORPH) * 1.3f;
+    case PickupKind::WEAPON_BOWLING:
+        return weapon_desire(WeaponId::BOWLING) * 1.1f;
+    case PickupKind::POWER_TITAN:
+    case PickupKind::POWER_RAMPAGE:
+    case PickupKind::POWER_OVERKILL:
+    case PickupKind::POWER_STORM:
+    case PickupKind::POWER_GLUTTON:
+    case PickupKind::POWER_METEOR:
+        return bot.power == PowerKind::NONE && bot.chickenTimer <= 0.0f ? 4.0f : 0.0f;
     case PickupKind::GRENADES:
         return bot.grenades < MAX_GRENADES ? 1.0f + 0.5f * static_cast<Float>(MAX_GRENADES - bot.grenades) : 0.0f;
     case PickupKind::MINES:
@@ -248,7 +293,27 @@ void ChooseGoal(World &world, Player &bot)
     if (brain.target >= 0 && world.time - brain.targetLastSeen < 5.0f)
     {
         goal = brain.targetLastPosition;
-        best = 2.5f;
+        // Powered up (stomp, ram, eat): go right at them.
+        const Bool contact = bot.power == PowerKind::TITAN || bot.power == PowerKind::RAMPAGE ||
+                             bot.power == PowerKind::GLUTTON;
+        best = contact ? 50.0f : 2.5f;
+    }
+    // A chicken just runs.
+    if (bot.chickenTimer > 0.0f)
+    {
+        goal = arena.waypoints[world.random.NextInt(0, static_cast<int>(arena.waypoints.size()) - 1)].position;
+        best = 50.0f;
+    }
+
+    for (const Drop &drop : world.drops)
+    {
+        const Float distance = math::GetLength(drop.landing - bot.move.position);
+        const Float score = PickupDesire(bot, drop.kind) * 20.0f / (distance + 12.0f) + world.random.NextRange(0.0f, 0.4f);
+        if (score > best)
+        {
+            best = score;
+            goal = drop.landing;
+        }
     }
 
     for (const Pickup &pickup : world.pickups)
@@ -535,6 +600,10 @@ void UpdateBot(
                 continue;
             }
             const HazardState &maw = world.hazardStates[index];
+            if (maw.away)
+            {
+                continue;
+            }
             center = MawBiteCenter(maw.position, maw.yaw);
             // Give a hunting serpent a wide berth.
             half_x = half_z = (MAW_BITE_RADIUS + (maw.hunting == player_id ? 1.5f : 0.3f)) * 0.75f;

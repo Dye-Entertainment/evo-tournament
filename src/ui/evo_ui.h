@@ -120,6 +120,10 @@ struct UiState
     // on the local player has come.
     Float lock = 0.0f;
     Float lockedOn = 0.0f;
+    // The power-up running: its name, colour and how much of it is left (0 to 1).
+    std::string power;
+    std::string powerColor = "#ffffff";
+    Float powerLeft = 0.0f;
     std::string weaponName;
     std::string weaponColor = "#ffffff";
     Int32 ammo = 0;

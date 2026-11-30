@@ -759,6 +759,187 @@ def teleport():
     return [envelope(i, n, attack=0.002, curve=4) * a.sine(sweep(600, 2400, i, n)) for i in range(n)]
 
 
+def buzz():
+    # An angry swarm leaving the hive.
+    n = samples(0.6)
+    oscs = [Osc() for _ in range(5)]
+    lp = LowPass(3000)
+    out = []
+    for i in range(n):
+        t = i / n
+        x = sum(o.saw(f * (1 + 0.04 * math.sin(i * 0.01 * (k + 1)))) for k, (o, f) in enumerate(zip(oscs, (210, 233, 251, 270, 305))))
+        out.append(math.sin(math.pi * min(1.0, t * 3)) * math.exp(-1.5 * t) * lp(x * 0.25 + 0.2 * noise()))
+    return out
+
+
+def anvil():
+    # A heavy anvil hitting the ground: clang and thud.
+    n = samples(0.9)
+    oscs = [Osc() for _ in range(4)]
+    th, lp = Osc(), LowPass(500)
+    out = []
+    for i in range(n):
+        t = i / n
+        ring = sum(o.sine(f) * a for o, f, a in zip(oscs, (523, 1307, 2213, 3311), (0.5, 0.35, 0.25, 0.15)))
+        out.append(math.exp(-5 * t) * ring + math.exp(-14 * t) * (0.9 * th.sine(sweep(110, 40, i, n)) + 0.7 * lp(noise())))
+    return out
+
+
+def whistle_fall():
+    # The cartoon whistle of something falling from the sky.
+    n = samples(0.9)
+    o = Osc()
+    return [math.sin(math.pi * min(1.0, i / n * 1.1)) * 0.6 * o.sine(sweep(2200, 700, i, n)) for i in range(n)]
+
+
+def strike():
+    # A bowling ball crashing into pins.
+    n = samples(0.8)
+    out = [0.0] * n
+    th, lp = Osc(), LowPass(400)
+    for i in range(n):
+        out[i] += math.exp(-10 * i / n) * (0.8 * th.sine(sweep(90, 45, i, n)) + 0.4 * lp(noise()))
+    for _ in range(14):
+        start = rng.randint(0, samples(0.35))
+        m = samples(rng.uniform(0.05, 0.12))
+        o, o2 = Osc(), Osc()
+        freq = rng.uniform(700, 1400)
+        for i in range(m):
+            out[start + i] += 0.35 * envelope(i, m, attack=0.001, curve=7) * (o.sine(freq) + 0.6 * o2.sine(freq * 2.7) + 0.5 * noise())
+    return out
+
+
+def bowl():
+    # A heavy ball launched with a deep thunk and a roll.
+    n = samples(0.5)
+    o, lp = Osc(), LowPass(300)
+    return [envelope(i, n, attack=0.001, curve=4) * (0.8 * o.sine(sweep(150, 60, i, n)) + 0.6 * lp(noise())) for i in range(n)]
+
+
+def polymorph():
+    # Sparkly magic that ends in a surprised cluck.
+    n = samples(0.6)
+    a, b, c = Osc(), Osc(), Osc()
+    out = []
+    for i in range(n):
+        t = i / n
+        x = 0.4 * a.sine(sweep(400, 1600, i, n) * (1 + 0.1 * math.sin(i * 0.05))) + 0.25 * b.sine(2400 + 600 * math.sin(i * 0.03))
+        if t > 0.6:
+            x += 0.6 * math.tanh(3 * c.saw(900 + 400 * math.sin((t - 0.6) * 60))) * math.exp(-8 * (t - 0.6))
+        out.append(math.sin(math.pi * min(1.0, t * 2)) * x)
+    return out
+
+
+def gate():
+    # A portal tearing open: a swirling, rising whoosh.
+    n = samples(1.2)
+    lp, o, o2 = LowPass(500), Osc(), Osc()
+    out = []
+    for i in range(n):
+        t = i / n
+        lp.set(200 + 2500 * math.sin(math.pi * t))
+        x = lp(noise()) + 0.3 * o.sine(sweep(80, 160, i, n) * (1 + 0.2 * math.sin(i * 0.004))) + 0.15 * o2.saw(sweep(60, 120, i, n))
+        out.append(math.sin(math.pi * t) * x)
+    return out
+
+
+def poof():
+    # A puff of smoke.
+    n = samples(0.4)
+    lp, o = LowPass(1200), Osc()
+    return [envelope(i, n, attack=0.004, curve=6) * (lp(noise()) + 0.3 * o.sine(sweep(500, 1500, i, n))) for i in range(n)]
+
+
+def charge():
+    # A rising whine, building to a shot.
+    n = samples(1.0)
+    a, b = Osc(), Osc()
+    out = []
+    for i in range(n):
+        t = i / n
+        f = 200 + 1600 * t * t
+        out.append(min(1.0, t * 4) * (0.5 * a.sine(f) + 0.3 * b.square(f * 0.5) * 0.3 + 0.1 * noise() * t))
+    return out
+
+
+def zap():
+    # A crackling death ray.
+    n = samples(0.5)
+    a, hp = Osc(), LowPass(7000)
+    out = []
+    for i in range(n):
+        t = i / n
+        crack = noise() * (1.0 if rng.random() < 0.2 else 0.3)
+        out.append(envelope(i, n, attack=0.001, curve=4) * (0.6 * math.tanh(4 * a.saw(sweep(900, 120, i, n))) + 0.6 * hp(crack)))
+    return out
+
+
+def hiss():
+    # A lit fuse sputtering.
+    n = samples(0.6)
+    hp = LowPass(9000)
+    out = []
+    for i in range(n):
+        t = i / n
+        out.append(min(1.0, t * 8) * hp(noise() * (1.0 if rng.random() < 0.3 else 0.4)))
+    return out
+
+
+def thump():
+    # A huge jelly landing hard.
+    n = samples(0.7)
+    o, wob, lp = Osc(), Osc(), LowPass(400)
+    out = []
+    for i in range(n):
+        t = i / n
+        x = 1.0 * math.tanh(3 * o.sine(sweep(70, 28, i, n))) * math.exp(-5 * t)
+        x += 0.5 * wob.sine(180 + 60 * math.sin(t * 50)) * math.exp(-7 * t) + 0.6 * lp(noise()) * math.exp(-9 * t)
+        out.append(x)
+    return out
+
+
+def boing():
+    # A springy leap.
+    n = samples(0.45)
+    o = Osc()
+    return [envelope(i, n, attack=0.002, curve=3) * o.sine(sweep(140, 420, i, n) * (1 + 0.15 * math.sin(i * 0.02))) for i in range(n)]
+
+
+def thunder():
+    # A lightning strike: crack, then a rumble.
+    n = samples(1.0)
+    hp, lp = LowPass(9000), LowPass(250)
+    out = []
+    for i in range(n):
+        t = i / n
+        out.append(math.exp(-40 * t) * hp(noise()) + 0.9 * math.exp(-3 * t) * lp(noise()) * (1 + 0.5 * math.sin(t * 30)))
+    return out
+
+
+def powerup():
+    # A triumphant rising arpeggio.
+    return chime([523, 659, 784, 1047, 1319], 0.07, 0.6, curve=3)
+
+
+def gulp():
+    # A big wet swallow.
+    n = samples(0.45)
+    o, lp = Osc(), LowPass(700)
+    out = []
+    for i in range(n):
+        t = i / n
+        f = 300 - 220 * t + 80 * math.sin(t * 25)
+        out.append(math.sin(math.pi * t) * (0.8 * o.sine(f) + 0.5 * lp(noise())))
+    return out
+
+
+def crate():
+    # A wooden crate thudding down.
+    n = samples(0.35)
+    o, lp = Osc(), LowPass(1200)
+    return [envelope(i, n, attack=0.001, curve=9) * (0.8 * o.sine(sweep(160, 70, i, n)) + 0.7 * lp(noise())) for i in range(n)]
+
+
 SOUNDS = {
     "rifle": (rifle, 0.55),
     "nova_fire": (nova_fire, 0.8),
@@ -813,6 +994,23 @@ SOUNDS = {
     "slash": (slash, 0.85),
     "squish": (squish, 0.8),
     "teleport": (teleport, 0.5),
+    "buzz": (buzz, 0.6),
+    "anvil": (anvil, 0.9),
+    "whistle_fall": (whistle_fall, 0.5),
+    "strike": (strike, 0.9),
+    "bowl": (bowl, 0.7),
+    "polymorph": (polymorph, 0.65),
+    "gate": (gate, 0.75),
+    "poof": (poof, 0.6),
+    "charge": (charge, 0.6),
+    "zap": (zap, 0.85),
+    "hiss": (hiss, 0.45),
+    "thump": (thump, 0.95),
+    "boing": (boing, 0.6),
+    "thunder": (thunder, 0.95),
+    "powerup": (powerup, 0.7),
+    "gulp": (gulp, 0.8),
+    "crate": (crate, 0.6),
 }
 
 if __name__ == "__main__":

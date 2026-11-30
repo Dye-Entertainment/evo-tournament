@@ -417,6 +417,10 @@ PlayerPose ComputePose(const Player &player)
     {
         pose.scale *= SHRINK_SCALE;
     }
+    else if (player.power == PowerKind::TITAN)
+    {
+        pose.scale *= TITAN_SCALE;
+    }
 
     // Elbows and knees: emotes may set the elbows; otherwise they bend out and down.
     for (int s = 0; s < 2; ++s)

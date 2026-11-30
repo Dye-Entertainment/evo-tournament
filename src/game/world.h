@@ -49,6 +49,21 @@ constexpr Float MELEE_COOLDOWN = 0.9f;
 // How long the swing animation runs.
 constexpr Float MELEE_SWING = 0.42f;
 constexpr Float MELEE_LUNGE = 7.0f;
+// Poultry Ray: how long a victim stays a chicken. A chicken can't fight back and dies to any hit.
+constexpr Float CHICKEN_SECONDS = 7.0f;
+// Titan power-up: how big the titan grows.
+constexpr Float TITAN_SCALE = 2.2f;
+// Glutton power-up: how far it pulls people in, and how close they get swallowed.
+constexpr Float GLUTTON_RADIUS = 10.0f;
+constexpr Float GLUTTON_BITE = 1.8f;
+// Monsters and the Maw come and go through gates (or in a puff of smoke) this fast.
+constexpr Float GATE_SECONDS = 1.6f;
+constexpr Float POOF_SECONDS = 0.35f;
+constexpr int MAX_MONSTERS = 8;
+constexpr int MAX_DROPS = 6;
+// Crates fall this fast, and stay this long once they land.
+constexpr Float DROP_FALL_SPEED = 14.0f;
+constexpr Float DROP_LIFETIME = 30.0f;
 
 enum class WeaponId : UInt8
 {
@@ -65,6 +80,10 @@ enum class WeaponId : UInt8
     SINGULARITY,
     FREEZE,
     CLUCKER,
+    BEES,
+    ANVIL,
+    POLYMORPH,
+    BOWLING,
     COUNT
 };
 
@@ -89,6 +108,16 @@ enum class ProjectileKind : UInt8
     SINGULARITY,
     // An exploding chicken that homes in on the nearest enemy.
     CHICKEN,
+    // A small angry bee that drifts after the nearest enemy and stings.
+    BEE,
+    // An anvil falling out of the sky onto where the shooter aimed.
+    ANVIL,
+    // A bowling ball that rolls along the floor and flattens whoever it hits.
+    BOWLING,
+    // Never in flight: a Boomer monster going off.
+    BOOMER,
+    // Never in flight: a Meteor Boots landing.
+    METEOR,
     COUNT
 };
 
@@ -132,6 +161,10 @@ enum class DamageSource : UInt8
     SINGULARITY,
     FREEZE,
     CLUCKER,
+    BEES,
+    ANVIL,
+    POLYMORPH,
+    BOWLING,
     GRENADE,
     MINE,
     LAVA,
@@ -142,13 +175,24 @@ enum class DamageSource : UInt8
     SQUASH,
     // Hit hard while frozen.
     SHATTER,
+    // Monsters.
+    GAZER,
+    BOOMER,
+    THUMPER,
+    // Power-ups.
+    STOMP,
+    RAMPAGE,
+    LIGHTNING,
+    DEVOUR,
+    METEOR,
     COUNT
 };
 
 [[nodiscard]]
 inline Bool IsHazard(const DamageSource source)
 {
-    return source == DamageSource::LAVA || source == DamageSource::SPIKES || source == DamageSource::MAW;
+    return source == DamageSource::LAVA || source == DamageSource::SPIKES || source == DamageSource::MAW ||
+           source == DamageSource::GAZER || source == DamageSource::BOOMER || source == DamageSource::THUMPER;
 }
 
 [[nodiscard]]
@@ -181,6 +225,36 @@ const BlastDef &GetBlastDef(ProjectileKind kind);
 // The kick a Cricket shot gives its shooter, firing along `direction`.
 [[nodiscard]]
 FVec3 CricketRecoil(const FVec3 &direction);
+
+// Timed power-ups that come down in sky crates; every one of them kills on contact somehow.
+enum class PowerKind : UInt8
+{
+    NONE,
+    // Grow huge and stomp anyone you walk over.
+    TITAN,
+    // Run very fast and splatter anyone you run into.
+    RAMPAGE,
+    // Every hit you deal does ten times the damage.
+    OVERKILL,
+    // A thundercloud over your head strikes the nearest enemy dead every second.
+    STORM,
+    // Pull everyone nearby in and swallow them whole.
+    GLUTTON,
+    // Moon jumps; every hard landing blows a crater that kills everyone around.
+    METEOR,
+    COUNT
+};
+
+[[nodiscard]]
+Float PowerSeconds(PowerKind kind);
+[[nodiscard]]
+const Char *PowerName(PowerKind kind);
+[[nodiscard]]
+const Char *PowerHint(PowerKind kind);
+[[nodiscard]]
+FVec3 PowerColor(PowerKind kind);
+[[nodiscard]]
+PowerKind PowerOf(PickupKind kind);
 
 enum class PlayerControl : UInt8
 {
@@ -275,6 +349,15 @@ struct Player
     Float freezeTimer = 0.0f;
     // Singularity core damage ticks.
     Float coreTick = 0.0f;
+    // Poultry Ray: a harmless chicken until this runs out.
+    Float chickenTimer = 0.0f;
+    // The power-up running, and how long it has left.
+    PowerKind power = PowerKind::NONE;
+    Float powerTimer = 0.0f;
+    // Host only: Storm strikes, Meteor landings (how fast the player was falling at most since
+    // leaving the ground) and contact kills.
+    Float stormTimer = 0.0f;
+    Float fallPeak = 0.0f;
     // Melee: cooldown, and time since the last swing started (for the animation).
     Float meleeCooldown = 0.0f;
     Float meleeTime = 10.0f;
@@ -344,7 +427,18 @@ enum class EventType : UInt8
     // a = victim, b = attacker, c = StatusKind: a status effect starts
     STATUS,
     // a = shooter, b = target: they swapped places; p0 and p1 are the two positions
-    SWAP
+    SWAP,
+    // a = monster id (or hazard index for the Maw), b = MonsterAction, c = MonsterKind;
+    // p0 = where, p1 = a second point (a ray's end)
+    MONSTER,
+    // a = caster, b = victim (255 for a monster), p0 = cloud, p1 = where it struck
+    LIGHTNING,
+    // a = player, b = PowerKind: a power-up started
+    POWER,
+    // b = PickupKind, c = DropAction, p0 = where the crate lands
+    DROP,
+    // a = player, b = 0 for a Titan stomp, 1 for a Rampage hit, 2 swallowed whole; p0 = where
+    CONTACT
 };
 
 enum class StatusKind : UInt8
@@ -352,7 +446,91 @@ enum class StatusKind : UInt8
     FLOAT,
     SHRINK,
     FREEZE,
-    SLAM
+    SLAM,
+    CHICKEN
+};
+
+enum class MonsterKind : UInt8
+{
+    MAW,
+    // A floating eyeball that charges up and fires a death ray.
+    GAZER,
+    // A little walking bomb that runs at people and blows up. They come in packs.
+    BOOMER,
+    // A giant jelly cube that leaps at people and crushes them.
+    THUMPER,
+    COUNT
+};
+
+enum class MonsterAction : UInt8
+{
+    ARRIVE_GATE,
+    ARRIVE_POOF,
+    LEAVE_GATE,
+    LEAVE_POOF,
+    // Starts charging an attack (Gazer ray, Boomer fuse, Thumper crouch).
+    WINDUP,
+    // The attack itself: the Gazer fires (p1 = ray end), the Thumper leaps.
+    ATTACK,
+    // The Thumper lands.
+    LAND,
+    DIE
+};
+
+enum class MonsterPhase : UInt8
+{
+    ARRIVING,
+    ACTIVE,
+    LEAVING
+};
+
+enum class DropAction : UInt8
+{
+    FALLING,
+    LANDED,
+    EXPIRED
+};
+
+struct Monster
+{
+    UInt8 id = 0;
+    MonsterKind kind = MonsterKind::GAZER;
+    MonsterPhase phase = MonsterPhase::ARRIVING;
+    // Arrives or leaves through a gate in the floor (otherwise in a puff of smoke).
+    Bool gate = true;
+    Float phaseTime = 0.0f;
+    MoveState move;
+    Float yaw = 0.0f;
+    // Charging an attack: seconds since the windup started (0 when not charging).
+    Float windup = 0.0f;
+    // Where the Gazer's ray is aimed.
+    FVec3 aim;
+    // Host only.
+    Int16 health = 100;
+    Float lifeLeft = 30.0f;
+    int target = -1;
+    Float attackTimer = 2.0f;
+    FVec3 goal;
+    Float goalTimer = 0.0f;
+    Float stuckTimer = 0.0f;
+    Bool airborne = false;
+    // Killed or gone; removed on the next step.
+    Bool dead = false;
+    // Drawing.
+    FVec3 renderPosition;
+    Float renderYaw = 0.0f;
+};
+
+// A crate dropped from the sky holding a gun or a power-up.
+struct Drop
+{
+    UInt16 id = 0;
+    PickupKind kind = PickupKind::WEAPON_BEES;
+    // Where it lands, and how high above that it starts falling from.
+    FVec3 landing;
+    Float sky = 20.0f;
+    Float age = 0.0f;
+    Bool landed = false;
 };
 
 enum class HazardAction : UInt8
@@ -392,6 +570,13 @@ struct HazardState
     // While detouring around an obstacle it holds this heading instead of aiming at its target.
     Float detourTimer = 0.0f;
     Float detourYaw = 0.0f;
+    // The Maw comes and goes: arriving, active, leaving, or away (gone for a while).
+    MonsterPhase phase = MonsterPhase::ACTIVE;
+    Bool gate = true;
+    Bool away = false;
+    Float phaseTime = 0.0f;
+    // Host only: time until it leaves (or, while away, comes back).
+    Float stayTimer = 40.0f;
     // Drawing: a smoothed head and the trail the body follows.
     FVec3 renderPosition;
     Float renderYaw = 0.0f;
@@ -511,12 +696,29 @@ class World final
     {
         FVec3 end;
         int hitPlayer = -1;
+        // Index into `monsters` when a monster is hit first.
+        int hitMonster = -1;
         Bool headshot = false;
         FVec3 normal;
     };
     [[nodiscard]]
     TraceResult Trace(const FVec3 &origin, const FVec3 &direction, Float max_distance,
                       int ignore_player) const;
+
+    // How far a monster has come through its gate (0 = not there, 1 = fully there).
+    [[nodiscard]]
+    static Float MonsterPresence(const Monster &monster);
+    [[nodiscard]]
+    static Float MawPresence(const HazardState &state);
+    // The box shots hit.
+    [[nodiscard]]
+    static primitive::AxisAlignedBox MonsterBounds(const Monster &monster);
+    // How high above its landing spot a crate is.
+    [[nodiscard]]
+    static Float DropHeight(const Drop &drop);
+    // How high above `landing` a crate can start falling (under any ceiling).
+    [[nodiscard]]
+    Float DropSky(const FVec3 &landing) const;
 
     void EmitEvent(GameEvent event);
     std::vector<GameEvent> TakeNewEvents();
@@ -528,6 +730,8 @@ class World final
     std::vector<Projectile> projectiles;
     std::vector<Pickup> pickups;
     std::vector<HazardState> hazardStates;
+    std::vector<Monster> monsters;
+    std::vector<Drop> drops;
     // Drives the spike traps; the host sends it to clients so traps fire in step everywhere.
     Float hazardClock = 0.0f;
     std::deque<GameEvent> eventLog;
@@ -550,8 +754,31 @@ class World final
     void StepBurning(Float delta_seconds);
     // Floating, slams, shrink squashes and black-hole cores.
     void StepStatus(int player_id, Float delta_seconds);
-    // Steers homing chickens towards their prey.
+    // Steers homing chickens (and bees) towards their prey.
     void SteerChicken(Projectile &projectile, Float delta_seconds) const;
+    // Monsters, sky crates and power-ups (chaos.cpp).
+    void StepChaos(Float delta_seconds);
+    void StepMonsters(Float delta_seconds);
+    void StepGazer(Monster &monster, Float delta_seconds);
+    void StepBoomer(Monster &monster, Float delta_seconds);
+    void StepThumper(Monster &monster, Float delta_seconds);
+    void StepMawComings(size_t index, Float delta_seconds);
+    void StepDrops(Float delta_seconds);
+    void StepPower(int player_id, Float delta_seconds);
+    void SpawnMonster(MonsterKind kind, const FVec3 &position, Bool gate);
+    void MonsterLeave(Monster &monster, Bool gate);
+    void EmitMonster(const Monster &monster, MonsterAction action, const FVec3 &p0, const FVec3 &p1 = FVec3{});
+    // Hurts a monster; it dies (a Boomer goes off) when its health runs out.
+    void DamageMonster(size_t index, int attacker, Int16 amount);
+    void BlowUpBoomer(const Monster &monster, int attacker);
+    // The closest living player `from` can see within `range`, or -1.
+    [[nodiscard]]
+    int MonsterPrey(const FVec3 &from, Float range, Float max_rise) const;
+    // A random waypoint at least `clearance` from every living player (ground floor only if asked).
+    [[nodiscard]]
+    Bool RandomSpot(Float clearance, Bool ground_only, FVec3 &spot);
+    // Kills by touch (Titan, Rampage, Glutton), Storm strikes and Meteor landings.
+    void ContactKill(int victim, int attacker, DamageSource source, UInt8 style);
     void StartStatus(int victim, int attacker, StatusKind kind);
     // Moves a player somewhere else (Switcheroo), keeping their client in step.
     void Warp(int player_id, const FVec3 &position, const FVec3 &velocity);
@@ -562,6 +789,10 @@ class World final
 
     // Ground-floor waypoints and their links, for the maws' routes.
     std::vector<std::vector<int>> groundLinks;
+    Float monsterTimer = 6.0f;
+    Float dropTimer = 4.0f;
+    UInt8 nextMonsterId = 1;
+    UInt16 nextDropId = 1;
     void StepMatch(Float delta_seconds);
     void Explode(const Projectile &projectile, const FVec3 &position);
     void StartDance(int victim, int attacker);

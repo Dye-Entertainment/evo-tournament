@@ -107,7 +107,18 @@ Sound PickupSound(const PickupKind kind)
     case PickupKind::WEAPON_SINGULARITY:
     case PickupKind::WEAPON_FREEZE:
     case PickupKind::WEAPON_CLUCKER:
+    case PickupKind::WEAPON_BEES:
+    case PickupKind::WEAPON_ANVIL:
+    case PickupKind::WEAPON_POLYMORPH:
+    case PickupKind::WEAPON_BOWLING:
         return Sound::PICKUP_WEAPON;
+    case PickupKind::POWER_TITAN:
+    case PickupKind::POWER_RAMPAGE:
+    case PickupKind::POWER_OVERKILL:
+    case PickupKind::POWER_STORM:
+    case PickupKind::POWER_GLUTTON:
+    case PickupKind::POWER_METEOR:
+        return Sound::POWERUP;
     default:
         return Sound::PICKUP_AMMO;
     }
@@ -155,6 +166,21 @@ FVec3 PickupColor(const PickupKind kind)
         return GetWeaponDef(WeaponId::FREEZE).color;
     case PickupKind::WEAPON_CLUCKER:
         return GetWeaponDef(WeaponId::CLUCKER).color;
+    case PickupKind::WEAPON_BEES:
+        return GetWeaponDef(WeaponId::BEES).color;
+    case PickupKind::WEAPON_ANVIL:
+        return GetWeaponDef(WeaponId::ANVIL).color;
+    case PickupKind::WEAPON_POLYMORPH:
+        return GetWeaponDef(WeaponId::POLYMORPH).color;
+    case PickupKind::WEAPON_BOWLING:
+        return GetWeaponDef(WeaponId::BOWLING).color;
+    case PickupKind::POWER_TITAN:
+    case PickupKind::POWER_RAMPAGE:
+    case PickupKind::POWER_OVERKILL:
+    case PickupKind::POWER_STORM:
+    case PickupKind::POWER_GLUTTON:
+    case PickupKind::POWER_METEOR:
+        return PowerColor(PowerOf(kind));
     case PickupKind::GRENADES:
         return DamageSourceColor(DamageSource::GRENADE);
     case PickupKind::MINES:
@@ -658,6 +684,7 @@ Bool GameScene::AutoSwitchIfEmpty(Player &player)
         return false;
     }
     const WeaponId order[] = {WeaponId::RAIL,    WeaponId::DUBSTEP, WeaponId::SCATTER, WeaponId::NOVA,
+                              WeaponId::BOWLING, WeaponId::BEES,    WeaponId::ANVIL,   WeaponId::POLYMORPH,
                               WeaponId::RIPPER,  WeaponId::FREEZE,  WeaponId::CLUCKER, WeaponId::CRICKET,
                               WeaponId::SHRINK,  WeaponId::GRAV,    WeaponId::SINGULARITY, WeaponId::SWAP,
                               WeaponId::RIFLE};
@@ -677,17 +704,21 @@ void GameScene::HandleWeaponInput(Player &player, const InputFrame &input)
 {
     if (input.selectSlot >= 0)
     {
-        // Keys 1-7 pick one weapon each; 8, 9 and 0 hold a pair and toggle between them.
-        static const WeaponId PAIRS[3][2] = {{WeaponId::GRAV, WeaponId::SINGULARITY},
+        // Keys 1-3 pick one weapon each; 4 to 0 hold a pair and toggle between them.
+        static const WeaponId PAIRS[7][2] = {{WeaponId::SCATTER, WeaponId::BOWLING},
+                                             {WeaponId::DUBSTEP, WeaponId::BEES},
+                                             {WeaponId::RIPPER, WeaponId::ANVIL},
+                                             {WeaponId::CRICKET, WeaponId::POLYMORPH},
+                                             {WeaponId::GRAV, WeaponId::SINGULARITY},
                                              {WeaponId::SHRINK, WeaponId::FREEZE},
                                              {WeaponId::SWAP, WeaponId::CLUCKER}};
-        if (input.selectSlot < 7)
+        if (input.selectSlot < 3)
         {
             SelectWeapon(player, static_cast<WeaponId>(input.selectSlot));
         }
         else
         {
-            const WeaponId *pair = PAIRS[input.selectSlot - 7];
+            const WeaponId *pair = PAIRS[input.selectSlot - 3];
             const Bool has_first = player.hasWeapon[static_cast<int>(pair[0])];
             const Bool has_second = player.hasWeapon[static_cast<int>(pair[1])];
             if (has_second && (player.weapon == pair[0] || !has_first))
@@ -792,6 +823,24 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
         {
             state.maw = MawState::IDLE;
         }
+    }
+    for (HazardState &state : world.hazardStates)
+    {
+        state.phaseTime += delta_seconds;
+    }
+    for (Monster &monster : world.monsters)
+    {
+        monster.phaseTime += delta_seconds;
+        if (monster.windup > 0.0f)
+        {
+            monster.windup += delta_seconds;
+        }
+        // Rough local motion between snapshots.
+        monster.move.position = monster.move.position + monster.move.velocity * delta_seconds;
+    }
+    for (Drop &drop : world.drops)
+    {
+        drop.age += delta_seconds;
     }
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
@@ -928,7 +977,7 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
                                           : world.Trace(origin, direction, DUBSTEP_RANGE, session.localPlayer).end;
             HandleShot(session.localPlayer, player.weapon, origin, end, seed);
         }
-        else if (def.hitscan && def.pellets <= 1)
+        else if ((def.hitscan && def.pellets <= 1) || player.weapon == WeaponId::ANVIL)
         {
             const World::TraceResult trace = world.Trace(origin, direction, 250.0f, session.localPlayer);
             HandleShot(session.localPlayer, player.weapon, origin, trace.end, seed);
@@ -1037,6 +1086,8 @@ void GameScene::HandleShot(
                  : weapon == WeaponId::SCATTER ? 1.4f
                  : weapon == WeaponId::CRICKET ? 3.0f
                  : weapon == WeaponId::SINGULARITY ? 1.8f
+                 : weapon == WeaponId::BOWLING ? 2.2f
+                 : weapon == WeaponId::BEES    ? 0.6f
                                                : 1.0f;
         if (weapon == WeaponId::CRICKET)
         {
@@ -1171,6 +1222,43 @@ void GameScene::HandleShot(
     {
         sound = Sound::RIPPER;
     }
+    else if (weapon == WeaponId::BEES)
+    {
+        sound = Sound::BUZZ;
+    }
+    else if (weapon == WeaponId::ANVIL)
+    {
+        // A thin targeting line and a red ring where the anvil will land.
+        effects.AddBeam(muzzle, end + FVec3{0.0f, 0.05f, 0.0f}, def.color, 0.02f, 0.3f);
+        effects.AddSparks(end + FVec3{0.0f, 0.1f, 0.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 0.2f, 0.15f}, 10);
+        sound = Sound::WHISTLE_FALL;
+    }
+    else if (weapon == WeaponId::POLYMORPH)
+    {
+        // A wobbly beam of rainbow feathers.
+        const FVec3 axis = end - muzzle;
+        FVec3 previous = muzzle;
+        constexpr int PIECES = 16;
+        for (int k = 1; k <= PIECES; ++k)
+        {
+            const Float t = static_cast<Float>(k) / static_cast<Float>(PIECES);
+            const Float hue = t * 6.0f + realTime * 8.0f;
+            const FVec3 color{0.5f + 0.5f * std::cos(hue), 0.5f + 0.5f * std::cos(hue + 2.1f), 0.5f + 0.5f * std::cos(hue + 4.2f)};
+            const FVec3 point = muzzle + axis * t + FVec3{0.0f, std::sin(t * 25.0f) * 0.12f, 0.0f};
+            effects.AddBeam(previous, point, color, 0.06f, 0.35f);
+            previous = point;
+        }
+        effects.AddSparks(end, math::GetNormalized(origin - end + FVec3{0.0f, 0.001f, 0.0f}), {1.0f, 1.0f, 0.95f}, 12);
+        sound = Sound::POLYMORPH;
+    }
+    else if (weapon == WeaponId::BOWLING)
+    {
+        sound = Sound::BOWL;
+        if (local)
+        {
+            shake = std::max(shake, 0.25f);
+        }
+    }
     else
     {
         sound = Sound::NOVA_FIRE;
@@ -1198,9 +1286,10 @@ void GameScene::HandleEvent(const GameEvent &event)
     {
     case EventType::SHOT:
     {
-        const auto weapon = static_cast<WeaponId>((event.c & 0x0F) % WEAPON_COUNT);
         // Dubstep beams carry their target (plus one) in the top bits of c and the lock in b.
-        const int target = (event.c >> 4) - 1;
+        const Bool beam = (event.c & 0x0F) == static_cast<int>(WeaponId::DUBSTEP);
+        const auto weapon = beam ? WeaponId::DUBSTEP : static_cast<WeaponId>(event.c % WEAPON_COUNT);
+        const int target = beam ? (event.c >> 4) - 1 : -1;
         if (weapon == WeaponId::DUBSTEP && target >= 0 && target == local && !demo)
         {
             lockWarningUntil = realTime + 0.25f;
@@ -1266,6 +1355,35 @@ void GameScene::HandleEvent(const GameEvent &event)
             {
                 sfx.PlayAt(Sound::CLUCK, event.p0, 0.9f);
             }
+        }
+        else if (kind == ProjectileKind::METEOR)
+        {
+            // A molten crater.
+            color = PowerColor(PowerKind::METEOR);
+            effects.AddExplosion(event.p0, {1.0f, 0.85f, 0.4f}, scale * 0.6f);
+            for (int k = 0; k < 10; ++k)
+            {
+                const Float angle = static_cast<Float>(k) * 0.628f;
+                effects.AddSparks(event.p0, {std::sin(angle), 0.35f, std::cos(angle)}, {1.0f, 0.45f, 0.1f}, 10);
+            }
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::THUMP, event.p0, 1.0f);
+            }
+        }
+        else if (kind == ProjectileKind::ANVIL)
+        {
+            color = {0.8f, 0.75f, 0.7f};
+            effects.AddSparks(event.p0, {0.0f, 1.0f, 0.0f}, {1.0f, 0.9f, 0.6f}, 24);
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::ANVIL, event.p0, 1.0f);
+            }
+        }
+        else if (kind == ProjectileKind::BOOMER)
+        {
+            color = {1.0f, 0.35f, 0.08f};
+            effects.AddExplosion(event.p0 + FVec3{0.0f, 0.6f, 0.0f}, {1.0f, 0.85f, 0.3f}, scale * 0.6f);
         }
         else if (kind == ProjectileKind::CRICKET)
         {
@@ -1334,6 +1452,21 @@ void GameScene::HandleEvent(const GameEvent &event)
         if (kind == ProjectileKind::DISC)
         {
             effects.AddSparks(event.p0, event.p1, GetWeaponDef(WeaponId::RIPPER).color, event.c != 0 ? 10 : 5);
+        }
+        if (kind == ProjectileKind::BOWLING)
+        {
+            if (event.c == 2)
+            {
+                // STRIKE!
+                effects.AddSparks(event.p0 + FVec3{0.0f, 0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 1.0f}, 18);
+                effects.AddSparks(event.p0 + FVec3{0.0f, 0.5f, 0.0f}, event.p1, {1.0f, 0.2f, 0.2f}, 12);
+            }
+            if (!demo)
+            {
+                sfx.PlayAt(event.c == 2 ? Sound::STRIKE : event.c == 1 ? Sound::POOF : Sound::BOUNCE, event.p0,
+                           event.c == 2 ? 1.0f : 0.7f);
+            }
+            break;
         }
         if (kind == ProjectileKind::SINGULARITY)
         {
@@ -1495,6 +1628,25 @@ void GameScene::HandleEvent(const GameEvent &event)
             tint = GetWeaponDef(WeaponId::FREEZE).color;
             effects.AddSparks(event.p0 + FVec3{0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.9f, 0.97f, 1.0f}, 20);
             break;
+        case StatusKind::CHICKEN:
+            player.chickenTimer = std::max(player.chickenTimer, CHICKEN_SECONDS - 0.1f);
+            player.emote = Emote::NONE;
+            sound = Sound::POLYMORPH;
+            title = "BAWK BAWK!";
+            subtitle = "You're a chicken. Run!";
+            tint = GetWeaponDef(WeaponId::POLYMORPH).color;
+            effects.AddExplosion(event.p0 + FVec3{0.0f, 0.8f, 0.0f}, {1.0f, 1.0f, 0.95f}, 0.4f);
+            for (int k = 0; k < 6; ++k)
+            {
+                const Float angle = static_cast<Float>(k) * 1.047f;
+                effects.AddSparks(event.p0 + FVec3{0.0f, 0.8f, 0.0f}, {std::sin(angle), 0.8f, std::cos(angle)},
+                                  {1.0f, 1.0f, 0.95f}, 8);
+            }
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::CLUCK, event.p0, 1.0f);
+            }
+            break;
         case StatusKind::SLAM:
             player.floatTimer = 0.0f;
             if (client && victim == local && local >= 0)
@@ -1518,6 +1670,10 @@ void GameScene::HandleEvent(const GameEvent &event)
         if (title != nullptr && victim == local && local >= 0)
         {
             banner = Banner{title, subtitle, tint, realTime + 1.8f};
+        }
+        else if (title != nullptr && attacker == local && local >= 0 && kind == StatusKind::CHICKEN)
+        {
+            banner = Banner{"CHICKENED " + PlayerName(victim), "One hit and they're nuggets", tint, realTime + 1.5f};
         }
         else if (title != nullptr && attacker == local && local >= 0 && kind != StatusKind::FLOAT)
         {
@@ -1579,7 +1735,23 @@ void GameScene::HandleEvent(const GameEvent &event)
         {
             effects.AddGibs(event.p0, event.p1, color, headshot,
                             IsExplosive(weapon) || weapon == DamageSource::SCATTER || weapon == DamageSource::MAW ||
-                                weapon == DamageSource::SPIKES || weapon == DamageSource::SQUASH);
+                                weapon == DamageSource::SPIKES || weapon == DamageSource::SQUASH ||
+                                weapon == DamageSource::GAZER || weapon == DamageSource::LIGHTNING ||
+                                weapon == DamageSource::POLYMORPH);
+            if (weapon == DamageSource::POLYMORPH)
+            {
+                // Nuggets and feathers.
+                for (int k = 0; k < 5; ++k)
+                {
+                    const Float angle = static_cast<Float>(k) * 1.256f;
+                    effects.AddSparks(event.p0 + FVec3{0.0f, 0.6f, 0.0f}, {std::sin(angle), 0.9f, std::cos(angle)},
+                                      {1.0f, 1.0f, 0.95f}, 10);
+                }
+                if (!demo)
+                {
+                    sfx.PlayAt(Sound::CLUCK, event.p0, 1.0f);
+                }
+            }
         }
         if (!demo && weapon == DamageSource::SQUASH)
         {
@@ -1631,10 +1803,55 @@ void GameScene::HandleEvent(const GameEvent &event)
             {
                 by = "The Maw ate you";
             }
+            else if (killer == victim && weapon == DamageSource::GAZER)
+            {
+                by = "Disintegrated by a Gazer";
+            }
+            else if (killer == victim && weapon == DamageSource::BOOMER)
+            {
+                by = "A Boomer blew you up";
+            }
+            else if (killer == victim && weapon == DamageSource::THUMPER)
+            {
+                by = "Flattened by a Thumper";
+            }
             else if (IsHazard(weapon))
             {
-                by = PlayerName(killer) + " fed you to the " +
-                     (weapon == DamageSource::MAW ? "Maw" : weapon == DamageSource::LAVA ? "lava" : "spikes");
+                const Char *what = weapon == DamageSource::MAW       ? "Maw"
+                                   : weapon == DamageSource::LAVA    ? "lava"
+                                   : weapon == DamageSource::SPIKES  ? "spikes"
+                                   : weapon == DamageSource::GAZER   ? "Gazer"
+                                   : weapon == DamageSource::BOOMER  ? "Boomers"
+                                                                     : "Thumper";
+                by = PlayerName(killer) + " fed you to the " + what;
+            }
+            else if (weapon == DamageSource::STOMP)
+            {
+                by = PlayerName(killer) + " stomped you flat";
+            }
+            else if (weapon == DamageSource::RAMPAGE)
+            {
+                by = PlayerName(killer) + " ran you over";
+            }
+            else if (weapon == DamageSource::DEVOUR)
+            {
+                by = PlayerName(killer) + " ate you whole";
+            }
+            else if (weapon == DamageSource::LIGHTNING)
+            {
+                by = PlayerName(killer) + " called down the lightning";
+            }
+            else if (weapon == DamageSource::ANVIL)
+            {
+                by = killer == victim ? "You dropped an anvil on yourself" : PlayerName(killer) + " dropped an anvil on you";
+            }
+            else if (weapon == DamageSource::BOWLING)
+            {
+                by = "STRIKE! " + PlayerName(killer) + " bowled you over";
+            }
+            else if (weapon == DamageSource::POLYMORPH)
+            {
+                by = PlayerName(killer) + " turned you into nuggets";
             }
             else if (weapon == DamageSource::DUBSTEP)
             {
@@ -1716,6 +1933,11 @@ void GameScene::HandleEvent(const GameEvent &event)
         {
             sfx.Play(PickupSound(kind), 0.75f);
             pickupBanner = Banner{std::string("+ ") + PickupName(kind), "", PickupColor(kind), realTime + 2.0f};
+            if (IsPowerPickup(kind))
+            {
+                banner = Banner{PowerName(PowerOf(kind)), PowerHint(PowerOf(kind)), PowerColor(PowerOf(kind)), realTime + 3.0f};
+                shake = std::max(shake, 0.3f);
+            }
         }
         else
         {
@@ -1737,6 +1959,13 @@ void GameScene::HandleEvent(const GameEvent &event)
         }
         break;
     }
+    case EventType::MONSTER:
+    case EventType::LIGHTNING:
+    case EventType::POWER:
+    case EventType::DROP:
+    case EventType::CONTACT:
+        HandleChaosEvent(event);
+        break;
     case EventType::MATCH_END:
         if (!demo)
         {
@@ -1798,6 +2027,7 @@ void GameScene::UpdateMaws(const Float delta_seconds)
 void GameScene::UpdateRenderState(const Float delta_seconds)
 {
     UpdateMaws(delta_seconds);
+    UpdateMonsters(delta_seconds);
     const Bool client = session.mode == net::SessionMode::CLIENT;
     const Float blend = std::min(1.0f, delta_seconds * 16.0f);
     for (int i = 0; i < MAX_PLAYERS; ++i)

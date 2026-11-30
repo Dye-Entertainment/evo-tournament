@@ -114,6 +114,19 @@ class GameScene final : public core::Scene
     // Smooths each maw's head and records the trail its body follows.
     void UpdateMaws(Float delta_seconds);
     void DrawMaw(const Hazard &hazard, const HazardState &state);
+    // Monsters, gates, sky crates and power-up effects (game_scene_chaos.cpp).
+    void HandleChaosEvent(const GameEvent &event);
+    void UpdateMonsters(Float delta_seconds);
+    void DrawMonsters();
+    void DrawGazer(const Monster &monster, const FVec3 &at, Float size);
+    void DrawBoomer(const Monster &monster, const FVec3 &at, Float size);
+    void DrawThumper(const Monster &monster, const FVec3 &at, Float size);
+    // A swirling portal in the floor at `center`, `open` from 0 (shut) to 1.
+    void DrawGate(const FVec3 &center, Float open, const FVec3 &color);
+    void DrawDrops();
+    void DrawPowerEffects(const Player &player);
+    void DrawChicken(const Player &player);
+    void DrawAnvil(const FVec3 &center, Float yaw);
     void DrawGrenade(const FVec3 &center, Float spin, const FVec3 &light, Float blink);
     void DrawMine(const FVec3 &center, Float spin, const FVec3 &light, Float blink);
     // Starts the local player's melee swing animation and sound.
@@ -170,7 +183,7 @@ class GameScene final : public core::Scene
     std::string joinAddress;
     std::string hostAddress;
     std::string roomCode;
-    std::array<Bool, 24> previousKeys{};
+    std::array<Bool, 48> previousKeys{};
     std::array<Float, 4> lastTapTime{};
     Bool previousFire = false;
     Bool previousAltFire = false;

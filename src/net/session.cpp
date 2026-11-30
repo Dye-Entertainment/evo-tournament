@@ -515,7 +515,41 @@ std::vector<UInt8> Session::BuildSnapshot(const World &world) const
             writer.Vec3(world.hazardStates[h].position);
             writer.Angle(world.hazardStates[h].yaw);
             writer.U8(static_cast<UInt8>(world.hazardStates[h].maw));
+            const HazardState &state = world.hazardStates[h];
+            writer.U8(static_cast<UInt8>(static_cast<UInt8>(state.phase) | (state.gate ? 4 : 0) | (state.away ? 8 : 0)));
+            writer.U8(static_cast<UInt8>(std::clamp(state.phaseTime * 100.0f, 0.0f, 255.0f)));
         }
+    }
+    // Monsters still in the arena.
+    UInt8 monster_count = 0;
+    for (const Monster &monster : world.monsters)
+    {
+        monster_count = static_cast<UInt8>(monster_count + (monster.dead ? 0 : 1));
+    }
+    writer.U8(monster_count);
+    for (const Monster &monster : world.monsters)
+    {
+        if (monster.dead)
+        {
+            continue;
+        }
+        writer.U8(monster.id);
+        writer.U8(static_cast<UInt8>(static_cast<UInt8>(monster.kind) | (static_cast<UInt8>(monster.phase) << 4) |
+                                     (monster.gate ? 0x40 : 0) | (monster.airborne ? 0x80 : 0)));
+        writer.U8(static_cast<UInt8>(std::clamp(monster.phaseTime * 100.0f, 0.0f, 255.0f)));
+        writer.U8(static_cast<UInt8>(std::clamp(monster.windup * 100.0f, 0.0f, 255.0f)));
+        writer.Vec3(monster.move.position);
+        writer.Vec3(monster.move.velocity);
+        writer.Angle(monster.yaw);
+        writer.Vec3(monster.aim);
+    }
+    writer.U8(static_cast<UInt8>(world.drops.size()));
+    for (const Drop &drop : world.drops)
+    {
+        writer.U16(drop.id);
+        writer.U8(static_cast<UInt8>(drop.kind));
+        writer.Vec3(drop.landing);
+        writer.U16(static_cast<UInt16>(std::clamp(drop.age * 100.0f, 0.0f, 65535.0f)));
     }
 
     UInt8 count = 0;
@@ -545,12 +579,12 @@ std::vector<UInt8> Session::BuildSnapshot(const World &world) const
         writer.I16(player.health);
         writer.I16(player.armor);
         writer.U8(static_cast<UInt8>(player.weapon));
-        UInt16 weapons = 0;
+        UInt32 weapons = 0;
         for (int w = 0; w < WEAPON_COUNT; ++w)
         {
-            weapons = static_cast<UInt16>(weapons | (player.hasWeapon[w] ? (1 << w) : 0));
+            weapons |= player.hasWeapon[w] ? (1U << w) : 0U;
         }
-        writer.U16(weapons);
+        writer.U32(weapons);
         for (int w = 0; w < WEAPON_COUNT; ++w)
         {
             writer.I16(player.ammo[w]);
@@ -567,6 +601,9 @@ std::vector<UInt8> Session::BuildSnapshot(const World &world) const
         writer.U8(static_cast<UInt8>(std::clamp(player.shrinkTimer * 25.0f, 0.0f, 255.0f)));
         writer.U8(static_cast<UInt8>(std::clamp(player.freezeTimer * 50.0f, 0.0f, 255.0f)));
         writer.U8(player.warpCount);
+        writer.U8(static_cast<UInt8>(std::clamp(player.chickenTimer * 25.0f, 0.0f, 255.0f)));
+        writer.U8(static_cast<UInt8>(player.power));
+        writer.U8(static_cast<UInt8>(std::clamp(player.powerTimer * 10.0f, 0.0f, 255.0f)));
     }
 
     const size_t projectile_count = std::min<size_t>(world.projectiles.size(), 64);
@@ -862,11 +899,71 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
             maw.maw = mood;
             maw.timer = 0.0f;
         }
+        const UInt8 coming = reader.U8();
+        const Float phase_time = static_cast<Float>(reader.U8()) / 100.0f;
+        const auto phase = static_cast<MonsterPhase>(coming % 3);
+        if (phase != maw.phase || std::fabs(phase_time - maw.phaseTime) > 0.2f)
+        {
+            maw.phaseTime = phase_time;
+        }
+        maw.phase = phase;
+        maw.gate = (coming & 4) != 0;
+        maw.away = (coming & 8) != 0;
+    }
+    const UInt8 monster_count = reader.U8();
+    std::vector<Monster> monsters;
+    for (int n = 0; n < monster_count; ++n)
+    {
+        Monster monster;
+        monster.id = reader.U8();
+        const UInt8 kind = reader.U8();
+        monster.kind = static_cast<MonsterKind>((kind & 0x0F) % static_cast<int>(MonsterKind::COUNT));
+        monster.phase = static_cast<MonsterPhase>(((kind >> 4) & 0x03) % 3);
+        monster.gate = (kind & 0x40) != 0;
+        monster.airborne = (kind & 0x80) != 0;
+        monster.phaseTime = static_cast<Float>(reader.U8()) / 100.0f;
+        monster.windup = static_cast<Float>(reader.U8()) / 100.0f;
+        monster.move.position = reader.Vec3();
+        monster.move.velocity = reader.Vec3();
+        monster.yaw = reader.Angle();
+        monster.aim = reader.Vec3();
+        monster.renderPosition = monster.move.position;
+        monster.renderYaw = monster.yaw;
+        // Keep the smoothed drawing state of monsters we already know.
+        for (const Monster &previous : world.monsters)
+        {
+            if (previous.id == monster.id && previous.kind == monster.kind)
+            {
+                monster.renderPosition = previous.renderPosition;
+                monster.renderYaw = previous.renderYaw;
+                if (monster.phase == previous.phase && std::fabs(monster.phaseTime - previous.phaseTime) < 0.15f)
+                {
+                    monster.phaseTime = previous.phaseTime;
+                }
+                break;
+            }
+        }
+        monsters.push_back(monster);
+    }
+    const UInt8 drop_count = reader.U8();
+    std::vector<Drop> drops;
+    for (int n = 0; n < drop_count; ++n)
+    {
+        Drop drop;
+        drop.id = reader.U16();
+        drop.kind = static_cast<PickupKind>(reader.U8() % static_cast<int>(PickupKind::COUNT));
+        drop.landing = reader.Vec3();
+        drop.age = static_cast<Float>(reader.U16()) / 100.0f;
+        drop.sky = world.DropSky(drop.landing);
+        drop.landed = World::DropHeight(drop) <= 0.0f;
+        drops.push_back(drop);
     }
     if (reader.Failed())
     {
         return;
     }
+    world.monsters = monsters;
+    world.drops = drops;
     // Snapshots arrive in bursts; only snap the local hazard clock when it drifts noticeably.
     if (std::fabs(world.hazardClock - hazard_clock) > 0.08f)
     {
@@ -890,7 +987,7 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
         const Int16 health = reader.I16();
         const Int16 armor = reader.I16();
         const UInt8 weapon = reader.U8();
-        const UInt16 weapons = reader.U16();
+        const UInt32 weapons = reader.U32();
         std::array<Int16, WEAPON_COUNT> ammo{};
         for (int w = 0; w < WEAPON_COUNT; ++w)
         {
@@ -908,6 +1005,9 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
         const Float shrink = static_cast<Float>(reader.U8()) / 25.0f;
         const Float freeze = static_cast<Float>(reader.U8()) / 50.0f;
         const UInt8 warp_count = reader.U8();
+        const Float chicken = static_cast<Float>(reader.U8()) / 25.0f;
+        const auto power = static_cast<PowerKind>(reader.U8() % static_cast<int>(PowerKind::COUNT));
+        const Float power_time = static_cast<Float>(reader.U8()) / 10.0f;
         if (reader.Failed() || id >= MAX_PLAYERS)
         {
             return;
@@ -926,7 +1026,7 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
         std::array<Bool, WEAPON_COUNT> has_weapon{};
         for (int w = 0; w < WEAPON_COUNT; ++w)
         {
-            has_weapon[w] = (weapons & (1 << w)) != 0;
+            has_weapon[w] = (weapons & (1U << w)) != 0;
         }
 
         if (id == localPlayer)
@@ -979,6 +1079,9 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
             sync(player.floatTimer, floating);
             sync(player.shrinkTimer, shrink);
             sync(player.freezeTimer, freeze);
+            sync(player.chickenTimer, chicken);
+            sync(player.powerTimer, power_time);
+            player.power = alive && power_time > 0.0f ? power : PowerKind::NONE;
             if (freeze > 0.0f)
             {
                 player.emote = Emote::NONE;
@@ -1025,6 +1128,9 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
         player.floatTimer = floating;
         player.shrinkTimer = shrink;
         player.freezeTimer = freeze;
+        player.chickenTimer = chicken;
+        player.power = power;
+        player.powerTimer = power_time;
         if (player.warpCount != warp_count)
         {
             player.warpCount = warp_count;

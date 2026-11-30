@@ -63,6 +63,23 @@ enum class Sound : UInt8
     SLASH,
     SQUISH,
     TELEPORT,
+    BUZZ,
+    ANVIL,
+    WHISTLE_FALL,
+    STRIKE,
+    BOWL,
+    POLYMORPH,
+    GATE,
+    POOF,
+    CHARGE,
+    ZAP,
+    HISS,
+    THUMP,
+    BOING,
+    THUNDER,
+    POWERUP,
+    GULP,
+    CRATE,
     COUNT
 };
 

@@ -305,13 +305,25 @@ int ValidateMechanics()
         player.shrinkTimer = 0.0f;
         player.floatTimer = 0.0f;
         player.meleeCooldown = 0.0f;
+        player.chickenTimer = 0.0f;
+        player.power = PowerKind::NONE;
+        player.powerTimer = 0.0f;
+        player.stormTimer = 0.0f;
+        player.fallPeak = 0.0f;
     };
     const auto reset = [&]()
     {
         place(a, spot);
         place(b, spot + FVec3{0.0f, 0.0f, 6.0f});
         world.projectiles.clear();
+        world.monsters.clear();
+        world.drops.clear();
         static_cast<void>(world.TakeNewEvents());
+    };
+    const auto empower = [&](const PowerKind power)
+    {
+        world.players[a].power = power;
+        world.players[a].powerTimer = PowerSeconds(power);
     };
     const auto tick = [&](const Float seconds)
     {
@@ -435,6 +447,96 @@ int ValidateMechanics()
     world.players[b].move.position = world.players[b].move.position + FVec3{0.0f, 0.0f, 6.0f};
     tick(2.0f);
     check(world.players[b].health < 100 || !world.players[b].alive, "cluckbuster chickens home in");
+
+    std::printf("== chaos\n");
+    reset();
+    fire(WeaponId::POLYMORPH);
+    const Bool chicken = world.players[b].chickenTimer > 0.0f && world.players[b].alive;
+    world.players[a].fireCooldown = 0.0f;
+    fire(WeaponId::RIFLE);
+    check(chicken && !world.players[b].alive && killed_by(DamageSource::POLYMORPH), "poultry ray: chickens die in one hit");
+
+    reset();
+    empower(PowerKind::TITAN);
+    world.players[a].move.position = world.players[b].move.position + FVec3{0.5f, 0.0f, 0.0f};
+    tick(0.1f);
+    check(!world.players[b].alive && killed_by(DamageSource::STOMP), "titan stomps");
+
+    reset();
+    empower(PowerKind::GLUTTON);
+    place(b, spot + FVec3{0.0f, 0.0f, 6.0f});
+    tick(1.5f);
+    check(!world.players[b].alive && killed_by(DamageSource::DEVOUR), "glutton pulls in and devours");
+
+    reset();
+    empower(PowerKind::RAMPAGE);
+    place(b, spot + FVec3{0.0f, 0.0f, 1.8f});
+    world.players[a].move.velocity = FVec3{0.0f, 0.0f, 12.0f};
+    tick(0.4f);
+    check(!world.players[b].alive && killed_by(DamageSource::RAMPAGE), "rampage runs people over");
+
+    reset();
+    empower(PowerKind::STORM);
+    tick(0.1f);
+    check(!world.players[b].alive && killed_by(DamageSource::LIGHTNING), "storm calls lightning");
+
+    reset();
+    empower(PowerKind::OVERKILL);
+    fire(WeaponId::RIFLE);
+    check(!world.players[b].alive, "overkill one-shots with the rifle");
+
+    reset();
+    empower(PowerKind::METEOR);
+    place(b, spot + FVec3{0.0f, 0.0f, 3.0f});
+    world.players[a].move.onGround = false;
+    world.players[a].move.position = spot + FVec3{0.0f, 0.6f, 0.0f};
+    world.players[a].move.velocity = FVec3{0.0f, -14.0f, 0.0f};
+    tick(0.3f);
+    check(!world.players[b].alive && killed_by(DamageSource::METEOR) && world.players[a].alive, "meteor boots crater on landing");
+
+    reset();
+    {
+        Monster boomer;
+        boomer.id = 200;
+        boomer.kind = MonsterKind::BOOMER;
+        boomer.phase = MonsterPhase::ACTIVE;
+        boomer.phaseTime = 1.0f;
+        boomer.health = 30;
+        boomer.lifeLeft = 40.0f;
+        boomer.move.position = world.players[b].move.position + FVec3{1.5f, 0.0f, 0.0f};
+        boomer.move.onGround = true;
+        world.monsters.push_back(boomer);
+    }
+    world.players[a].move.position = spot - FVec3{0.0f, 0.0f, 12.0f};
+    tick(1.5f);
+    check(!world.players[b].alive && killed_by(DamageSource::BOOMER), "boomer runs in and blows up");
+
+    reset();
+    {
+        Monster gazer;
+        gazer.id = 201;
+        gazer.kind = MonsterKind::GAZER;
+        gazer.phase = MonsterPhase::ACTIVE;
+        gazer.phaseTime = 1.0f;
+        gazer.health = 90;
+        gazer.lifeLeft = 40.0f;
+        gazer.move.position = spot + FVec3{3.0f, 3.0f, 3.0f};
+        world.monsters.push_back(gazer);
+    }
+    world.players[a].health = 1000;
+    for (int k = 0; k < 6; ++k)
+    {
+        world.players[a].fireCooldown = 0.0f;
+        world.players[a].ammo[static_cast<int>(WeaponId::RAIL)] = 5;
+        world.players[a].weapon = WeaponId::RAIL;
+        world.players[a].hasWeapon[static_cast<int>(WeaponId::RAIL)] = true;
+        const FVec3 eye = World::PlayerEye(world.players[a]);
+        world.HostFire(a, eye, math::GetNormalized(world.monsters.empty() ? FVec3{0.0f, 1.0f, 0.0f}
+                                                                        : world.monsters[0].move.position - eye),
+                       1);
+        tick(0.05f);
+    }
+    check(world.monsters.empty(), "rails pop a gazer");
     return failures;
 }
 
@@ -480,6 +582,13 @@ int SimulateArena(const ArenaId arena_id)
     std::array<int, WEAPON_COUNT> shots_by{};
     std::array<int, static_cast<int>(PickupKind::COUNT)> pickups_by{};
     int dances = 0;
+    int drops_fell = 0;
+    int drops_taken = 0;
+    int powers = 0;
+    int monster_arrivals = 0;
+    int monster_leaves = 0;
+    int monster_deaths = 0;
+    int monster_attacks = 0;
     int ring_samples = 0;
     int sky_samples = 0;
     int altar_samples = 0;
@@ -507,7 +616,19 @@ int SimulateArena(const ArenaId arena_id)
             dances += event.type == EventType::DANCE ? 1 : 0;
             if (event.type == EventType::SHOT)
             {
-                ++shots_by[(event.c & 0x0F) % WEAPON_COUNT];
+                const Bool beam = (event.c & 0x0F) == static_cast<int>(WeaponId::DUBSTEP);
+                ++shots_by[beam ? static_cast<int>(WeaponId::DUBSTEP) : event.c % WEAPON_COUNT];
+            }
+            drops_fell += event.type == EventType::DROP && event.c == static_cast<UInt8>(DropAction::FALLING) ? 1 : 0;
+            drops_taken += event.type == EventType::PICKUP && event.c == 255 ? 1 : 0;
+            powers += event.type == EventType::POWER ? 1 : 0;
+            if (event.type == EventType::MONSTER)
+            {
+                const auto action = static_cast<MonsterAction>(event.b);
+                monster_arrivals += action == MonsterAction::ARRIVE_GATE || action == MonsterAction::ARRIVE_POOF ? 1 : 0;
+                monster_leaves += action == MonsterAction::LEAVE_GATE || action == MonsterAction::LEAVE_POOF ? 1 : 0;
+                monster_deaths += action == MonsterAction::DIE ? 1 : 0;
+                monster_attacks += action == MonsterAction::ATTACK || action == MonsterAction::LAND ? 1 : 0;
             }
             if (event.type == EventType::PICKUP)
             {
@@ -641,6 +762,8 @@ int SimulateArena(const ArenaId arena_id)
     std::printf("\nweapon pickups dubstep %d cricket %d, dances %d\n",
                 pickups_by[static_cast<int>(PickupKind::WEAPON_DUBSTEP)],
                 pickups_by[static_cast<int>(PickupKind::WEAPON_CRICKET)], dances);
+    std::printf("chaos: drops %d taken %d powers %d, monsters in %d out %d died %d attacks %d\n", drops_fell,
+                drops_taken, powers, monster_arrivals, monster_leaves, monster_deaths, monster_attacks);
     std::printf("kills by");
     for (int source = 0; source < static_cast<int>(DamageSource::COUNT); ++source)
     {

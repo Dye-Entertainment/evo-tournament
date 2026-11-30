@@ -266,7 +266,7 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 #ammo .name { position: absolute; left: 18dp; top: 10dp; font-size: 15dp; }
 #ammo .number { right: 18dp; text-align: right; }
 
-#slots { position: absolute; right: 24dp; bottom: 104dp; width: 236dp; height: 156dp; }
+#slots { position: absolute; right: 24dp; bottom: 104dp; width: 236dp; height: 196dp; }
 .slot { position: absolute; top: 0; width: 56dp; height: 36dp; background-color: #08080e96; border-radius: 6dp; }
 .slot.selected { background-color: #ff8c2878; }
 .slot .label { position: absolute; left: 4dp; top: 3dp; font-size: 10dp; margin: 0; }
@@ -313,6 +313,10 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 #banner { position: absolute; left: 0; right: 0; top: 26%; text-align: center; }
 #banner .main { font-size: 34dp; line-height: 44dp; }
 #banner .sub { font-size: 18dp; }
+#power { position: absolute; left: 0; right: 0; bottom: 170dp; height: 44dp; }
+#power .name { position: absolute; left: 0; right: 0; top: 0; text-align: center; font-size: 20dp; font-weight: bold; }
+#power .bar { position: absolute; left: 50%; margin-left: -110dp; top: 28dp; width: 220dp; height: 8dp; background-color: #08080eb4; border-radius: 4dp; }
+#power .fill { position: absolute; left: 0; top: 0; height: 8dp; border-radius: 4dp; }
 #pickup { position: absolute; left: 0; right: 0; bottom: 130dp; text-align: center; font-size: 20dp; }
 
 #scoreboard { position: absolute; left: 0; right: 0; top: 60dp; display: flex; justify-content: center; }

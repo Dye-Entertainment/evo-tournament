@@ -53,7 +53,13 @@ const Char *CrosshairName(const WeaponId weapon)
     case WeaponId::FREEZE:
         return "rail";
     case WeaponId::CLUCKER:
+    case WeaponId::BEES:
         return "ripper";
+    case WeaponId::ANVIL:
+    case WeaponId::BOWLING:
+        return "nova";
+    case WeaponId::POLYMORPH:
+        return "rail";
     default:
         return "rifle";
     }
@@ -358,15 +364,16 @@ void GameScene::FillHud()
             const auto id = static_cast<WeaponId>(w);
             slot.owned = player->hasWeapon[w];
             slot.selected = w == weapon;
-            // Keys 1-7 hold one weapon each; 8, 9 and 0 hold two that the key toggles between.
-            static const Char *const KEYS[WEAPON_COUNT] = {"1", "2", "3", "4", "5", "6", "7",
-                                                           "8", "9", "0", "8", "9", "0"};
+            // Keys 1-3 hold one weapon each; 4 to 0 hold two that the key toggles between.
+            static const Char *const KEYS[WEAPON_COUNT] = {"1", "2", "3", "4", "5", "6", "7", "8", "9",
+                                                           "0", "8", "9", "0", "5", "6", "7", "4"};
             static const Char *const SHORT[WEAPON_COUNT] = {"PULSE",  "NOVA",   "RAIL", "SCATTER", "DUBSTEP",
                                                             "RIPPER", "CRICKET", "GRAV", "SHRINK", "SWAP",
-                                                            "HOLE",   "FREEZE", "CLUCK"};
+                                                            "HOLE",   "FREEZE", "CLUCK", "BEES",   "ANVIL",
+                                                            "POULTRY", "BOWL"};
             slot.label = std::string(KEYS[w]) + " " + SHORT[w];
-            // Rows of four in key order: the pairs sit side by side on the last rows.
-            static const int ORDER[WEAPON_COUNT] = {0, 1, 2, 3, 4, 5, 6, 7, 9, 11, 8, 10, 12};
+            // Rows of four in key order, each key's pair side by side.
+            static const int ORDER[WEAPON_COUNT] = {0, 1, 2, 3, 5, 7, 9, 11, 13, 15, 12, 14, 16, 6, 8, 10, 4};
             slot.x = (ORDER[w] % 4) * 60;
             slot.y = (ORDER[w] / 4) * 40;
             slot.color = slot.owned ? Hex(GetWeaponDef(id).color) : "#6e6e78";
@@ -378,6 +385,24 @@ void GameScene::FillHud()
                              world.time - player->lockLast < DUBSTEP_LOCK_GAP;
         s.lock = locking ? math::Clamp(player->lockTime / DUBSTEP_LOCK_SECONDS, 0.0f, 1.0f) : 0.0f;
         s.lockedOn = realTime < lockWarningUntil ? lockWarning : 0.0f;
+        s.power.clear();
+        s.powerLeft = 0.0f;
+        if (player->power != PowerKind::NONE && player->powerTimer > 0.0f)
+        {
+            s.power = PowerName(player->power);
+            s.powerColor = Hex(PowerColor(player->power));
+            s.powerLeft = math::Clamp(player->powerTimer / PowerSeconds(player->power), 0.0f, 1.0f);
+        }
+        else if (player->chickenTimer > 0.0f)
+        {
+            s.power = "YOU'RE A CHICKEN";
+            s.powerColor = Hex(GetWeaponDef(WeaponId::POLYMORPH).color);
+            s.powerLeft = math::Clamp(player->chickenTimer / CHICKEN_SECONDS, 0.0f, 1.0f);
+        }
+    }
+    else
+    {
+        s.powerLeft = 0.0f;
     }
 
     const int seconds = static_cast<int>(std::ceil(world.match.timeRemaining));

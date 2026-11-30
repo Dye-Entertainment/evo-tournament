@@ -34,8 +34,25 @@ enum class PickupKind : UInt8
     WEAPON_SINGULARITY,
     WEAPON_FREEZE,
     WEAPON_CLUCKER,
+    // Only ever dropped from the sky (see World::StepDrops).
+    WEAPON_BEES,
+    WEAPON_ANVIL,
+    WEAPON_POLYMORPH,
+    WEAPON_BOWLING,
+    POWER_TITAN,
+    POWER_RAMPAGE,
+    POWER_OVERKILL,
+    POWER_STORM,
+    POWER_GLUTTON,
+    POWER_METEOR,
     COUNT
 };
+
+[[nodiscard]]
+inline Bool IsPowerPickup(const PickupKind kind)
+{
+    return kind >= PickupKind::POWER_TITAN && kind < PickupKind::COUNT;
+}
 
 // Selectable levels. The id travels over the network, so keep the order stable.
 enum class ArenaId : UInt8
