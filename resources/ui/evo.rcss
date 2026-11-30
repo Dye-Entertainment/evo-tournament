@@ -91,7 +91,7 @@ h2 { text-align: center; font-size: 28dp; line-height: 36dp; color: #ff8c28; }
     line-height: 52dp;
     margin-right: 8dp;
     text-align: center;
-    font-size: 16dp;
+    font-size: 14dp;
     border-radius: 6dp;
     border: 2dp #00000000;
     cursor: pointer;
@@ -101,6 +101,9 @@ h2 { text-align: center; font-size: 28dp; line-height: 36dp; color: #ff8c28; }
 .map.bastion { decorator: vertical-gradient(#c8603c #2a1a3a); }
 .map.foundry { decorator: vertical-gradient(#9a3a10 #1c0d08); }
 .map.frost { decorator: vertical-gradient(#1e5a78 #0a1022); }
+.map.quarantine { decorator: vertical-gradient(#5a7a28 #101a0a); }
+.map.ffa { decorator: vertical-gradient(#b8452c #2a1020); }
+.map.infected { decorator: vertical-gradient(#3e9a2a #0a1a08); }
 .map:hover { border-color: #ffffff66; }
 .map.selected { border-color: #ff8c28; }
 .row .grow { flex: 1; }
@@ -292,7 +295,7 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 
 #respawn { position: absolute; left: 0; right: 0; top: 62%; text-align: center; font-size: 24dp; }
 
-#timer { left: 50%; margin-left: -70dp; top: 12dp; width: 140dp; height: 60dp; text-align: center; }
+#timer { left: 50%; margin-left: -100dp; top: 12dp; width: 200dp; height: 60dp; text-align: center; }
 #timer .time { font-size: 30dp; line-height: 38dp; margin-top: 2dp; }
 #timer .limit { font-size: 12dp; color: #aaaab9; }
 

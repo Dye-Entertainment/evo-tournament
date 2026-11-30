@@ -41,7 +41,7 @@ const Char *CrosshairName(const WeaponId weapon)
         return "scatter";
     case WeaponId::DUBSTEP:
         return "dubstep";
-    case WeaponId::RIPPER:
+    case WeaponId::PEEL:
         return "ripper";
     case WeaponId::CRICKET:
         return "cricket";
@@ -127,6 +127,10 @@ void GameScene::InitializeUi()
     for (int i = 0; i < ARENA_COUNT; ++i)
     {
         ui.OnAction("arena" + std::to_string(i), [this, i] { SelectArena(static_cast<ArenaId>(i)); });
+    }
+    for (int i = 0; i < GAME_MODE_COUNT; ++i)
+    {
+        ui.OnAction("mode" + std::to_string(i), [this, i] { SelectMode(static_cast<GameMode>(i)); });
     }
     ui.OnAction(
         "resume",
@@ -261,6 +265,8 @@ void GameScene::UpdateUi()
         s.screen = "preview";
     }
     s.skillName = SkillName(options.match.botSkill);
+    s.mode = static_cast<Int32>(options.match.mode);
+    s.modeDescription = GameModeDescription(options.match.mode);
     s.arena = static_cast<Int32>(options.match.arena);
     s.arenaDescription = ArenaDescription(options.match.arena);
     s.error = errorMessage;
@@ -437,7 +443,7 @@ void GameScene::FillHud()
             static const Char *const KEYS[WEAPON_COUNT] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "8",
                                                            "9", "0", "5", "6", "7", "4", "7", "5", "4", "6"};
             static const Char *const SHORT[WEAPON_COUNT] = {"PULSE",  "NOVA",   "RAIL", "SCATTER", "DUBSTEP",
-                                                            "RIPPER", "CRICKET", "GRAV", "SHRINK", "SWAP",
+                                                            "PEEL", "CRICKET", "GRAV", "SHRINK", "SWAP",
                                                             "HOLE",   "FREEZE", "CLUCK", "BEES",   "ANVIL",
                                                             "POULTRY", "BOWL", "EYE",   "BOOMER", "JELLY",
                                                             "JAWS"};
@@ -464,6 +470,12 @@ void GameScene::FillHud()
             s.powerColor = Hex(PowerColor(player->power));
             s.powerLeft = math::Clamp(player->powerTimer / PowerSeconds(player->power), 0.0f, 1.0f);
         }
+        else if (player->infected)
+        {
+            s.power = "INFECTED: TOUCH SURVIVORS  -  FIRE TO VOMIT";
+            s.powerColor = Hex(FVec3{0.45f, 1.0f, 0.3f});
+            s.powerLeft = 1.0f - math::Clamp(player->fireCooldown / VOMIT_COOLDOWN, 0.0f, 1.0f);
+        }
         else if (player->chickenTimer > 0.0f)
         {
             s.power = "YOU'RE A CHICKEN";
@@ -482,6 +494,31 @@ void GameScene::FillHud()
     s.timer = timer;
     s.timerLow = seconds < 30;
     s.matchFragLimit = world.settings.fragLimit;
+    s.matchLine = "FRAG LIMIT " + std::to_string(world.settings.fragLimit);
+    s.matchLineColor = "#aaaab9";
+    if (world.InfectedMode())
+    {
+        int survivors = 0;
+        int zombies = 0;
+        for (const Player &p : world.players)
+        {
+            if (p.active)
+            {
+                (p.infected ? zombies : survivors) += 1;
+            }
+        }
+        if (zombies == 0)
+        {
+            s.matchLine = "THE OUTBREAK IS COMING...";
+            s.matchLineColor = "#d6ff8a";
+        }
+        else
+        {
+            s.matchLine = std::to_string(survivors) + " SURVIVOR" + (survivors == 1 ? "" : "S") + "  -  " +
+                          std::to_string(zombies) + " INFECTED";
+            s.matchLineColor = player != nullptr && player->infected ? "#8aff5a" : "#ffd27a";
+        }
+    }
 
     // Placement and lead over the best other player.
     const std::vector<int> ranked = RankedPlayers();
@@ -572,6 +609,10 @@ void GameScene::FillHud()
         if (world.match.phase == MatchPhase::ENDED)
         {
             s.scoreTitle = world.match.winner >= 0 ? PlayerName(world.match.winner) + " WINS" : "MATCH OVER";
+            if (world.InfectedMode())
+            {
+                s.scoreTitle = world.match.survivorsWon ? "THE SURVIVORS HELD OUT" : "EVERYONE WAS INFECTED";
+            }
         }
         s.scores.clear();
         int rank = 1;
@@ -585,7 +626,12 @@ void GameScene::FillHud()
             row.local = IsLocal(id);
             row.frags = p.frags;
             row.deaths = p.deaths;
-            if (p.control == PlayerControl::BOT)
+            if (p.infected)
+            {
+                row.tag = "ZOMBIE";
+                row.color = Hex(FVec3{0.45f, 0.85f, 0.3f});
+            }
+            else if (p.control == PlayerControl::BOT)
             {
                 row.tag = "BOT";
             }

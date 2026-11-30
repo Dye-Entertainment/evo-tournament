@@ -350,7 +350,23 @@ PlayerPose ComputePose(const Player &player)
     const FVec3 aim{0.0f, std::sin(pitch), std::cos(pitch)};
     pose.gun = FVec3{0.26f, 1.27f, 0.0f} + aim * 0.3f;
 
-    if (player.freezeTimer > 0.0f)
+    if (player.slipTimer > 0.0f)
+    {
+        // Feet out from under you: flat on your back, legs and arms flailing, spinning as you skid.
+        pose.showGun = false;
+        const Float t = SLIP_SECONDS - player.slipTimer;
+        const Float down = Smooth(t / 0.18f) * Smooth(player.slipTimer / 0.25f);
+        const Float flail = std::sin(t * 30.0f);
+        Hands(pose, Lerp(pose.hand[0], FVec3{0.7f, 1.75f + 0.2f * flail, 0.2f}, down),
+              Lerp(pose.hand[1], FVec3{-0.7f, 1.75f - 0.2f * flail, 0.2f}, down));
+        pose.foot[0] = Lerp(pose.foot[0], FVec3{0.18f, 0.55f + 0.15f * flail, 0.55f}, down);
+        pose.foot[1] = Lerp(pose.foot[1], FVec3{-0.18f, 0.55f - 0.15f * flail, 0.55f}, down);
+        pose.headNod = -0.4f * down;
+        pose.lie = down;
+        pose.lift = 0.25f * down;
+        pose.spin = t * 9.0f;
+    }
+    else if (player.freezeTimer > 0.0f)
     {
         pose.showGun = false;
         Frozen(pose);
@@ -408,6 +424,16 @@ PlayerPose ComputePose(const Player &player)
         pose.hand[0] = pose.gun - aim * 0.12f + FVec3{0.0f, -0.05f, 0.0f};
         pose.hand[1] = pose.gun + aim * 0.2f + FVec3{-0.1f, -0.04f, 0.0f};
         pose.headNod = pitch * 0.5f;
+        if (player.infected)
+        {
+            // Zombie: arms stretched out in front, grasping, head lolling.
+            pose.showGun = false;
+            const Float grope = std::sin(player.walkPhase * 2.0f) * 0.08f;
+            pose.hand[0] = FVec3{0.2f, 1.35f + grope, 0.62f};
+            pose.hand[1] = FVec3{-0.2f, 1.35f - grope, 0.62f};
+            pose.headTilt = 0.25f * std::sin(player.walkPhase * 0.5f);
+            pose.headNod = -0.15f;
+        }
         if (player.meleeTime < MELEE_SWING)
         {
             Swing(pose, player.meleeTime / MELEE_SWING);

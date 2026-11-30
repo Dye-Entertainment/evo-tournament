@@ -61,14 +61,20 @@ std::vector<Part> WeaponParts(const WeaponId weapon)
             {{0.054f, 0.105f, -0.04f}, {0.025f, 0.07f, 0.025f}, color, 1.0f, MeshShape::CUBE},
             {{0.0f, -0.11f, -0.11f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
         };
-    case WeaponId::RIPPER:
+    case WeaponId::PEEL:
+        // A stubby banana-yellow mortar with brown bands, a banana poking out of the muzzle and
+        // its peel flopping over the rim.
         return {
-            {{0.0f, 0.0f, -0.04f}, {0.08f, 0.08f, 0.36f}, {0.26f, 0.16f, 0.2f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.03f, 0.2f}, {0.24f, 0.03f, 0.24f}, color, 1.0f, MeshShape::SPHERE},
-            {{0.0f, 0.03f, 0.2f}, {0.09f, 0.04f, 0.09f}, {1.0f, 0.85f, 0.9f}, 1.0f, MeshShape::SPHERE},
-            {{0.06f, 0.0f, 0.12f}, {0.025f, 0.05f, 0.2f}, GUNMETAL, 0.0f, MeshShape::CUBE},
-            {{-0.06f, 0.0f, 0.12f}, {0.025f, 0.05f, 0.2f}, GUNMETAL, 0.0f, MeshShape::CUBE},
-            {{0.0f, -0.09f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.0f, 0.0f}, {0.15f, 0.15f, 0.42f}, {0.95f, 0.8f, 0.16f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.0f, 0.2f}, {0.19f, 0.19f, 0.06f}, {0.95f, 0.8f, 0.16f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.0f, -0.12f}, {0.155f, 0.155f, 0.035f}, {0.35f, 0.22f, 0.08f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.0f, 0.08f}, {0.155f, 0.155f, 0.035f}, {0.35f, 0.22f, 0.08f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.02f, 0.27f}, {0.07f, 0.07f, 0.16f}, {1.0f, 0.95f, 0.7f}, 0.3f, MeshShape::SPHERE},
+            {{0.0f, 0.02f, 0.35f}, {0.025f, 0.025f, 0.03f}, {0.3f, 0.2f, 0.05f}, 0.0f, MeshShape::CUBE},
+            {{0.085f, -0.04f, 0.23f}, {0.03f, 0.12f, 0.05f}, color, 0.4f, MeshShape::CUBE},
+            {{-0.085f, -0.04f, 0.23f}, {0.03f, 0.12f, 0.05f}, color, 0.4f, MeshShape::CUBE},
+            {{0.0f, -0.1f, 0.23f}, {0.06f, 0.09f, 0.03f}, color, 0.4f, MeshShape::CUBE},
+            {{0.0f, -0.12f, -0.1f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
         };
     case WeaponId::CRICKET:
         // A comically small silver pistol with a glowing bulb for a barrel.
@@ -262,8 +268,8 @@ Float MuzzleDistance(const WeaponId weapon)
         return 0.42f;
     case WeaponId::DUBSTEP:
         return 0.22f;
-    case WeaponId::RIPPER:
-        return 0.32f;
+    case WeaponId::PEEL:
+        return 0.36f;
     case WeaponId::CRICKET:
         return 0.11f;
     case WeaponId::GRAV:
@@ -339,6 +345,27 @@ void GameScene::DrawViewmodel()
     const FVec3 position =
         cameraEye + (right * (0.16f + sway) + up * (-0.15f + lift - recoil * 0.012f) +
                      forward * (0.34f - recoil * 0.05f));
+    if (player->infected)
+    {
+        // A zombie's own rotten hands, groping forward (and heaving after a vomit).
+        const Float heave = math::Clamp(player->fireCooldown / VOMIT_COOLDOWN, 0.0f, 1.0f);
+        const FVec3 skin{0.42f, 0.58f, 0.3f};
+        for (const Float side : {-1.0f, 1.0f})
+        {
+            const Float grope = std::sin(bobPhase + side) * 0.03f;
+            const FVec3 elbow = cameraEye + right * (0.3f * side) + up * (-0.38f - 0.1f * heave) + forward * 0.25f;
+            const FVec3 hand = cameraEye + right * (0.2f * side) + up * (-0.2f + grope - 0.12f * heave) +
+                               forward * (0.55f - 0.15f * heave);
+            renderer.DrawBeam(elbow, hand, 0.09f, skin * 0.8f, 0.0f);
+            renderer.DrawShape(MeshShape::CUBE, hand, {0.1f, 0.06f, 0.12f}, skin, 0.0f, cameraYaw, cameraPitch);
+            for (int finger = -1; finger <= 1; ++finger)
+            {
+                const FVec3 base = hand + forward * 0.06f + right * (0.035f * static_cast<Float>(finger));
+                renderer.DrawBeam(base, base + forward * 0.08f - up * 0.03f, 0.018f, skin * 0.9f, 0.0f);
+            }
+        }
+        return;
+    }
     // During a swing the gun dips out of the way and the blade slashes across the view.
     const Float swing = player->meleeTime / MELEE_SWING;
     Float dip = 0.0f;
@@ -430,6 +457,12 @@ void GameScene::DrawPlayer(const Player &player)
         suit = FVec3{0.6f, 0.85f, 1.0f};
         suit_glow = 0.3f;
     }
+    // Infected: a rotten green suit (with a hint of who they were), sallow skin and red eyes.
+    const Bool zombie = player.infected;
+    if (zombie && !frozen && !dancing)
+    {
+        suit = FVec3{0.28f, 0.5f, 0.16f} * 0.8f + color * 0.15f;
+    }
 
     // A box in pose space standing along `up` (also pose space).
     const auto box = [&](const FVec3 &center, const FVec3 &up, const FVec3 &size, const FVec3 &tint,
@@ -486,14 +519,30 @@ void GameScene::DrawPlayer(const Player &player)
     const FVec3 head_forward_flat = torso_forward * std::cos(pose.headTurn) + torso_right * std::sin(pose.headTurn);
     const FVec3 head_forward =
         math::GetNormalized(head_forward_flat - head_up * math::GetDotProduct(head_forward_flat, head_up));
-    box(head_center, head_up, {0.34f, 0.32f, 0.34f}, {0.82f, 0.83f, 0.86f}, 0.0f, armor, pose.headTurn);
-    FVec3 visor = suit;
-    if (player.emote == Emote::PLAY_DEAD && pose.lie > 0.5f)
+    box(head_center, head_up, {0.34f, 0.32f, 0.34f}, zombie ? FVec3{0.47f, 0.6f, 0.36f} : FVec3{0.82f, 0.83f, 0.86f},
+        0.0f, armor, pose.headTurn);
+    if (zombie)
     {
-        visor = {0.25f, 0.25f, 0.28f};
+        const FVec3 head_right = math::GetNormalized(math::GetCrossProduct(head_up, head_forward));
+        for (const Float side : {-1.0f, 1.0f})
+        {
+            box(head_center + head_forward * 0.165f + head_up * 0.04f + head_right * (0.08f * side), head_up,
+                {0.07f, 0.05f, 0.03f}, {1.0f, 0.1f, 0.05f}, 1.0f, armor, pose.headTurn);
+        }
+        // A slack jaw.
+        box(head_center + head_forward * 0.165f - head_up * 0.1f, head_up, {0.14f, 0.06f, 0.03f}, {0.1f, 0.02f, 0.02f},
+            0.0f, armor, pose.headTurn);
     }
-    box(head_center + head_forward * 0.16f + head_up * 0.02f, head_up, {0.27f, 0.08f, 0.04f}, visor, 1.0f, armor,
-        pose.headTurn);
+    else
+    {
+        FVec3 visor = suit;
+        if (player.emote == Emote::PLAY_DEAD && pose.lie > 0.5f)
+        {
+            visor = {0.25f, 0.25f, 0.28f};
+        }
+        box(head_center + head_forward * 0.16f + head_up * 0.02f, head_up, {0.27f, 0.08f, 0.04f}, visor, 1.0f, armor,
+            pose.headTurn);
+    }
 
     if (pose.showGun)
     {
@@ -635,8 +684,8 @@ void GameScene::DrawPickups()
         case PickupKind::WEAPON_DUBSTEP:
             DrawWeaponModel(WeaponId::DUBSTEP, center, spin, 0.0f, 2.0f);
             break;
-        case PickupKind::WEAPON_RIPPER:
-            DrawWeaponModel(WeaponId::RIPPER, center, spin, 0.0f, 2.2f);
+        case PickupKind::WEAPON_PEEL:
+            DrawWeaponModel(WeaponId::PEEL, center, spin, 0.0f, 2.2f);
             break;
         case PickupKind::WEAPON_CRICKET:
             // It's small even as a pickup.
@@ -1248,20 +1297,42 @@ void GameScene::DrawProjectiles()
             DrawMine(p, seed, light, blink);
             break;
         }
-        case ProjectileKind::DISC:
+        case ProjectileKind::VOMIT:
         {
-            const FVec3 color = GetWeaponDef(WeaponId::RIPPER).color;
-            Float yaw = 0.0f;
-            Float pitch = 0.0f;
-            if (math::GetLength(projectile.velocity) > 0.1f)
+            // A wobbling glob of green with drips trailing behind it.
+            const FVec3 bile{0.5f, 0.85f, 0.15f};
+            const Float wobble = 1.0f + 0.15f * std::sin(realTime * 30.0f + static_cast<Float>(projectile.id));
+            renderer.DrawShape(MeshShape::SPHERE, p, FVec3{0.42f * wobble, 0.36f / wobble, 0.42f}, bile, 0.35f);
+            const FVec3 back = math::GetNormalized(projectile.velocity + FVec3{0.0f, 0.001f, 0.0f}) * -1.0f;
+            for (int drip = 1; drip <= 3; ++drip)
             {
-                math::GetYawPitchFromDirection(projectile.velocity, yaw, pitch);
+                renderer.DrawShape(MeshShape::SPHERE, p + back * (0.28f * static_cast<Float>(drip)),
+                                   FVec3{0.2f, 0.2f, 0.2f} * (1.0f - 0.22f * static_cast<Float>(drip)), bile * 0.9f, 0.3f);
             }
-            const Float spin = realTime * 40.0f;
-            renderer.DrawShape(MeshShape::SPHERE, p, {0.5f, 0.05f, 0.5f}, color, 1.0f, yaw + spin, 0.0f);
-            renderer.DrawShape(MeshShape::SPHERE, p, {0.2f, 0.07f, 0.2f}, {1.0f, 0.9f, 0.95f}, 1.0f);
-            renderer.DrawGlow(p, 1.2f, color, 0.4f);
-            static_cast<void>(pitch);
+            renderer.DrawGlow(p, 0.9f, bile, 0.3f);
+            break;
+        }
+        case ProjectileKind::PEEL:
+        {
+            // A banana peel: a nub with four flaps, splayed flat on the floor or tumbling in flight.
+            const FVec3 color = GetWeaponDef(WeaponId::PEEL).color;
+            const Float turn = static_cast<Float>(projectile.id) * 1.37f + (projectile.resting ? 0.0f : realTime * 14.0f);
+            const Float splay = projectile.resting ? 0.0f : 0.5f + 0.3f * std::sin(realTime * 20.0f);
+            renderer.DrawShape(MeshShape::SPHERE, p + FVec3{0.0f, 0.06f, 0.0f}, {0.16f, 0.12f, 0.16f}, color, 0.25f);
+            renderer.DrawShape(MeshShape::CUBE, p + FVec3{0.0f, 0.14f, 0.0f}, {0.04f, 0.06f, 0.04f}, {0.3f, 0.2f, 0.05f}, 0.0f);
+            for (int flap = 0; flap < 4; ++flap)
+            {
+                const Float a = turn + static_cast<Float>(flap) * math::PI * 0.5f + 0.2f * static_cast<Float>(flap % 2);
+                const FVec3 out{std::sin(a), 0.0f, std::cos(a)};
+                const FVec3 at = p + out * 0.2f + FVec3{0.0f, 0.03f + splay * 0.12f, 0.0f};
+                renderer.DrawShape(MeshShape::CUBE, at, {0.11f, 0.035f, 0.3f}, color, 0.25f, a, -splay);
+                renderer.DrawShape(MeshShape::CUBE, p + out * 0.36f + FVec3{0.0f, 0.03f + splay * 0.22f, 0.0f},
+                                   {0.05f, 0.04f, 0.05f}, {0.35f, 0.22f, 0.06f}, 0.0f, a);
+            }
+            if (projectile.resting)
+            {
+                renderer.DrawGlow(p + FVec3{0.0f, 0.1f, 0.0f}, 0.7f, color, 0.2f);
+            }
             break;
         }
         default:
@@ -1292,9 +1363,9 @@ void GameScene::DrawWorld()
         {
             renderer.AddLight(DynamicLight{projectile.position, GetWeaponDef(WeaponId::CRICKET).color, 4.0f});
         }
-        else if (projectile.kind == ProjectileKind::DISC)
+        else if (projectile.kind == ProjectileKind::PEEL && !projectile.resting)
         {
-            renderer.AddLight(DynamicLight{projectile.position, GetWeaponDef(WeaponId::RIPPER).color, 4.5f});
+            renderer.AddLight(DynamicLight{projectile.position, GetWeaponDef(WeaponId::PEEL).color, 3.0f});
         }
         else if (projectile.kind == ProjectileKind::GRAV)
         {

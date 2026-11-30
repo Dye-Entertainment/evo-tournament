@@ -100,7 +100,7 @@ Sound PickupSound(const PickupKind kind)
     case PickupKind::WEAPON_RAIL:
     case PickupKind::WEAPON_SCATTER:
     case PickupKind::WEAPON_DUBSTEP:
-    case PickupKind::WEAPON_RIPPER:
+    case PickupKind::WEAPON_PEEL:
     case PickupKind::WEAPON_CRICKET:
     case PickupKind::WEAPON_GRAV:
     case PickupKind::WEAPON_SHRINK:
@@ -154,9 +154,9 @@ FVec3 PickupColor(const PickupKind kind)
     case PickupKind::WEAPON_DUBSTEP:
     case PickupKind::AMMO_DUBSTEP:
         return GetWeaponDef(WeaponId::DUBSTEP).color;
-    case PickupKind::WEAPON_RIPPER:
-    case PickupKind::AMMO_RIPPER:
-        return GetWeaponDef(WeaponId::RIPPER).color;
+    case PickupKind::WEAPON_PEEL:
+    case PickupKind::AMMO_PEEL:
+        return GetWeaponDef(WeaponId::PEEL).color;
     case PickupKind::WEAPON_CRICKET:
     case PickupKind::AMMO_CRICKET:
         return GetWeaponDef(WeaponId::CRICKET).color;
@@ -258,6 +258,9 @@ void GameScene::LoadOptions()
     options.match.arena = static_cast<ArenaId>(
         std::clamp(std::atoi(bridge::LoadSetting("arena", "0").c_str()), 0, ARENA_COUNT - 1)
     );
+    options.match.mode = static_cast<GameMode>(
+        std::clamp(std::atoi(bridge::LoadSetting("mode", "0").c_str()), 0, GAME_MODE_COUNT - 1)
+    );
     options.match.botCount = std::atoi(bridge::LoadSetting("bots", "4").c_str());
     options.match.botSkill = std::strtof(bridge::LoadSetting("botSkill", "0.3").c_str(), nullptr);
     options.match.fragLimit = static_cast<Int16>(std::atoi(bridge::LoadSetting("fragLimit", "15").c_str()));
@@ -281,6 +284,7 @@ void GameScene::SaveOptions() const
     bridge::SaveSetting("invertY", options.invertY ? "1" : "0");
     bridge::SaveSetting("gore", options.gore ? "1" : "0");
     bridge::SaveSetting("arena", std::to_string(static_cast<int>(options.match.arena)));
+    bridge::SaveSetting("mode", std::to_string(static_cast<int>(options.match.mode)));
     bridge::SaveSetting("bots", std::to_string(options.match.botCount));
     bridge::SaveSetting("botSkill", std::to_string(options.match.botSkill));
     bridge::SaveSetting("fragLimit", std::to_string(options.match.fragLimit));
@@ -414,6 +418,7 @@ void GameScene::StartDemo()
     demo.fragLimit = 1000;
     demo.timeLimitSeconds = 100000.0f;
     demo.arena = options.match.arena;
+    demo.mode = options.match.mode;
     world.Initialize(demo);
     for (int i = 0; i < DEMO_BOTS; ++i)
     {
@@ -423,6 +428,20 @@ void GameScene::StartDemo()
     effects.Clear();
     screen = Screen::MAIN_MENU;
     menuOpen = false;
+}
+
+void GameScene::SelectMode(const GameMode mode)
+{
+    if (mode == options.match.mode)
+    {
+        return;
+    }
+    options.match.mode = mode;
+    SaveOptions();
+    if (mode == GameMode::INFECTED)
+    {
+        SelectArena(ArenaId::QUARANTINE);
+    }
 }
 
 void GameScene::SelectArena(const ArenaId arena)
@@ -705,7 +724,7 @@ void GameScene::HandleWeaponInput(Player &player, const InputFrame &input)
         static const std::vector<WeaponId> GROUPS[7] = {
             {WeaponId::SCATTER, WeaponId::BOWLING, WeaponId::JELLY},
             {WeaponId::DUBSTEP, WeaponId::BEES, WeaponId::BUDDY},
-            {WeaponId::RIPPER, WeaponId::ANVIL, WeaponId::JAWS},
+            {WeaponId::PEEL, WeaponId::ANVIL, WeaponId::JAWS},
             {WeaponId::CRICKET, WeaponId::POLYMORPH, WeaponId::GAZE},
             {WeaponId::GRAV, WeaponId::SINGULARITY},
             {WeaponId::SHRINK, WeaponId::FREEZE},
@@ -749,7 +768,7 @@ void GameScene::HandleWeaponInput(Player &player, const InputFrame &input)
             }
         }
     }
-    if (input.fireHeld && fireArmed && player.alive &&
+    if (input.fireHeld && fireArmed && player.alive && !player.infected &&
         player.ammo[static_cast<int>(player.weapon)] <= 0 && player.fireCooldown <= 0.0f)
     {
         // Empty: it's already reloading by itself.
@@ -973,7 +992,11 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
         const auto seed = static_cast<UInt8>(world.random.Next());
         session.SendFire(player.weapon, origin, direction, seed);
         const WeaponDef &def = GetWeaponDef(player.weapon);
-        if (player.weapon == WeaponId::DUBSTEP)
+        if (player.infected)
+        {
+            // Vomit: the host's VOMIT event draws it.
+        }
+        else if (player.weapon == WeaponId::DUBSTEP)
         {
             // Run the lock here too so the meter fills without waiting for the host, which decides.
             const int target = world.DubstepTarget(session.localPlayer, origin, direction);
@@ -1089,7 +1112,7 @@ void GameScene::HandleShot(
     {
         muzzle = ViewmodelMuzzle();
         recoil = weapon == WeaponId::RIFLE     ? 0.25f
-                 : weapon == WeaponId::RIPPER  ? 0.45f
+                 : weapon == WeaponId::PEEL  ? 0.45f
                  : weapon == WeaponId::DUBSTEP ? 0.08f
                  : weapon == WeaponId::SCATTER ? 1.4f
                  : weapon == WeaponId::CRICKET ? 3.0f
@@ -1159,10 +1182,11 @@ void GameScene::HandleShot(
             for (int k = 1; k <= PIECES; ++k)
             {
                 const Float t = static_cast<Float>(k) / static_cast<Float>(PIECES);
+                // A fat, wide wobble to match how forgiving the lock-on is.
                 const Float wave = std::sin(t * 9.0f + realTime * 25.0f + static_cast<Float>(strand) * math::PI) *
-                                   0.18f * std::sin(t * math::PI);
+                                   0.45f * std::sin(t * math::PI);
                 const FVec3 point = muzzle + axis * t + side * wave + FVec3{0.0f, wave * 0.5f, 0.0f};
-                effects.AddBeam(previous, point, colors[strand], 0.045f, 0.11f);
+                effects.AddBeam(previous, point, colors[strand], 0.11f, 0.11f);
                 previous = point;
             }
         }
@@ -1226,9 +1250,9 @@ void GameScene::HandleShot(
     {
         sound = Sound::CLUCK_FIRE;
     }
-    else if (weapon == WeaponId::RIPPER)
+    else if (weapon == WeaponId::PEEL)
     {
-        sound = Sound::RIPPER;
+        sound = Sound::PEEL_FIRE;
     }
     else if (weapon == WeaponId::BEES)
     {
@@ -1495,9 +1519,24 @@ void GameScene::HandleEvent(const GameEvent &event)
     case EventType::BOUNCE:
     {
         const auto kind = static_cast<ProjectileKind>(event.b % static_cast<int>(ProjectileKind::COUNT));
-        if (kind == ProjectileKind::DISC)
+        if (kind == ProjectileKind::VOMIT)
         {
-            effects.AddSparks(event.p0, event.p1, GetWeaponDef(WeaponId::RIPPER).color, event.c != 0 ? 10 : 5);
+            effects.AddSparks(event.p0, event.p1, {0.5f, 0.85f, 0.15f}, 26);
+            effects.AddScorch(event.p0, event.p1, 1.6f);
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::SQUISH, event.p0, 0.6f);
+            }
+            break;
+        }
+        if (kind == ProjectileKind::PEEL)
+        {
+            effects.AddSparks(event.p0, event.p1, GetWeaponDef(WeaponId::PEEL).color, 4);
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::SQUISH, event.p0, event.c == 2 ? 0.35f : 0.25f);
+            }
+            break;
         }
         if (kind == ProjectileKind::BUDDY)
         {
@@ -1535,7 +1574,7 @@ void GameScene::HandleEvent(const GameEvent &event)
         }
         if (!demo)
         {
-            sfx.PlayAt(kind == ProjectileKind::DISC ? Sound::RICOCHET : Sound::BOUNCE, event.p0, 0.6f);
+            sfx.PlayAt(kind == ProjectileKind::PEEL ? Sound::RICOCHET : Sound::BOUNCE, event.p0, 0.6f);
         }
         break;
     }
@@ -1902,6 +1941,11 @@ void GameScene::HandleEvent(const GameEvent &event)
             {
                 by = PlayerName(killer) + " lasered you with their eyes";
             }
+            else if (weapon == DamageSource::PEEL)
+            {
+                by = killer == victim ? "You slipped on your own banana peel"
+                                      : PlayerName(killer) + "'s banana peel was the end of you";
+            }
             else if (weapon == DamageSource::ANVIL)
             {
                 by = killer == victim ? "You dropped an anvil on yourself" : PlayerName(killer) + " dropped an anvil on you";
@@ -2042,6 +2086,10 @@ void GameScene::HandleEvent(const GameEvent &event)
     case EventType::DROP:
     case EventType::RELEASE:
     case EventType::CONTACT:
+    case EventType::SLIP:
+    case EventType::INFECT:
+    case EventType::ROUND:
+    case EventType::VOMIT:
         HandleChaosEvent(event);
         break;
     case EventType::MATCH_END:
@@ -2051,6 +2099,15 @@ void GameScene::HandleEvent(const GameEvent &event)
             const int winner = event.a == 255 ? -1 : event.a;
             banner = Banner{winner == local ? "YOU WIN THE MATCH" : PlayerName(winner) + " wins the match",
                             "Next match starts shortly", {1.0f, 0.8f, 0.2f}, realTime + 8.0f};
+            if (world.InfectedMode())
+            {
+                const std::string mvp = winner >= 0 ? "MVP: " + PlayerName(winner) + "  -  " : std::string();
+                banner = world.match.survivorsWon
+                             ? Banner{"THE SURVIVORS HELD OUT", mvp + "Next round starts shortly", {1.0f, 0.82f, 0.4f},
+                                      realTime + 8.0f}
+                             : Banner{"EVERYONE WAS INFECTED", mvp + "Next round starts shortly", {0.45f, 1.0f, 0.3f},
+                                      realTime + 8.0f};
+            }
         }
         break;
     case EventType::MATCH_START:
@@ -2059,6 +2116,15 @@ void GameScene::HandleEvent(const GameEvent &event)
             feed.clear();
             banner = Banner{"FIGHT", "First to " + std::to_string(world.settings.fragLimit) + " frags",
                             {1.0f, 0.6f, 0.2f}, realTime + 2.5f};
+            if (world.InfectedMode())
+            {
+                for (Player &p : world.players)
+                {
+                    p.infected = false;
+                }
+                banner = Banner{"INFECTED", "Someone is about to turn. Survive five minutes.", {0.45f, 1.0f, 0.3f},
+                                realTime + 4.0f};
+            }
         }
         break;
     default:
@@ -2209,8 +2275,8 @@ void GameScene::UpdateRenderState(const Float delta_seconds)
         case ProjectileKind::CRICKET:
             color = GetWeaponDef(WeaponId::CRICKET).color;
             break;
-        case ProjectileKind::DISC:
-            color = GetWeaponDef(WeaponId::RIPPER).color;
+        case ProjectileKind::PEEL:
+            color = GetWeaponDef(WeaponId::PEEL).color;
             break;
         case ProjectileKind::GRENADE:
         case ProjectileKind::MINE:

@@ -80,6 +80,10 @@ enum class Sound : UInt8
     POWERUP,
     GULP,
     CRATE,
+    PEEL_FIRE,
+    SLIP,
+    VOMIT,
+    GROAN,
     COUNT
 };
 

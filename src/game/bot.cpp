@@ -24,6 +24,10 @@ Float TurnToward(const Float current, const Float desired, const Float max_step)
 
 WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float distance, const Player *target)
 {
+    if (bot.infected)
+    {
+        return bot.weapon;
+    }
     const auto usable = [&bot](const WeaponId weapon)
     {
         const int index = static_cast<int>(weapon);
@@ -36,7 +40,7 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
         // A chicken dies to anything: use the fastest-firing thing in hand.
         if (target->chickenTimer > 0.0f)
         {
-            const WeaponId quick[] = {WeaponId::RIFLE, WeaponId::RIPPER, WeaponId::SCATTER, WeaponId::RAIL};
+            const WeaponId quick[] = {WeaponId::RIFLE, WeaponId::PEEL, WeaponId::SCATTER, WeaponId::RAIL};
             for (const WeaponId weapon : quick)
             {
                 if (usable(weapon))
@@ -83,7 +87,7 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
         // Frozen: hit them hard with anything that shatters.
         if (frozen)
         {
-            const WeaponId hard[] = {WeaponId::RAIL, WeaponId::SCATTER, WeaponId::RIPPER, WeaponId::NOVA,
+            const WeaponId hard[] = {WeaponId::RAIL, WeaponId::SCATTER, WeaponId::PEEL, WeaponId::NOVA,
                                      WeaponId::CLUCKER};
             for (const WeaponId weapon : hard)
             {
@@ -133,9 +137,9 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
         {
             return WeaponId::NOVA;
         }
-        if (distance < 26.0f && usable(WeaponId::RIPPER))
+        if (distance > 4.0f && distance < 22.0f && usable(WeaponId::PEEL))
         {
-            return WeaponId::RIPPER;
+            return WeaponId::PEEL;
         }
         if (distance < 10.0f && usable(WeaponId::SCATTER))
         {
@@ -153,7 +157,7 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
         {
             return WeaponId::RIFLE;
         }
-        const WeaponId fallback[] = {WeaponId::RAIL, WeaponId::RIPPER, WeaponId::SCATTER, WeaponId::CRICKET,
+        const WeaponId fallback[] = {WeaponId::RAIL, WeaponId::PEEL, WeaponId::SCATTER, WeaponId::CRICKET,
                                      WeaponId::FREEZE, WeaponId::SHRINK};
         for (const WeaponId weapon : fallback)
         {
@@ -172,7 +176,7 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
         }
         return bot.weapon;
     }
-    const WeaponId order[] = {WeaponId::NOVA,   WeaponId::SCATTER, WeaponId::RAIL,    WeaponId::RIPPER,
+    const WeaponId order[] = {WeaponId::NOVA,   WeaponId::SCATTER, WeaponId::RAIL,    WeaponId::PEEL,
                               WeaponId::DUBSTEP, WeaponId::FREEZE, WeaponId::CLUCKER, WeaponId::CRICKET};
     for (const WeaponId weapon : order)
     {
@@ -186,6 +190,11 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
 
 Float PickupDesire(const Player &bot, const PickupKind kind)
 {
+    // Zombies want brains, not guns.
+    if (bot.infected)
+    {
+        return 0.0f;
+    }
     const auto ammo_ratio = [&bot](const WeaponId weapon)
     {
         const int index = static_cast<int>(weapon);
@@ -215,8 +224,8 @@ Float PickupDesire(const Player &bot, const PickupKind kind)
         return weapon_desire(WeaponId::SCATTER) * 0.9f;
     case PickupKind::WEAPON_DUBSTEP:
         return weapon_desire(WeaponId::DUBSTEP) * 0.8f;
-    case PickupKind::WEAPON_RIPPER:
-        return weapon_desire(WeaponId::RIPPER) * 0.85f;
+    case PickupKind::WEAPON_PEEL:
+        return weapon_desire(WeaponId::PEEL) * 0.85f;
     case PickupKind::AMMO_RIFLE:
         return (1.0f - ammo_ratio(WeaponId::RIFLE)) * 2.0f;
     case PickupKind::AMMO_NOVA:
@@ -227,8 +236,8 @@ Float PickupDesire(const Player &bot, const PickupKind kind)
         return ammo_desire(WeaponId::SCATTER);
     case PickupKind::AMMO_DUBSTEP:
         return ammo_desire(WeaponId::DUBSTEP);
-    case PickupKind::AMMO_RIPPER:
-        return ammo_desire(WeaponId::RIPPER);
+    case PickupKind::AMMO_PEEL:
+        return ammo_desire(WeaponId::PEEL);
     case PickupKind::WEAPON_CRICKET:
         return weapon_desire(WeaponId::CRICKET) * 1.6f;
     case PickupKind::AMMO_CRICKET:
@@ -316,7 +325,24 @@ void ChooseGoal(World &world, Player &bot)
             .position;
     Float best = 0.6f;
 
-    if (brain.target >= 0 && world.time - brain.targetLastSeen < 5.0f)
+    if (bot.infected)
+    {
+        // A zombie smells survivors nearby, from further and further as the round runs out, and
+        // heads straight for the nearest one.
+        const Float elapsed = 1.0f - world.match.timeRemaining / INFECTED_ROUND_SECONDS;
+        Float nearest = 35.0f + 220.0f * elapsed * elapsed;
+        for (const Player &other : world.players)
+        {
+            const Float distance = math::GetLength(other.move.position - bot.move.position);
+            if (other.active && other.alive && !other.infected && distance < nearest)
+            {
+                nearest = distance;
+                goal = other.move.position;
+                best = 100.0f;
+            }
+        }
+    }
+    else if (brain.target >= 0 && world.time - brain.targetLastSeen < 5.0f)
     {
         goal = brain.targetLastPosition;
         // Powered up (stomp, ram, eat): go right at them.
@@ -380,6 +406,11 @@ void ChooseGoal(World &world, Player &bot)
         route_length += math::GetLength(arena.waypoints[brain.path[i]].position - arena.waypoints[brain.path[i - 1]].position);
     }
     brain.repathTimer = std::max(world.random.NextRange(6.0f, 10.0f), route_length / 7.0f + 2.0f);
+    if (bot.infected)
+    {
+        // The prey moves: keep re-planning.
+        brain.repathTimer = world.random.NextRange(1.5f, 2.5f);
+    }
 }
 
 void Perceive(World &world, const int player_id, Player &bot)
@@ -393,7 +424,8 @@ void Perceive(World &world, const int player_id, Player &bot)
     {
         const Player &other = world.players[i];
         // Someone dancing to the Dubstep Gun is already done for.
-        if (i == player_id || !other.active || !other.alive || other.danceTimer > 0.0f)
+        if (i == player_id || !other.active || !other.alive || other.danceTimer > 0.0f ||
+            world.SameTeam(player_id, i))
         {
             continue;
         }
@@ -408,7 +440,9 @@ void Perceive(World &world, const int player_id, Player &bot)
             bot.lastDamageFrom == i && world.time - bot.lastDamageTime < 2.0f;
         const Bool in_view =
             math::GetDotProduct(view, delta * (1.0f / std::max(distance, 0.01f))) > 0.3f;
-        if (!in_view && !attacked_by && distance > 6.0f)
+        // In Infected everyone's on edge: zombies close by get noticed whichever way you face.
+        const Float wary = world.InfectedMode() ? 20.0f : 6.0f;
+        if (!in_view && !attacked_by && distance > wary && !bot.infected)
         {
             continue;
         }
@@ -580,9 +614,14 @@ void UpdateBot(
         {
             preferred = 4.0f;
         }
-        else if (bot.weapon == WeaponId::RIPPER)
+        else if (bot.weapon == WeaponId::PEEL)
         {
             preferred = 12.0f;
+        }
+        // A survivor keeps its distance from a zombie and shoots it on the way.
+        if (target != nullptr && target->infected && !bot.infected)
+        {
+            preferred = 20.0f;
         }
         // Shrunk or frozen prey up close: run in to squash or stab them.
         if (target != nullptr && (target->shrinkTimer > 0.0f || target->freezeTimer > 0.0f) &&
@@ -609,6 +648,17 @@ void UpdateBot(
         {
             brain.dodgeTimer = world.random.NextRange(2.0f, 5.0f) * (1.6f - brain.skill);
             input.dodge = brain.strafeDirection > 0.0f ? DodgeDirection::RIGHT : DodgeDirection::LEFT;
+        }
+    }
+
+    // A zombie that can see its prey just runs at it.
+    if (bot.infected && target_visible && target != nullptr)
+    {
+        FVec3 chase = target->move.position - bot.move.position;
+        chase.y = 0.0f;
+        if (LengthXZ(chase) > 0.1f)
+        {
+            move_direction = math::GetNormalized(chase);
         }
     }
 
@@ -695,7 +745,16 @@ void UpdateBot(
     if (target_visible && target != nullptr)
     {
         aim_point = target->move.position + FVec3{0.0f, 1.15f, 0.0f};
-        if (bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::GRAV || bot.weapon == WeaponId::SINGULARITY ||
+        if (bot.infected)
+        {
+            // Lob the vomit so it comes down on them.
+            const Float travel = target_distance / VOMIT_SPEED;
+            FVec3 lead = target->move.velocity * (travel * brain.skill);
+            lead.y = 0.0f;
+            aim_point = target->move.position + lead;
+            aim_point.y += std::max(0.0f, 0.5f * 18.0f * travel * travel - 3.0f * travel);
+        }
+        else if (bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::GRAV || bot.weapon == WeaponId::SINGULARITY ||
             bot.weapon == WeaponId::CLUCKER)
         {
             const Float travel = target_distance / GetWeaponDef(bot.weapon).projectileSpeed;
@@ -713,12 +772,14 @@ void UpdateBot(
             aim_point = target->move.position + lead;
             aim_point.y += target->move.onGround ? 0.4f : 1.0f;
         }
-        else if (bot.weapon == WeaponId::RIPPER)
+        else if (bot.weapon == WeaponId::PEEL)
         {
-            const Float travel = target_distance / GetWeaponDef(WeaponId::RIPPER).projectileSpeed;
+            // Lobbed: lead the target, and aim high enough for the arc to come down on them.
+            const Float travel = target_distance / GetWeaponDef(WeaponId::PEEL).projectileSpeed;
             FVec3 lead = target->move.velocity * (travel * brain.skill);
-            lead.y *= 0.3f;
+            lead.y = 0.0f;
             aim_point = aim_point + lead;
+            aim_point.y += std::max(0.0f, 0.5f * 18.0f * travel * travel - 5.0f * travel) - 0.6f;
         }
         else if (bot.weapon == WeaponId::RAIL && brain.skill > 0.6f)
         {
@@ -842,9 +903,14 @@ void UpdateBot(
             fire.throwDirection = math::GetNormalized(target->move.position + FVec3{0.0f, 0.9f, 0.0f} - eye);
             return;
         }
-        const Bool splashes = bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::CRICKET ||
+        // Zombies vomit at range; up close they just grab.
+        if (bot.infected && (target_distance < 4.0f || target_distance > 22.0f))
+        {
+            return;
+        }
+        const Bool splashes = !bot.infected && (bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::CRICKET ||
                               bot.weapon == WeaponId::GRAV || bot.weapon == WeaponId::SINGULARITY ||
-                              bot.weapon == WeaponId::CLUCKER;
+                              bot.weapon == WeaponId::CLUCKER);
         if (splashes && target_distance < (bot.weapon == WeaponId::SINGULARITY ? 7.0f : 3.5f))
         {
             return;
@@ -852,7 +918,11 @@ void UpdateBot(
         const FVec3 view = math::GetDirectionFromYawPitch(bot.yaw, bot.pitch);
         const FVec3 exact = math::GetNormalized(aim_point - eye);
         Float tolerance = 0.12f;
-        if (bot.weapon == WeaponId::CLUCKER)
+        if (bot.infected)
+        {
+            tolerance = 0.2f;
+        }
+        else if (bot.weapon == WeaponId::CLUCKER)
         {
             tolerance = 0.25f;
         }
@@ -864,7 +934,7 @@ void UpdateBot(
         {
             tolerance = 0.15f;
         }
-        else if (bot.weapon == WeaponId::RIPPER)
+        else if (bot.weapon == WeaponId::PEEL)
         {
             tolerance = 0.07f;
         }

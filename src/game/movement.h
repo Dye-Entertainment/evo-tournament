@@ -50,6 +50,8 @@ struct MoveInput
     FVec3 push;
     // Running speed multiplier (power-ups).
     Float speedScale = 1.0f;
+    // Ground friction multiplier (low: skidding on a banana peel).
+    Float friction = 1.0f;
 };
 
 struct MoveEvents

@@ -91,6 +91,8 @@ struct UiState
     Bool showPauseOptions = false;
 
     // Main menu
+    Int32 mode = 0;
+    std::string modeDescription;
     Int32 arena = 0;
     std::string arenaDescription;
     std::string skillName;
@@ -139,6 +141,9 @@ struct UiState
     std::string timer;
     Bool timerLow = false;
     Int32 matchFragLimit = 0;
+    // The line under the timer: the frag limit, or the Infected head count.
+    std::string matchLine;
+    std::string matchLineColor;
     Bool hasRank = false;
     std::string rank;
     Bool rankFirst = false;

@@ -2,12 +2,13 @@
 
 A fast arena deathmatch shooter built on the [evogine](https://github.com/Dye-Entertainment/evogine)
 engine (included as a git submodule). It's an original game in the classic arena-shooter style:
-double jumps, dodges, wall runs, jump pads, power-up control and bots that hunt you through three
-multi-level arenas. It runs natively on Linux and in the browser.
+double jumps, dodges, wall runs, jump pads, power-up control and bots that hunt you through four
+multi-level arenas, in two game modes: Free for All and Infected. It runs natively on Linux and
+in the browser.
 
 ## Play
 
-- **Browser:** open the GitHub Pages site for this repository. Pick an arena, then click
+- **Browser:** open the GitHub Pages site for this repository. Pick a game mode and an arena, then click
   **Instant Action** to play against bots, or **Host Online Match** to play with friends.
 - **Linux:** `make run` (see *Building*).
 
@@ -58,9 +59,14 @@ them, sky-only guns included), with the random one in your hands.
   second without a break (the meter under the crosshair fills) and they're locked: they drop
   everything and dance to the music, then go off like a bomb when the bass drops, taking anyone
   nearby with them. Your target sees a LOCKED ON warning and can break the lock by getting out
-  of sight.
-- **Ripper**: fast saw discs that ricochet off walls up to three times. A disc that has
-  bounced can hit you too.
+  of sight. The beam is fat and forgiving: anyone within a couple of metres of your aim counts.
+- **Banana Peel Mortar** (6): a stubby yellow tube that lobs banana peels. A peel that hits
+  someone takes their feet out from under them; one that lands lies on the floor for 30
+  seconds waiting for someone to step on it (you too, once you've walked away from it). Whoever
+  slips goes flat on their back, flailing and spinning, and skids helplessly along the way
+  they were going for about a second and a half. That hurts a little, and skidding into
+  someone else knocks them over too: dominoes. Slip someone into lava or the Maw and the frag
+  is yours. You can have ten peels down at once.
 - **Cricket**: a comically small pistol that fires a tiny pellet with an enormous blast. It
   throws whoever it hits across the arena, and its recoil throws you backwards too. It sits on
   the highest perch in every arena.
@@ -200,10 +206,37 @@ monster attacks:
 
 Monster guns never turn up in a spawn loadout or a sky crate. You only get them from monsters.
 
+### Game modes
+
+Pick one in the main menu; online, the host's choice applies.
+
+- **Free for All**: everyone for themselves. First to the frag limit wins.
+- **Infected**: picking it also picks Quarantine, the big map, though you can play it
+  anywhere. Everyone starts as a survivor. After eight seconds one random player becomes
+  **patient zero**: a zombie.
+  - **Zombies:** they're 15% faster than survivors and have 150 health (more than a
+    survivor). They have no guns, grenades, mines or blade, and can't pick up guns or
+    power-ups.
+  - **Touch:** one touch from a zombie turns a survivor into a zombie where they stand, and
+    counts as a frag for the zombie.
+  - **Vomit:** the fire button vomits. It's a lobbed glob that splatters and slows every
+    survivor in the puddle to about half speed for two seconds.
+  - **Killing zombies:** survivors can shoot them, but they come back four seconds later,
+    as far from the survivors as the map allows.
+  - **No teamkills:** survivors can't hurt each other, and zombies can't hurt each other.
+  - **Dying:** only zombies spread the infection. A survivor who dies to a monster, a hazard
+    or the Maw comes back as a survivor.
+  - **Winning:** the survivors win the round by holding out for four minutes; the zombies
+    win by turning everyone. A new round starts after ten seconds.
+  - **HUD:** it shows how many survivors and infected there are, and zombies are marked on
+    the scoreboard.
+  - **Bot zombies:** they sense survivors within about 35 metres, and further and further as
+    the clock runs down. Near the end there's nowhere left to hide.
+
 ### Arenas
 
 Pick one in the main menu; the menu backdrop shows it. Online, the host's choice applies.
-All three were enlarged by a third horizontally (heights are unchanged, so every jump still
+All of them are enlarged by a third horizontally (heights are unchanged, so every jump still
 works).
 
 - **Bastion**: a sunset fortress. A central keep holds the Rail Lance, the Mega Health sits
@@ -219,6 +252,12 @@ works).
   narrow sky bridge with the Rail Lance in the middle; the Mega Health is on the ground
   below it. Pads on the towers launch you onto the tops of the 11 m ice monoliths, where
   the Crickets are.
+- **Quarantine**: a big walled-off town at a sickly dusk, about 160 m across (nearly twice
+  the size of the others). It's a grid of streets around a plaza with an abandoned army
+  checkpoint and a monument holding the Mega Health. Two blocks are split by alleys. Launch
+  pads in the streets throw you onto the four corner towers (Armor and Rail Lances up there)
+  and four mid-sized rooftops; you get down by stepping off. Two Maws roam the edge of town.
+  Made for Infected.
 
 ### Blood and gore
 

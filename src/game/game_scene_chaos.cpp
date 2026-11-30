@@ -288,6 +288,100 @@ void GameScene::HandleChaosEvent(const GameEvent &event)
         }
         break;
     }
+    case EventType::VOMIT:
+    {
+        // A green gush from the mouth.
+        const FVec3 bile{0.5f, 0.85f, 0.15f};
+        FVec3 mouth = event.p0 + event.p1 * 0.5f - FVec3{0.0f, 0.15f, 0.0f};
+        if (IsLocal(event.a) && thirdPerson < 0.05f)
+        {
+            mouth = mouth + FVec3{0.0f, -0.3f, 0.0f} + event.p1 * 0.4f;
+        }
+        effects.AddSparks(mouth, event.p1, bile, 22);
+        if (!demo)
+        {
+            sfx.PlayAt(Sound::VOMIT, event.p0, IsLocal(event.a) ? 0.8f : 0.75f);
+        }
+        break;
+    }
+    case EventType::INFECT:
+    {
+        const FVec3 green{0.45f, 1.0f, 0.3f};
+        if (event.a < MAX_PLAYERS)
+        {
+            world.players[event.a].infected = true;
+        }
+        effects.AddPickupBurst(event.p0 + FVec3{0.0f, 1.0f, 0.0f}, green);
+        effects.AddSparks(event.p0 + FVec3{0.0f, 1.2f, 0.0f}, {0.0f, 1.0f, 0.0f}, green, 16);
+        if (demo)
+        {
+            break;
+        }
+        sfx.PlayAt(Sound::GROAN, event.p0, IsLocal(event.a) ? 1.0f : 0.8f);
+        const int by = event.b == 255 ? -1 : event.b;
+        FeedEntry entry;
+        entry.killer = by;
+        entry.victim = event.a;
+        entry.killerName = by >= 0 ? PlayerName(by) : std::string("THE OUTBREAK");
+        entry.victimName = PlayerName(event.a);
+        entry.killerColor = FVec3{0.45f, 1.0f, 0.3f};
+        entry.victimColor = event.a < MAX_PLAYERS ? PlayerColor(world.players[event.a].colorIndex) : FVec3{1, 1, 1};
+        entry.weapon = DamageSource::INFECTED;
+        entry.time = realTime;
+        feed.push_back(entry);
+        while (feed.size() > 6)
+        {
+            feed.pop_front();
+        }
+        if (IsLocal(event.a))
+        {
+            banner = by < 0 ? Banner{"YOU ARE PATIENT ZERO", "Touch survivors to turn them. Fire to vomit and slow them down.",
+                                     green, realTime + 4.0f}
+                            : Banner{"YOU'VE BEEN INFECTED", PlayerName(by) + " got you. Now get the rest of them.",
+                                     green, realTime + 4.0f};
+            shake = std::max(shake, 0.5f);
+        }
+        else if (by < 0)
+        {
+            notices.emplace_back(PlayerName(event.a) + " is patient zero! RUN!", realTime);
+        }
+        else if (IsLocal(by))
+        {
+            notices.emplace_back("You infected " + PlayerName(event.a), realTime);
+        }
+        break;
+    }
+    case EventType::ROUND:
+        world.match.survivorsWon = event.a == 1;
+        if (!demo)
+        {
+            const Player *me = LocalPlayer();
+            const Bool won = me != nullptr && me->infected != world.match.survivorsWon;
+            sfx.Play(won ? Sound::AIRHORN : Sound::TROMBONE, 0.7f);
+        }
+        break;
+    case EventType::SLIP:
+    {
+        const FVec3 color = GetWeaponDef(WeaponId::PEEL).color;
+        effects.AddSparks(event.p0 + FVec3{0.0f, 0.15f, 0.0f}, {0.0f, 1.0f, 0.0f}, color, 10);
+        if (demo)
+        {
+            break;
+        }
+        sfx.PlayAt(Sound::SLIP, event.p0, IsLocal(event.a) ? 0.9f : 0.7f);
+        if (IsLocal(event.a))
+        {
+            notices.emplace_back(event.b == event.a || event.b >= MAX_PLAYERS
+                                     ? std::string("You slipped on your own banana peel!")
+                                     : "You slipped on " + PlayerName(event.b) + "'s banana peel!",
+                                 realTime);
+        }
+        else if (IsLocal(event.b))
+        {
+            notices.emplace_back(PlayerName(event.a) + " slipped on your banana peel!", realTime);
+        }
+        break;
+    }
     case EventType::RELEASE:
     {
         const auto weapon = static_cast<WeaponId>(event.b % WEAPON_COUNT);

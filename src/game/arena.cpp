@@ -51,6 +51,8 @@ const Char *ArenaName(const ArenaId id)
         return "Foundry";
     case ArenaId::FROSTSPIRE:
         return "Frostspire";
+    case ArenaId::QUARANTINE:
+        return "Quarantine";
     default:
         return "Bastion";
     }
@@ -64,6 +66,8 @@ const Char *ArenaDescription(const ArenaId id)
         return "A molten forge hall. Hold the crucible, fight for the catwalk ring.";
     case ArenaId::FROSTSPIRE:
         return "Twin ice towers under the aurora, joined by a narrow sky bridge.";
+    case ArenaId::QUARANTINE:
+        return "A huge walled-off town: streets, alleys and rooftops. Made for Infected.";
     default:
         return "A sunset fortress with a central keep, high decks and a long bridge.";
     }
@@ -94,6 +98,9 @@ void Arena::Build(const ArenaId arena_id)
         break;
     case ArenaId::FROSTSPIRE:
         BuildFrostspire();
+        break;
+    case ArenaId::QUARANTINE:
+        BuildQuarantine();
         break;
     default:
         id = ArenaId::BASTION;
@@ -251,6 +258,11 @@ void Arena::AddHazards()
         AddSpikes(-9.0f, 28.0f, 1.5f, 2.4f);
         AddMaw(28.0f, 35.0f, PI);
         AddMaw(-28.0f, -35.0f, 0.0f);
+        break;
+    case ArenaId::QUARANTINE:
+        // Just the serpents, slithering round the edge of town.
+        AddMaw(55.0f, -36.0f, 0.0f);
+        AddMaw(-55.0f, 36.0f, PI);
         break;
     default:
         AddLavaPit(39.0f, -30.0f, 3.0f, 4.0f);
@@ -587,8 +599,8 @@ void Arena::BuildBastion()
         {PickupKind::WEAPON_SCATTER, {-30, 0, -22}},
         {PickupKind::WEAPON_DUBSTEP, {-30, 0, 22}},
         {PickupKind::WEAPON_DUBSTEP, {30, 0, -22}},
-        {PickupKind::WEAPON_RIPPER, {24, DECK_HEIGHT, 42}},
-        {PickupKind::WEAPON_RIPPER, {-24, DECK_HEIGHT, -42}},
+        {PickupKind::WEAPON_PEEL, {24, DECK_HEIGHT, 42}},
+        {PickupKind::WEAPON_PEEL, {-24, DECK_HEIGHT, -42}},
         {PickupKind::GRENADES, {12, 0, 13}},
         {PickupKind::GRENADES, {-12, 0, -13}},
         {PickupKind::MINES, {-12, 0, 13}},
@@ -597,8 +609,8 @@ void Arena::BuildBastion()
         {PickupKind::AMMO_SCATTER, {0, 0, -30}},
         {PickupKind::AMMO_DUBSTEP, {29, 0, 0}},
         {PickupKind::AMMO_DUBSTEP, {-29, 0, 0}},
-        {PickupKind::AMMO_RIPPER, {41, DECK_HEIGHT, 41}},
-        {PickupKind::AMMO_RIPPER, {-41, DECK_HEIGHT, -41}},
+        {PickupKind::AMMO_PEEL, {41, DECK_HEIGHT, 41}},
+        {PickupKind::AMMO_PEEL, {-41, DECK_HEIGHT, -41}},
         {PickupKind::WEAPON_CRICKET, {0, CROWN_HEIGHT, 0}},
         {PickupKind::AMMO_CRICKET, {44, TOWER_HEIGHT, 0}},
         {PickupKind::AMMO_CRICKET, {-44, TOWER_HEIGHT, 0}},

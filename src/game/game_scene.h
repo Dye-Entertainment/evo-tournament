@@ -97,6 +97,8 @@ class GameScene final : public core::Scene
     InputFrame ReadInput(Float delta_seconds);
     void StartDemo();
     void SelectArena(ArenaId arena);
+    // Infected wants room to run, so picking it also picks Quarantine (you can still change it).
+    void SelectMode(GameMode mode);
     void StartOffline();
     void StartHost();
     void StartJoin();

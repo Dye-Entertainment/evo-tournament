@@ -22,9 +22,9 @@ const WeaponDef WEAPON_DEFS[WEAPON_COUNT] = {
     // A beam fired in ticks: hold it on someone until the lock completes and they dance, then explode.
     {"Dubstep Gun", 0.1f, 0, 60, 0, 25, true, 0.0f, 0.0f, 0.0f, 0, 0.0f, 1.0f,
      FVec3{0.35f, 1.0f, 0.55f}, 1, 0.0f, ProjectileKind::BASS},
-    // Damage is per disc hit; discs ricochet off walls.
-    {"Ripper", 0.32f, 30, 60, 0, 20, false, 0.0f, 42.0f, 0.0f, 0, 4.0f, 1.5f,
-     FVec3{1.0f, 0.3f, 0.55f}, 1, 0.0f, ProjectileKind::DISC},
+    // Lobs banana peels that lie where they land; anyone who steps on one slips, spins and skids.
+    {"Banana Peel Mortar", 0.6f, 20, 60, 0, 20, false, 0.0f, 19.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{1.0f, 0.86f, 0.2f}, 1, 0.0f, ProjectileKind::PEEL},
     // Tiny gun, tiny pellet, enormous blast: throws the target across the arena and the shooter
     // backwards.
     {"Cricket", 0.9f, 0, 10, 0, 4, false, 0.0f, 75.0f, 0.0f, 0, 0.0f, 1.0f,
@@ -79,7 +79,7 @@ const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
     {3.8f, 80, 18.0f, DamageSource::DUBSTEP},
     {6.0f, 150, 22.0f, DamageSource::GRENADE},
     {5.0f, 160, 24.0f, DamageSource::MINE},
-    {0.0f, 0, 0.0f, DamageSource::RIPPER},
+    {0.0f, 0, 0.0f, DamageSource::PEEL},
     {3.4f, 70, 36.0f, DamageSource::CRICKET},
     // The grav field: barely hurts, but everyone in it floats.
     {6.0f, 10, 0.0f, DamageSource::GRAV},
@@ -96,6 +96,8 @@ const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
     {5.0f, 150, 24.0f, DamageSource::BUDDY},
     // A jelly cube landing: crushes up close, shoves everyone further out.
     {6.0f, 130, 18.0f, DamageSource::JELLY},
+    // Zombie vomit doesn't hurt; it slows (see StepProjectiles).
+    {0.0f, 0, 0.0f, DamageSource::RIFLE},
 };
 
 // Magazine size and reload time per weapon (in WeaponId order): the stronger, the slower.
@@ -136,8 +138,15 @@ constexpr Float CORE_TICK = 0.2f;
 constexpr Float MINE_ARM_SECONDS = 0.7f;
 constexpr Float MINE_TRIGGER_RADIUS = 2.6f;
 constexpr Float MINE_LIFETIME = 120.0f;
-constexpr Float DISC_LIFETIME = 2.5f;
-constexpr int DISC_MAX_BOUNCES = 3;
+constexpr Float PEEL_FLIGHT = 3.0f;
+constexpr Float PEEL_LIFETIME = 30.0f;
+constexpr Float PEEL_ARM = 0.4f;
+// Your own peels can get you too, once you've had a moment to step away.
+constexpr Float PEEL_OWNER_SAFE = 1.5f;
+constexpr Float PEEL_TRIGGER = 0.85f;
+constexpr int MAX_PEELS = 10;
+constexpr Float SLIP_SPEED = 14.0f;
+constexpr Int16 SLIP_DAMAGE = 25;
 
 const FVec3 PLAYER_COLORS[MAX_PLAYERS] = {
     {0.20f, 0.55f, 1.00f}, {1.00f, 0.25f, 0.20f}, {0.25f, 0.90f, 0.35f},
@@ -187,8 +196,10 @@ const Char *DamageSourceName(const DamageSource source)
         return "SCATTER";
     case DamageSource::DUBSTEP:
         return "DUBSTEP";
-    case DamageSource::RIPPER:
-        return "RIPPER";
+    case DamageSource::PEEL:
+        return "BANANA PEEL";
+    case DamageSource::INFECTED:
+        return "INFECTED";
     case DamageSource::CRICKET:
         return "CRICKET";
     case DamageSource::GRENADE:
@@ -361,7 +372,7 @@ Float PickupRespawnTime(const PickupKind kind)
     case PickupKind::WEAPON_RAIL:
     case PickupKind::WEAPON_SCATTER:
     case PickupKind::WEAPON_DUBSTEP:
-    case PickupKind::WEAPON_RIPPER:
+    case PickupKind::WEAPON_PEEL:
         return 12.0f;
     case PickupKind::WEAPON_CRICKET:
     case PickupKind::WEAPON_SINGULARITY:
@@ -405,8 +416,8 @@ const Char *PickupName(const PickupKind kind)
         return "Scattergun";
     case PickupKind::WEAPON_DUBSTEP:
         return "Dubstep Gun";
-    case PickupKind::WEAPON_RIPPER:
-        return "Ripper";
+    case PickupKind::WEAPON_PEEL:
+        return "Banana Peel Mortar";
     case PickupKind::AMMO_SCATTER:
         return "Scatter Shells";
     case PickupKind::AMMO_DUBSTEP:
@@ -415,8 +426,8 @@ const Char *PickupName(const PickupKind kind)
         return "Cricket";
     case PickupKind::AMMO_CRICKET:
         return "Cricket Pellets";
-    case PickupKind::AMMO_RIPPER:
-        return "Ripper Discs";
+    case PickupKind::AMMO_PEEL:
+        return "Banana Peels";
     case PickupKind::WEAPON_GRAV:
         return "Grav Lifter";
     case PickupKind::WEAPON_SHRINK:
@@ -476,7 +487,7 @@ void World::Initialize(const MatchSettings &match_settings)
         pickups.push_back(Pickup{spot.kind, spot.position, true, 0.0f});
     }
     match = MatchState{};
-    match.timeRemaining = settings.timeLimitSeconds;
+    match.timeRemaining = InfectedMode() ? INFECTED_ROUND_SECONDS : settings.timeLimitSeconds;
     time = 0.0f;
     hazardClock = 0.0f;
     monsters.clear();
@@ -558,6 +569,10 @@ void World::HostTick(
 {
     time += delta_seconds;
     StepMatch(delta_seconds);
+    if (InfectedMode() && match.phase == MatchPhase::PLAYING)
+    {
+        StepInfected(delta_seconds);
+    }
     StepPlayers(delta_seconds, local_input, local_fire);
     StepProjectiles(delta_seconds);
     StepPickups(delta_seconds);
@@ -571,6 +586,11 @@ void World::HostTick(
 
 Bool World::CanFire(const Player &player) const
 {
+    if (player.infected)
+    {
+        // Zombies have no guns: the trigger vomits.
+        return player.alive && !Helpless(player) && player.fireCooldown <= 0.0f && match.phase == MatchPhase::PLAYING;
+    }
     const int weapon = static_cast<int>(player.weapon);
     return player.alive && !Helpless(player) && player.chickenTimer <= 0.0f && player.fireCooldown <= 0.0f &&
            player.chargeTimer <= 0.0f && player.reloadTimer <= 0.0f && player.power != PowerKind::MAW &&
@@ -580,6 +600,11 @@ Bool World::CanFire(const Player &player) const
 
 void World::ConsumeShot(Player &player) const
 {
+    if (player.infected)
+    {
+        player.fireCooldown = VOMIT_COOLDOWN;
+        return;
+    }
     const int weapon = static_cast<int>(player.weapon);
     player.ammo[weapon] = static_cast<Int16>(player.ammo[weapon] - 1);
     player.fireCooldown = GetWeaponDef(player.weapon).fireInterval;
@@ -677,6 +702,19 @@ void World::HostFire(
 )
 {
     Player &shooter = players[player_id];
+    if (shooter.infected)
+    {
+        // Projectile vomit: lobbed, splatters where it lands and slows survivors.
+        SpawnProjectile(player_id, ProjectileKind::VOMIT, origin + direction * 0.5f,
+                        direction * VOMIT_SPEED + FVec3{0.0f, 3.0f, 0.0f}, 3.0f);
+        GameEvent event;
+        event.type = EventType::VOMIT;
+        event.a = static_cast<UInt8>(player_id);
+        event.p0 = origin;
+        event.p1 = direction;
+        EmitEvent(event);
+        return;
+    }
     const WeaponDef &def = GetWeaponDef(shooter.weapon);
     shooter.fireFlash = 0.08f;
     GameEvent shot;
@@ -852,9 +890,28 @@ void World::HostFire(
 
     FVec3 velocity = direction * def.projectileSpeed;
     Float life = 4.0f;
-    if (def.projectile == ProjectileKind::DISC)
+    if (def.projectile == ProjectileKind::PEEL)
     {
-        life = DISC_LIFETIME;
+        life = PEEL_FLIGHT;
+        velocity = velocity + FVec3{0.0f, 5.0f, 0.0f};
+        // Only so many peels per player: the oldest one is swept away.
+        int count = 0;
+        int oldest = -1;
+        for (int i = 0; i < static_cast<int>(projectiles.size()); ++i)
+        {
+            if (projectiles[i].kind == ProjectileKind::PEEL && projectiles[i].owner == player_id)
+            {
+                ++count;
+                if (oldest < 0 || projectiles[i].age > projectiles[oldest].age)
+                {
+                    oldest = i;
+                }
+            }
+        }
+        if (count >= MAX_PEELS && oldest >= 0)
+        {
+            projectiles.erase(projectiles.begin() + oldest);
+        }
     }
     else if (def.projectile == ProjectileKind::GRAV)
     {
@@ -935,7 +992,7 @@ UInt16 World::SpawnProjectile(
 Bool World::CanThrow(const Player &player, const Bool mine) const
 {
     return player.alive && !Helpless(player) && player.chickenTimer <= 0.0f && player.throwCooldown <= 0.0f &&
-           player.power != PowerKind::MAW &&
+           player.power != PowerKind::MAW && !player.infected &&
            match.phase == MatchPhase::PLAYING &&
            (mine ? player.mines : player.grenades) > 0;
 }
@@ -1042,6 +1099,15 @@ void World::HostRespawn(const int player_id)
     }
     player.grenades = 2;
     player.mines = 1;
+    if (player.infected)
+    {
+        // Zombies come back with nothing but their teeth, and tougher.
+        player.hasWeapon = {};
+        player.ammo = {};
+        player.grenades = 0;
+        player.mines = 0;
+        player.health = INFECTED_HEALTH;
+    }
     player.throwCooldown = 0.5f;
     player.fireCooldown = 0.3f;
     player.danceTimer = 0.0f;
@@ -1053,6 +1119,8 @@ void World::HostRespawn(const int player_id)
     player.slamming = false;
     player.shrinkTimer = 0.0f;
     player.freezeTimer = 0.0f;
+    player.slipTimer = 0.0f;
+    player.slowTimer = 0.0f;
     player.meleeCooldown = 0.0f;
     player.meleeTime = 10.0f;
     player.chickenTimer = 0.0f;
@@ -1076,8 +1144,13 @@ void World::HostRespawn(const int player_id)
 void World::RestartMatch()
 {
     match.phase = MatchPhase::PLAYING;
-    match.timeRemaining = settings.timeLimitSeconds;
+    match.timeRemaining = InfectedMode() ? INFECTED_ROUND_SECONDS : settings.timeLimitSeconds;
     match.winner = -1;
+    match.outbreakTimer = OUTBREAK_DELAY;
+    for (Player &player : players)
+    {
+        player.infected = false;
+    }
     projectiles.clear();
     for (Pickup &pickup : pickups)
     {
@@ -1142,7 +1215,9 @@ void World::StepPlayers(
             {
                 continue;
             }
-            const Bool requested = player.wantsRespawn && player.deadTime > 1.0f;
+            // Zombies take a little longer to crawl back.
+            const Float least = player.infected && InfectedMode() ? ZOMBIE_RESPAWN : 0.0f;
+            const Bool requested = player.wantsRespawn && player.deadTime > std::max(1.0f, least);
             Bool respawn = false;
             switch (player.control)
             {
@@ -1150,7 +1225,7 @@ void World::StepPlayers(
                 respawn = requested || player.deadTime > 5.0f;
                 break;
             case PlayerControl::BOT:
-                respawn = player.deadTime > 2.0f;
+                respawn = player.deadTime > std::max(2.0f, least);
                 break;
             case PlayerControl::REMOTE:
                 respawn = requested || player.deadTime > 6.0f;
@@ -1165,7 +1240,8 @@ void World::StepPlayers(
             continue;
         }
 
-        if (player.health > MAX_HEALTH)
+        // Mega Health wears off; a zombie's extra toughness doesn't.
+        if (player.health > MAX_HEALTH && !player.infected)
         {
             player.healthDecayTimer += delta_seconds;
             while (player.healthDecayTimer >= 1.0f && player.health > MAX_HEALTH)
@@ -1285,7 +1361,7 @@ Bool World::CanEmote(const Player &player) const
 
 Bool World::Helpless(const Player &player)
 {
-    return player.danceTimer > 0.0f || player.freezeTimer > 0.0f;
+    return player.danceTimer > 0.0f || player.freezeTimer > 0.0f || player.slipTimer > 0.0f;
 }
 
 FVec3 World::PlayerEye(const Player &player)
@@ -1380,6 +1456,8 @@ void World::StepStatusTimers(Player &player, const Float delta_seconds)
     }
     player.shrinkTimer = std::max(0.0f, player.shrinkTimer - delta_seconds);
     player.freezeTimer = std::max(0.0f, player.freezeTimer - delta_seconds);
+    player.slipTimer = std::max(0.0f, player.slipTimer - delta_seconds);
+    player.slowTimer = std::max(0.0f, player.slowTimer - delta_seconds);
     player.chickenTimer = std::max(0.0f, player.chickenTimer - delta_seconds);
     player.powerTimer = std::max(0.0f, player.powerTimer - delta_seconds);
     if (player.powerTimer <= 0.0f)
@@ -1395,6 +1473,22 @@ MoveInput World::StatusMove(const Player &player, const MoveInput &input) const
     {
         result = MoveInput{};
         result.yaw = input.yaw;
+    }
+    if (player.slipTimer > 0.0f)
+    {
+        // Skidding on your back: no grip at all.
+        result.friction = 0.06f;
+    }
+    if (player.infected)
+    {
+        result.speedScale *= INFECTED_SPEED;
+    }
+    if (player.slowTimer > 0.0f)
+    {
+        // Wading through zombie vomit.
+        result.speedScale *= 0.55f;
+        result.jump = false;
+        result.dodge = DodgeDirection::NONE;
     }
     if (player.floatTimer > 0.0f)
     {
@@ -1539,6 +1633,25 @@ void World::StepStatus(const int player_id, const Float delta_seconds)
     Player &player = players[player_id];
     StepStatusTimers(player, delta_seconds);
 
+    // Skidding on a peel bowls over whoever you slide into: dominoes.
+    if (player.slipTimer > 0.3f && LengthXZ(player.move.velocity) > 5.0f)
+    {
+        const FVec3 heading = math::GetNormalized(FVec3{player.move.velocity.x, 0.0f, player.move.velocity.z});
+        for (int i = 0; i < MAX_PLAYERS; ++i)
+        {
+            const Player &other = players[i];
+            if (i == player_id || !other.active || !other.alive || other.slipTimer > 0.0f)
+            {
+                continue;
+            }
+            const FVec3 offset = other.move.position - player.move.position;
+            if (LengthXZ(offset) < 1.2f && std::fabs(offset.y) < 1.2f)
+            {
+                Slip(i, player.slipBy >= 0 ? player.slipBy : player_id, heading);
+            }
+        }
+    }
+
     // Floating ends in a slam back down; the landing hurts by how far it fell.
     if (player.floatTimer > 0.0f)
     {
@@ -1631,7 +1744,7 @@ void World::StepStatus(const int player_id, const Float delta_seconds)
 Bool World::CanMelee(const Player &player) const
 {
     return player.alive && !Helpless(player) && player.chickenTimer <= 0.0f && player.meleeCooldown <= 0.0f &&
-           player.power != PowerKind::MAW &&
+           player.power != PowerKind::MAW && !player.infected &&
            match.phase == MatchPhase::PLAYING;
 }
 
@@ -1790,7 +1903,8 @@ int World::DubstepTarget(const int shooter, const FVec3 &origin, const FVec3 &di
             continue;
         }
         const Float miss = math::GetLength(to - direction * along);
-        const Float allowed = std::max(0.9f, along * 0.07f);
+        // A fat beam: easy to keep on someone.
+        const Float allowed = std::max(1.8f, along * 0.16f);
         if (miss > allowed || miss / allowed >= best_miss || !arena.HasLineOfSight(origin, chest))
         {
             continue;
@@ -1935,6 +2049,43 @@ void World::StepProjectiles(const Float delta_seconds)
             continue;
         }
 
+        if (kind == ProjectileKind::PEEL && projectile.resting)
+        {
+            if (projectile.life <= 0.0f)
+            {
+                continue;
+            }
+            int slipper = -1;
+            for (int i = 0; projectile.age >= PEEL_ARM && i < MAX_PLAYERS && slipper < 0; ++i)
+            {
+                const Player &player = players[i];
+                if (!player.active || !player.alive || player.slipTimer > 0.0f ||
+                    (i == projectile.owner && projectile.age < PEEL_OWNER_SAFE))
+                {
+                    continue;
+                }
+                const FVec3 offset = player.move.position - projectile.position;
+                if (LengthXZ(offset) < PEEL_TRIGGER && offset.y > -0.4f && offset.y < 0.7f)
+                {
+                    slipper = i;
+                }
+            }
+            if (slipper >= 0)
+            {
+                // Skid on the way they were going (or facing, if they stood still).
+                const Player &victim = players[slipper];
+                FVec3 heading{victim.move.velocity.x, 0.0f, victim.move.velocity.z};
+                if (LengthXZ(heading) < 2.0f)
+                {
+                    heading = FVec3{std::sin(victim.yaw), 0.0f, std::cos(victim.yaw)};
+                }
+                Slip(slipper, projectile.owner, math::GetNormalized(heading));
+                continue;
+            }
+            survivors.push_back(projectile);
+            continue;
+        }
+
         if (kind == ProjectileKind::SINGULARITY && projectile.resting)
         {
             // An open black hole: collapses with a bang when its time is up.
@@ -1953,7 +2104,7 @@ void World::StepProjectiles(const Float delta_seconds)
         const Bool falls = kind == ProjectileKind::GRENADE || kind == ProjectileKind::MINE ||
                            kind == ProjectileKind::SINGULARITY || kind == ProjectileKind::ANVIL ||
                            kind == ProjectileKind::BOWLING || kind == ProjectileKind::BUDDY ||
-                           kind == ProjectileKind::JELLY;
+                           kind == ProjectileKind::JELLY || kind == ProjectileKind::PEEL || kind == ProjectileKind::VOMIT;
         if (projectile.resting)
         {
             if (projectile.life <= 0.0f)
@@ -1990,7 +2141,7 @@ void World::StepProjectiles(const Float delta_seconds)
         for (int i = 0; hits_players && distance > 0.0f && i < MAX_PLAYERS; ++i)
         {
             const Player &player = players[i];
-            const Bool owner_safe = kind != ProjectileKind::DISC || projectile.bounces == 0;
+            const Bool owner_safe = kind != ProjectileKind::PEEL || projectile.bounces == 0;
             if (!player.active || !player.alive || (i == projectile.owner && owner_safe))
             {
                 continue;
@@ -2307,20 +2458,53 @@ void World::StepProjectiles(const Float delta_seconds)
             continue;
         }
 
-        if (kind == ProjectileKind::DISC)
+        if (kind == ProjectileKind::VOMIT)
         {
+            const Bool hit = hit_arena || hit_player >= 0 || hit_monster >= 0;
+            if (!hit && projectile.life > 0.0f)
+            {
+                projectile.position = projectile.position + motion;
+                survivors.push_back(projectile);
+                continue;
+            }
+            // Splat: every survivor in the puddle is slowed to a crawl.
+            const FVec3 at = hit ? contact : projectile.position;
+            for (int i = 0; i < MAX_PLAYERS; ++i)
+            {
+                Player &player = players[i];
+                if (!player.active || !player.alive || player.infected)
+                {
+                    continue;
+                }
+                const FVec3 center = player.move.position + FVec3{0.0f, 0.9f, 0.0f};
+                if (i == hit_player ||
+                    (math::GetLength(center - at) < VOMIT_RADIUS &&
+                     arena.HasLineOfSight(at + normal * 0.3f, center)))
+                {
+                    player.slowTimer = VOMIT_SLOW_SECONDS;
+                }
+            }
+            GameEvent event;
+            event.type = EventType::BOUNCE;
+            event.b = static_cast<UInt8>(kind);
+            event.c = 3;
+            event.p0 = at;
+            event.p1 = normal;
+            EmitEvent(event);
+            continue;
+        }
+
+        if (kind == ProjectileKind::PEEL)
+        {
+            // A lobbed banana peel: whoever it smacks into slips at once; on a floor it lies in wait.
             if (hit_monster >= 0)
             {
-                hurt_monster(GetWeaponDef(WeaponId::RIPPER).damage);
+                hurt_monster(60);
                 continue;
             }
             if (hit_player >= 0)
             {
-                const WeaponDef &def = GetWeaponDef(WeaponId::RIPPER);
-                const Float multiplier = headshot ? def.headshotMultiplier : 1.0f;
-                ApplyImpulse(hit_player, direction * def.knockback);
-                Damage(hit_player, projectile.owner, static_cast<Int16>(static_cast<Float>(def.damage) * multiplier),
-                       DamageSource::RIPPER, headshot);
+                Slip(hit_player, projectile.owner, direction);
                 continue;
             }
             if (projectile.life <= 0.0f)
@@ -2329,26 +2513,26 @@ void World::StepProjectiles(const Float delta_seconds)
             }
             if (hit_arena)
             {
-                if (projectile.bounces >= DISC_MAX_BOUNCES)
-                {
-                    GameEvent event;
-                    event.type = EventType::BOUNCE;
-                    event.b = static_cast<UInt8>(kind);
-                    event.c = 1;
-                    event.p0 = contact;
-                    event.p1 = normal;
-                    EmitEvent(event);
-                    continue;
-                }
-                projectile.bounces = static_cast<UInt8>(projectile.bounces + 1);
-                projectile.velocity = projectile.velocity -
-                                      normal * (2.0f * math::GetDotProduct(projectile.velocity, normal));
-                projectile.position = contact + normal * 0.05f;
                 GameEvent event;
                 event.type = EventType::BOUNCE;
                 event.b = static_cast<UInt8>(kind);
                 event.p0 = contact;
                 event.p1 = normal;
+                if (normal.y > 0.6f)
+                {
+                    projectile.position = contact + normal * 0.03f;
+                    projectile.velocity = FVec3{};
+                    projectile.resting = true;
+                    projectile.age = 0.0f;
+                    projectile.life = PEEL_LIFETIME;
+                    event.c = 2;
+                    EmitEvent(event);
+                    survivors.push_back(projectile);
+                    continue;
+                }
+                // Off a wall it flops back down.
+                projectile.velocity = (projectile.velocity - normal * (2.0f * math::GetDotProduct(projectile.velocity, normal))) * 0.4f;
+                projectile.position = contact + normal * 0.05f;
                 EmitEvent(event);
                 survivors.push_back(projectile);
                 continue;
@@ -2626,6 +2810,27 @@ void World::Explode(const Projectile &projectile, const FVec3 &position)
     }
 }
 
+void World::Slip(const int victim, const int attacker, const FVec3 &heading)
+{
+    Player &player = players[victim];
+    if (!player.active || !player.alive || player.slipTimer > 0.0f)
+    {
+        return;
+    }
+    player.slipTimer = SLIP_SECONDS;
+    player.slipBy = static_cast<Int8>(attacker);
+    player.emote = Emote::NONE;
+    GameEvent event;
+    event.type = EventType::SLIP;
+    event.a = static_cast<UInt8>(victim);
+    event.b = static_cast<UInt8>(attacker);
+    event.p0 = player.move.position;
+    event.p1 = heading;
+    EmitEvent(event);
+    ApplyImpulse(victim, FVec3{heading.x * SLIP_SPEED, 3.5f, heading.z * SLIP_SPEED});
+    Damage(victim, attacker, SLIP_DAMAGE, DamageSource::PEEL, false);
+}
+
 void World::ApplyImpulse(const int player_id, const FVec3 &impulse)
 {
     Player &player = players[player_id];
@@ -2660,6 +2865,11 @@ void World::Damage(
 {
     Player &player = players[victim];
     if (!player.alive || match.phase != MatchPhase::PLAYING || amount <= 0)
+    {
+        return;
+    }
+    // No hurting your own side in Infected.
+    if (attacker >= 0 && attacker != victim && SameTeam(attacker, victim) && !IsHazard(source))
     {
         return;
     }
@@ -2728,9 +2938,18 @@ void World::Damage(
     }
 }
 
-void World::Kill(const int victim, const int attacker, const DamageSource source, const Bool headshot)
+void World::Kill(const int victim, int attacker, const DamageSource source, const Bool headshot)
 {
     Player &player = players[victim];
+    if (attacker >= 0 && attacker < MAX_PLAYERS && attacker != victim && SameTeam(attacker, victim))
+    {
+        // Teammates can't kill each other; knocked into a hazard by one, it's on you.
+        if (!IsHazard(source))
+        {
+            return;
+        }
+        attacker = -1;
+    }
     player.alive = false;
     player.deadTime = 0.0f;
     player.danceTimer = 0.0f;
@@ -2769,7 +2988,7 @@ void World::Kill(const int victim, const int attacker, const DamageSource source
     event.p1 = player.move.velocity;
     EmitEvent(event);
 
-    if (!suicide && players[attacker].frags >= settings.fragLimit)
+    if (!suicide && !InfectedMode() && players[attacker].frags >= settings.fragLimit)
     {
         match.phase = MatchPhase::ENDED;
         match.endTimer = MATCH_END_SECONDS;
@@ -2786,7 +3005,12 @@ void World::StepMatch(const Float delta_seconds)
     if (match.phase == MatchPhase::PLAYING)
     {
         match.timeRemaining -= delta_seconds;
-        if (match.timeRemaining <= 0.0f)
+        if (match.timeRemaining <= 0.0f && InfectedMode())
+        {
+            match.timeRemaining = 0.0f;
+            EndInfectedRound(true);
+        }
+        else if (match.timeRemaining <= 0.0f)
         {
             match.timeRemaining = 0.0f;
             int best = -1;
@@ -2816,6 +3040,11 @@ void World::StepMatch(const Float delta_seconds)
 
 Bool World::TryGivePickup(Player &player, const PickupKind kind)
 {
+    // Zombies only take health.
+    if (player.infected && kind != PickupKind::HEALTH && kind != PickupKind::MEGA_HEALTH)
+    {
+        return false;
+    }
     const auto give_ammo = [&player](const WeaponId weapon, const Int16 amount)
     {
         const int index = static_cast<int>(weapon);
@@ -2884,14 +3113,14 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
         return give_weapon(WeaponId::SCATTER);
     case PickupKind::WEAPON_DUBSTEP:
         return give_weapon(WeaponId::DUBSTEP);
-    case PickupKind::WEAPON_RIPPER:
-        return give_weapon(WeaponId::RIPPER);
+    case PickupKind::WEAPON_PEEL:
+        return give_weapon(WeaponId::PEEL);
     case PickupKind::AMMO_SCATTER:
         return give_ammo(WeaponId::SCATTER, GetWeaponDef(WeaponId::SCATTER).pickupAmmo);
     case PickupKind::AMMO_DUBSTEP:
         return give_ammo(WeaponId::DUBSTEP, GetWeaponDef(WeaponId::DUBSTEP).pickupAmmo);
-    case PickupKind::AMMO_RIPPER:
-        return give_ammo(WeaponId::RIPPER, GetWeaponDef(WeaponId::RIPPER).pickupAmmo);
+    case PickupKind::AMMO_PEEL:
+        return give_ammo(WeaponId::PEEL, GetWeaponDef(WeaponId::PEEL).pickupAmmo);
     case PickupKind::WEAPON_CRICKET:
         return give_weapon(WeaponId::CRICKET);
     case PickupKind::AMMO_CRICKET:
@@ -3490,15 +3719,21 @@ FVec3 World::PickSpawn(const int player_id, Float &yaw)
     for (int s = 0; s < static_cast<int>(arena.spawnPoints.size()); ++s)
     {
         const FVec3 &spawn = arena.spawnPoints[s].position;
-        Float nearest = 100.0f;
+        // Zombies come back as far from the survivors as the map allows.
+        const Bool zombie = InfectedMode() && players[player_id].infected;
+        Float nearest = zombie ? 1000.0f : 100.0f;
         for (int i = 0; i < MAX_PLAYERS; ++i)
         {
             const Player &player = players[i];
-            if (i == player_id || !player.active || !player.alive)
+            if (i == player_id || !player.active || !player.alive || (zombie && player.infected))
             {
                 continue;
             }
             nearest = std::min(nearest, math::GetLength(player.move.position - spawn));
+        }
+        if (zombie)
+        {
+            nearest *= 4.0f;
         }
         if (nearest < 1.5f)
         {

@@ -3,13 +3,6 @@
 
 namespace evo
 {
-namespace
-{
-FVec3 Mirror(const FVec3 &v, const Float sx, const Float sz)
-{
-    return {v.x * sx, v.y, v.z * sz};
-}
-} // namespace
 
 // A closed forge hall: a raised crucible in the middle, four furnaces, and a catwalk ring at
 // 5 m reached by stairs on the east and west and jump pads on the north and south.
@@ -204,8 +197,8 @@ void Arena::BuildFoundry()
         {PickupKind::WEAPON_SCATTER, {-22, 0, -20}},
         {PickupKind::WEAPON_DUBSTEP, {-22, 0, 20}},
         {PickupKind::WEAPON_DUBSTEP, {22, 0, -20}},
-        {PickupKind::WEAPON_RIPPER, {31, RING, -31}},
-        {PickupKind::WEAPON_RIPPER, {-31, RING, 31}},
+        {PickupKind::WEAPON_PEEL, {31, RING, -31}},
+        {PickupKind::WEAPON_PEEL, {-31, RING, 31}},
         {PickupKind::GRENADES, {16, 0, 0}},
         {PickupKind::GRENADES, {-16, 0, 0}},
         {PickupKind::MINES, {10, 0, 10}},
@@ -214,8 +207,8 @@ void Arena::BuildFoundry()
         {PickupKind::AMMO_SCATTER, {-31, RING, 0}},
         {PickupKind::AMMO_DUBSTEP, {0, 0.2f, 23.5f}},
         {PickupKind::AMMO_DUBSTEP, {0, 0.2f, -23.5f}},
-        {PickupKind::AMMO_RIPPER, {31, RING, -24}},
-        {PickupKind::AMMO_RIPPER, {-31, RING, 24}},
+        {PickupKind::AMMO_PEEL, {31, RING, -24}},
+        {PickupKind::AMMO_PEEL, {-31, RING, 24}},
         {PickupKind::WEAPON_CRICKET, {0, GANTRY, 0}},
         {PickupKind::AMMO_CRICKET, {20, GANTRY, 0}},
         {PickupKind::AMMO_CRICKET, {-20, GANTRY, 0}},
@@ -467,8 +460,8 @@ void Arena::BuildFrostspire()
         {PickupKind::WEAPON_SCATTER, {-12, 0, 4}},
         {PickupKind::WEAPON_DUBSTEP, {26, 0, 20.5f}},
         {PickupKind::WEAPON_DUBSTEP, {-26, 0, -20.5f}},
-        {PickupKind::WEAPON_RIPPER, {19, TOWER, 0}},
-        {PickupKind::WEAPON_RIPPER, {-19, TOWER, 0}},
+        {PickupKind::WEAPON_PEEL, {19, TOWER, 0}},
+        {PickupKind::WEAPON_PEEL, {-19, TOWER, 0}},
         {PickupKind::GRENADES, {0, 0, 25.5f}},
         {PickupKind::GRENADES, {0, 0, -25.5f}},
         {PickupKind::MINES, {34, 0, -12}},
@@ -477,8 +470,8 @@ void Arena::BuildFrostspire()
         {PickupKind::AMMO_SCATTER, {-26, 3, -13.5f}},
         {PickupKind::AMMO_DUBSTEP, {15.5f, 0.2f, 4}},
         {PickupKind::AMMO_DUBSTEP, {-15.5f, 0.2f, -4}},
-        {PickupKind::AMMO_RIPPER, {26, TOWER, 7.4f}},
-        {PickupKind::AMMO_RIPPER, {-26, TOWER, -7.4f}},
+        {PickupKind::AMMO_PEEL, {26, TOWER, 7.4f}},
+        {PickupKind::AMMO_PEEL, {-26, TOWER, -7.4f}},
         {PickupKind::WEAPON_CRICKET, {0, MONOLITH, 10}},
         {PickupKind::WEAPON_CRICKET, {0, MONOLITH, -10}},
         {PickupKind::AMMO_CRICKET, {36, 0, -6}},

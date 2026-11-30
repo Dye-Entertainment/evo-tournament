@@ -19,6 +19,7 @@ constexpr UInt8 FLAG_ALIVE = 1 << 0;
 constexpr UInt8 FLAG_BOT = 1 << 1;
 constexpr UInt8 FLAG_GROUND = 1 << 2;
 constexpr UInt8 FLAG_FIRING = 1 << 3;
+constexpr UInt8 FLAG_INFECTED = 1 << 4;
 
 std::vector<UInt8> SingleByte(const MessageType type)
 {
@@ -355,6 +356,7 @@ void Session::HostReceive(World &world, const int peer, const std::vector<UInt8>
         writer.I16(world.settings.fragLimit);
         writer.F32(world.settings.timeLimitSeconds);
         writer.U8(static_cast<UInt8>(world.settings.arena));
+        writer.U8(static_cast<UInt8>(world.settings.mode));
         transport->Send(peer, writer.data);
         transport->Send(peer, BuildRoster(world));
         transport->Send(peer, BuildSnapshot(world));
@@ -426,7 +428,7 @@ void Session::HostReceive(World &world, const int peer, const std::vector<UInt8>
             player.reloadTimer = 0.0f;
             player.ammo[weapon] = WeaponMagazine(player.weapon);
         }
-        const Float tolerance = GetWeaponDef(player.weapon).fireInterval * 0.35f;
+        const Float tolerance = (player.infected ? VOMIT_COOLDOWN : GetWeaponDef(player.weapon).fireInterval) * 0.35f;
         if (player.fireCooldown > tolerance)
         {
             return;
@@ -585,6 +587,7 @@ std::vector<UInt8> Session::BuildSnapshot(const World &world) const
         flags |= player.control == PlayerControl::BOT ? FLAG_BOT : 0;
         flags |= player.move.onGround ? FLAG_GROUND : 0;
         flags |= player.fireFlash > 0.0f ? FLAG_FIRING : 0;
+        flags |= player.infected ? FLAG_INFECTED : 0;
         writer.U8(static_cast<UInt8>(i));
         writer.U8(flags);
         writer.Vec3(player.move.position);
@@ -615,6 +618,8 @@ std::vector<UInt8> Session::BuildSnapshot(const World &world) const
         writer.U8(static_cast<UInt8>(std::clamp(player.floatTimer * 50.0f, 0.0f, 255.0f)));
         writer.U8(static_cast<UInt8>(std::clamp(player.shrinkTimer * 25.0f, 0.0f, 255.0f)));
         writer.U8(static_cast<UInt8>(std::clamp(player.freezeTimer * 50.0f, 0.0f, 255.0f)));
+        writer.U8(static_cast<UInt8>(std::clamp(player.slipTimer * 100.0f, 0.0f, 255.0f)));
+        writer.U8(static_cast<UInt8>(std::clamp(player.slowTimer * 50.0f, 0.0f, 255.0f)));
         writer.U8(player.warpCount);
         writer.U8(static_cast<UInt8>(std::clamp(player.chickenTimer * 25.0f, 0.0f, 255.0f)));
         writer.U8(static_cast<UInt8>(player.power));
@@ -790,7 +795,8 @@ void Session::ClientReceive(World &world, const std::vector<UInt8> &data)
         const Int16 frag_limit = reader.I16();
         const Float time_limit = reader.F32();
         const UInt8 arena = reader.U8();
-        if (reader.Failed() || id >= MAX_PLAYERS || arena >= ARENA_COUNT)
+        const UInt8 mode = reader.U8();
+        if (reader.Failed() || id >= MAX_PLAYERS || arena >= ARENA_COUNT || mode >= GAME_MODE_COUNT)
         {
             return;
         }
@@ -799,6 +805,7 @@ void Session::ClientReceive(World &world, const std::vector<UInt8> &data)
             // The host picks the level.
             MatchSettings settings = world.settings;
             settings.arena = static_cast<ArenaId>(arena);
+            settings.mode = static_cast<GameMode>(mode);
             world.Initialize(settings);
             localPlayer = id;
             world.settings.fragLimit = frag_limit;
@@ -1022,6 +1029,8 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
         const Float floating = static_cast<Float>(reader.U8()) / 50.0f;
         const Float shrink = static_cast<Float>(reader.U8()) / 25.0f;
         const Float freeze = static_cast<Float>(reader.U8()) / 50.0f;
+        const Float slip = static_cast<Float>(reader.U8()) / 100.0f;
+        const Float slow = static_cast<Float>(reader.U8()) / 50.0f;
         const UInt8 warp_count = reader.U8();
         const Float chicken = static_cast<Float>(reader.U8()) / 25.0f;
         const auto power = static_cast<PowerKind>(reader.U8() % static_cast<int>(PowerKind::COUNT));
@@ -1107,7 +1116,10 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
             sync(player.floatTimer, floating);
             sync(player.shrinkTimer, shrink);
             sync(player.freezeTimer, freeze);
+            sync(player.slipTimer, slip);
+            sync(player.slowTimer, slow);
             sync(player.chickenTimer, chicken);
+            player.infected = (flags & FLAG_INFECTED) != 0;
             sync(player.powerTimer, power_time);
             player.power = alive && power_time > 0.0f ? power : PowerKind::NONE;
             if (freeze > 0.0f)
@@ -1156,6 +1168,9 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
         player.floatTimer = floating;
         player.shrinkTimer = shrink;
         player.freezeTimer = freeze;
+        player.slipTimer = slip;
+        player.slowTimer = slow;
+        player.infected = (flags & FLAG_INFECTED) != 0;
         player.chickenTimer = chicken;
         player.power = power;
         player.powerTimer = power_time;

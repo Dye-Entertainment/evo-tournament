@@ -25,8 +25,10 @@ constexpr int MAX_ACTIVE_MINES = 3;
 // Dubstep Gun: hold the beam on someone this long without a break and they start dancing.
 constexpr Float DUBSTEP_LOCK_SECONDS = 1.1f;
 // A gap longer than this between beam ticks breaks the lock.
-constexpr Float DUBSTEP_LOCK_GAP = 0.3f;
+constexpr Float DUBSTEP_LOCK_GAP = 0.45f;
 constexpr Float DUBSTEP_RANGE = 45.0f;
+// How long a banana peel slip leaves you helpless.
+constexpr Float SLIP_SECONDS = 1.4f;
 // Pause after a completed lock before the gun can lock again.
 constexpr Float DUBSTEP_RECHARGE = 1.0f;
 // Cricket: the shooter is thrown back this hard.
@@ -72,7 +74,8 @@ enum class WeaponId : UInt8
     RAIL,
     SCATTER,
     DUBSTEP,
-    RIPPER,
+    // Banana Peel Mortar (replaced the Ripper disc launcher).
+    PEEL,
     CRICKET,
     GRAV,
     SHRINK,
@@ -116,8 +119,8 @@ enum class ProjectileKind : UInt8
     // Thrown by hand: bounces, bursts when its fuse runs out.
     GRENADE,
     MINE,
-    // Ripper disc: ricochets off walls.
-    DISC,
+    // Banana peel: lobbed; lies where it lands, and whoever steps on it slips and skids helplessly.
+    PEEL,
     // Cricket pellet: tiny, fast, and bursts with enormous knockback.
     CRICKET,
     // Grav Lifter orb: bursts into a field that sets everyone in it floating.
@@ -140,6 +143,8 @@ enum class ProjectileKind : UInt8
     BUDDY,
     // Thumper Cannon's jelly cube: bursts with a crushing shockwave every time it lands.
     JELLY,
+    // A zombie's projectile vomit: splatters and slows survivors.
+    VOMIT,
     COUNT
 };
 
@@ -175,7 +180,8 @@ enum class DamageSource : UInt8
     RAIL,
     SCATTER,
     DUBSTEP,
-    RIPPER,
+    // Banana Peel Mortar (replaced the Ripper disc launcher).
+    PEEL,
     CRICKET,
     GRAV,
     SHRINK,
@@ -211,6 +217,8 @@ enum class DamageSource : UInt8
     LASER,
     DEVOUR,
     METEOR,
+    // Not damage: a kill-feed line for someone turned in Infected.
+    INFECTED,
     COUNT
 };
 
@@ -375,6 +383,13 @@ struct Player
     // Shrink Ray and Freeze Ray.
     Float shrinkTimer = 0.0f;
     Float freezeTimer = 0.0f;
+    // Slipped on a banana peel: skidding helplessly on your back. Host: who left the peel.
+    Float slipTimer = 0.0f;
+    Int8 slipBy = -1;
+    // Infected mode: hit by zombie vomit, you're slowed to a crawl.
+    Float slowTimer = 0.0f;
+    // Infected mode: a zombie (no guns; converts survivors by touch and vomits).
+    Bool infected = false;
     // Singularity core damage ticks.
     Float coreTick = 0.0f;
     // Poultry Ray: a harmless chicken until this runs out.
@@ -476,7 +491,15 @@ enum class EventType : UInt8
     // A charged monster gun goes off: a = player, b = WeaponId, p0 = from, p1 = to
     RELEASE,
     // a = player, b = 0 for a Titan stomp, 1 for a Rampage hit, 2 swallowed whole; p0 = where
-    CONTACT
+    CONTACT,
+    // Slipped on a banana: a = player, b = who left the peel, p0 = where, p1 = skid direction
+    SLIP,
+    // Infected mode: a = the new zombie, b = who infected them (255: patient zero), p0 = where
+    INFECT,
+    // A zombie vomits: a = player, p0 = mouth, p1 = direction
+    VOMIT,
+    // Infected mode round over: a = 1 if the survivors held out, 0 if everyone was infected
+    ROUND
 };
 
 enum class StatusKind : UInt8
@@ -646,8 +669,37 @@ enum class MatchPhase : UInt8
     ENDED
 };
 
+// Free-for-all deathmatch, or Infected: one player turns into a zombie who converts the
+// survivors by touch; survivors win by lasting out the round.
+enum class GameMode : UInt8
+{
+    FREE_FOR_ALL,
+    INFECTED,
+    COUNT
+};
+
+constexpr int GAME_MODE_COUNT = static_cast<int>(GameMode::COUNT);
+
+[[nodiscard]]
+const Char *GameModeName(GameMode mode);
+[[nodiscard]]
+const Char *GameModeDescription(GameMode mode);
+
+constexpr Float INFECTED_ROUND_SECONDS = 240.0f;
+// Until patient zero turns, everyone is a survivor.
+constexpr Float OUTBREAK_DELAY = 8.0f;
+constexpr Int16 INFECTED_HEALTH = 150;
+constexpr Float INFECTED_SPEED = 1.15f;
+constexpr Float INFECT_REACH = 1.25f;
+constexpr Float ZOMBIE_RESPAWN = 4.0f;
+constexpr Float VOMIT_COOLDOWN = 2.5f;
+constexpr Float VOMIT_SPEED = 21.0f;
+constexpr Float VOMIT_RADIUS = 3.5f;
+constexpr Float VOMIT_SLOW_SECONDS = 2.0f;
+
 struct MatchSettings
 {
+    GameMode mode = GameMode::FREE_FOR_ALL;
     Int16 fragLimit = 15;
     Float timeLimitSeconds = 480.0f;
     int botCount = 4;
@@ -661,6 +713,9 @@ struct MatchState
     Float timeRemaining = 480.0f;
     Float endTimer = 0.0f;
     int winner = -1;
+    // Infected: seconds until patient zero turns, and how the last round ended.
+    Float outbreakTimer = OUTBREAK_DELAY;
+    Bool survivorsWon = false;
 };
 
 struct FireRequest
@@ -795,6 +850,22 @@ class World final
 
     // Gives `player` what a pickup holds; false if they can't take it right now.
     Bool TryGivePickup(Player &player, PickupKind kind);
+    void Damage(int victim, int attacker, Int16 amount, DamageSource source, Bool headshot);
+    void Kill(int victim, int attacker, DamageSource source, Bool headshot);
+    // A banana peel takes `victim`'s feet out from under them: they skid along `heading`.
+    void Slip(int victim, int attacker, const FVec3 &heading);
+    // Infected mode: zombies and survivors are teams; they can't hurt their own side.
+    [[nodiscard]]
+    Bool InfectedMode() const
+    {
+        return settings.mode == GameMode::INFECTED;
+    }
+    [[nodiscard]]
+    Bool SameTeam(int a, int b) const;
+    // Turns `victim` into a zombie where they stand (`by` gets the frag; -1 for patient zero).
+    void Infect(int victim, int by);
+    void StepInfected(Float delta_seconds);
+    void EndInfectedRound(Bool survivors_won);
 
   private:
     void StepPlayers(Float delta_seconds, const MoveInput &local_input, const FireRequest &local_fire);
@@ -862,9 +933,7 @@ class World final
     // The dance is over: the dancer goes off like a bomb.
     void FinishDance(int dancer);
     UInt16 SpawnProjectile(int owner, ProjectileKind kind, const FVec3 &position, const FVec3 &velocity, Float life);
-    void Damage(int victim, int attacker, Int16 amount, DamageSource source, Bool headshot);
     void ApplyImpulse(int player_id, const FVec3 &impulse);
-    void Kill(int victim, int attacker, DamageSource source, Bool headshot);
     [[nodiscard]]
     FVec3 PickSpawn(int player_id, Float &yaw);
 };

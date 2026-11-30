@@ -20,10 +20,10 @@ enum class PickupKind : UInt8
     AMMO_RAIL,
     WEAPON_SCATTER,
     WEAPON_DUBSTEP,
-    WEAPON_RIPPER,
+    WEAPON_PEEL,
     AMMO_SCATTER,
     AMMO_DUBSTEP,
-    AMMO_RIPPER,
+    AMMO_PEEL,
     GRENADES,
     MINES,
     WEAPON_CRICKET,
@@ -63,7 +63,7 @@ inline Bool IsPowerPickup(const PickupKind kind)
 inline Bool IsAmmoPickup(const PickupKind kind)
 {
     return kind == PickupKind::AMMO_RIFLE || kind == PickupKind::AMMO_NOVA || kind == PickupKind::AMMO_RAIL ||
-           kind == PickupKind::AMMO_SCATTER || kind == PickupKind::AMMO_DUBSTEP || kind == PickupKind::AMMO_RIPPER ||
+           kind == PickupKind::AMMO_SCATTER || kind == PickupKind::AMMO_DUBSTEP || kind == PickupKind::AMMO_PEEL ||
            kind == PickupKind::AMMO_CRICKET;
 }
 
@@ -79,6 +79,8 @@ enum class ArenaId : UInt8
     BASTION,
     FOUNDRY,
     FROSTSPIRE,
+    // A big walled town: room to run in Infected.
+    QUARANTINE,
     COUNT
 };
 
@@ -208,6 +210,12 @@ Float SpikeExtension(const Hazard &hazard, Float time);
 [[nodiscard]]
 FVec3 MawBiteCenter(const FVec3 &head, Float yaw);
 
+// Mirrors a design-space point across the x and/or z axis (signs of +-1).
+inline FVec3 Mirror(const FVec3 &v, const Float sx, const Float sz)
+{
+    return {v.x * sx, v.y, v.z * sz};
+}
+
 struct RayHit
 {
     Float distance = 0.0f;
@@ -255,6 +263,7 @@ class Arena final
     void BuildBastion();
     void BuildFoundry();
     void BuildFrostspire();
+    void BuildQuarantine();
     void AddBox(const FVec3 &min, const FVec3 &max, const FVec3 &color, Float grid = 1.0f);
     void AddGlow(const FVec3 &min, const FVec3 &max, const FVec3 &color);
     // Stairs of 0.5 m steps along x (or z) that end at `top_edge` and climb in `direction` (+1 or -1).

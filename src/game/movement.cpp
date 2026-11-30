@@ -57,7 +57,7 @@ void Accelerate(FVec3 &velocity, const FVec3 &wish_direction, const Float wish_s
     velocity.z += wish_direction.z * accel_speed;
 }
 
-void ApplyFriction(FVec3 &velocity, const Float delta_seconds)
+void ApplyFriction(FVec3 &velocity, const Float delta_seconds, const Float scale)
 {
     const Float speed = LengthXZ(velocity);
     if (speed < 0.01f)
@@ -67,7 +67,7 @@ void ApplyFriction(FVec3 &velocity, const Float delta_seconds)
         return;
     }
     const Float control = std::max(speed, STOP_SPEED);
-    const Float new_speed = std::max(0.0f, speed - control * FRICTION * delta_seconds);
+    const Float new_speed = std::max(0.0f, speed - control * FRICTION * scale * delta_seconds);
     const Float ratio = new_speed / speed;
     velocity.x *= ratio;
     velocity.z *= ratio;
@@ -299,7 +299,7 @@ void StepMovement(
     {
         state.wallRunning = false;
         state.lastWallNormal = FVec3{0.0f, 0.0f, 0.0f};
-        ApplyFriction(state.velocity, delta_seconds);
+        ApplyFriction(state.velocity, delta_seconds, input.friction);
         if (input.dodge != DodgeDirection::NONE && state.dodgeCooldown <= 0.0f)
         {
             const FVec3 dodge = DodgeVector(input.dodge, input.yaw);

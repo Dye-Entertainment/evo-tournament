@@ -940,6 +940,62 @@ def crate():
     return [envelope(i, n, attack=0.001, curve=9) * (0.8 * o.sine(sweep(160, 70, i, n)) + 0.7 * lp(noise())) for i in range(n)]
 
 
+def peel_fire():
+    # A hollow cartoon "thoomp" out of a tube, with a little rising pop.
+    n = samples(0.32)
+    o, o2, lp = Osc(), Osc(), LowPass(1200)
+    out = []
+    for i in range(n):
+        t = i / n
+        thump = math.exp(-14 * t) * o.sine(sweep(160, 70, i, n))
+        pop = math.exp(-9 * t) * o2.sine(sweep(500, 1100, i, n)) * 0.45
+        out.append(thump + pop + 0.25 * math.exp(-30 * t) * lp(noise()))
+    return out
+
+
+def slip():
+    # A slide-whistle zip upward, then a flat thud on the floor.
+    out = []
+    o = Osc()
+    n = samples(0.38)
+    for i in range(n):
+        t = i / n
+        out.append(math.sin(math.pi * min(1.0, t * 1.3)) * o.sine(500 + 1500 * t * t + 30 * math.sin(i * 0.004)))
+    lp, o2 = LowPass(300), Osc()
+    n = samples(0.32)
+    for i in range(n):
+        t = i / n
+        out.append(math.exp(-11 * t) * (0.9 * o2.sine(sweep(110, 45, i, n)) + 0.8 * lp(noise())))
+    return out
+
+
+def vomit():
+    # A wet, gurgling "bleuargh".
+    n = samples(0.75)
+    o, o2, lp, lp2 = Osc(), Osc(), LowPass(900), LowPass(500)
+    out = []
+    for i in range(n):
+        t = i / n
+        lp.set(400 + 900 * math.sin(math.pi * t))
+        gurgle = 1 + 0.5 * math.sin(2 * math.pi * 23 * i / RATE)
+        voice = o.saw(sweep(170, 95, i, n) * gurgle) * 0.5 + 0.3 * o2.sine(sweep(90, 60, i, n))
+        out.append(math.sin(math.pi * min(1.0, t * 4)) * math.exp(-1.2 * t) * (lp(voice) + 0.7 * lp2(noise()) * gurgle))
+    return out
+
+
+def groan():
+    # A low zombie moan.
+    n = samples(1.0)
+    o, o2, lp = Osc(), Osc(), LowPass(700)
+    out = []
+    for i in range(n):
+        t = i / n
+        f = 105 + 25 * math.sin(math.pi * t) - 20 * t
+        lp.set(300 + 500 * math.sin(math.pi * t))
+        out.append(math.sin(math.pi * t) ** 0.7 * lp(o.saw(f) * 0.6 + o2.saw(f * 1.5) * 0.3 + 0.15 * noise()))
+    return out
+
+
 SOUNDS = {
     "rifle": (rifle, 0.55),
     "nova_fire": (nova_fire, 0.8),
@@ -1011,6 +1067,10 @@ SOUNDS = {
     "powerup": (powerup, 0.7),
     "gulp": (gulp, 0.8),
     "crate": (crate, 0.6),
+    "peel_fire": (peel_fire, 0.75),
+    "slip": (slip, 0.7),
+    "vomit": (vomit, 0.85),
+    "groan": (groan, 0.8),
 }
 
 if __name__ == "__main__":

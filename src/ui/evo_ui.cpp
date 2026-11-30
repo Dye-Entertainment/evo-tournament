@@ -125,6 +125,8 @@ Bool EvoUi::Initialize(const std::string &ui_dir)
     display("skillName", &s.skillName);
     display("arena", &s.arena);
     display("arenaDescription", &s.arenaDescription);
+    display("mode", &s.mode);
+    display("modeDescription", &s.modeDescription);
     display("roomCodes", &s.roomCodes);
     display("onlineHelp", &s.onlineHelp);
     display("connectStatus", &s.connectStatus);
@@ -161,6 +163,8 @@ Bool EvoUi::Initialize(const std::string &ui_dir)
     display("timer", &s.timer);
     display("timerLow", &s.timerLow);
     display("matchFragLimit", &s.matchFragLimit);
+    display("matchLine", &s.matchLine);
+    display("matchLineColor", &s.matchLineColor);
     display("hasRank", &s.hasRank);
     display("rank", &s.rank);
     display("rankFirst", &s.rankFirst);

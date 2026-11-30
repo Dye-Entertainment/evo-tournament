@@ -304,6 +304,8 @@ int ValidateMechanics()
         player.freezeTimer = 0.0f;
         player.shrinkTimer = 0.0f;
         player.floatTimer = 0.0f;
+        player.slipTimer = 0.0f;
+        player.slowTimer = 0.0f;
         player.meleeCooldown = 0.0f;
         player.chickenTimer = 0.0f;
         player.power = PowerKind::NONE;
@@ -761,6 +763,233 @@ int ValidateMechanics()
         }
         check(maws_out() <= 1, "never more than one maw out");
     }
+
+    std::printf("== banana peel mortar\n");
+    reset();
+    {
+        // Lob one at the floor in front of us: it stays there.
+        Player &shooter = world.players[a];
+        shooter.weapon = WeaponId::PEEL;
+        shooter.hasWeapon[static_cast<int>(WeaponId::PEEL)] = true;
+        shooter.ammo[static_cast<int>(WeaponId::PEEL)] = 6;
+        world.players[b].move.position = spot + FVec3{20.0f, 0.0f, 20.0f};
+        world.HostFire(a, World::PlayerEye(shooter), math::GetNormalized(FVec3{0.0f, -0.6f, 1.0f}), 1);
+        tick(1.5f);
+        const Projectile *peel = nullptr;
+        for (const Projectile &projectile : world.projectiles)
+        {
+            peel = projectile.kind == ProjectileKind::PEEL ? &projectile : peel;
+        }
+        check(peel != nullptr && peel->resting, "a peel lands and lies on the floor");
+        if (peel != nullptr)
+        {
+            const FVec3 at = peel->position;
+            place(b, at + FVec3{0.0f, 0.0f, -1.5f});
+            world.players[b].move.velocity = FVec3{0.0f, 0.0f, 6.0f};
+            static_cast<void>(world.TakeNewEvents());
+            for (int f = 0; f < 20; ++f)
+            {
+                MoveInput walk;
+                walk.forward = 1.0f;
+                world.players[b].move.velocity.z = std::max(world.players[b].move.velocity.z, 6.0f);
+                world.HostTick(STEP, MoveInput{}, FireRequest{});
+            }
+            const Player &victim = world.players[b];
+            check(victim.slipTimer > 0.0f && victim.health < 100 && LengthXZ(victim.move.velocity) > 8.0f,
+                  "stepping on it slips you, hurts, and sends you skidding");
+            Bool consumed = true;
+            for (const Projectile &projectile : world.projectiles)
+            {
+                consumed &= projectile.kind != ProjectileKind::PEEL;
+            }
+            check(consumed && !world.CanFire(victim), "the peel is used up; you can't shoot while you slip");
+        }
+        // A skidding player bowls over whoever they slide into.
+        reset();
+        Player &slider = world.players[b];
+        slider.slipTimer = 0.0f;
+        place(a, spot + FVec3{0.0f, 0.0f, 3.0f});
+        world.players[a].slipTimer = 0.0f;
+        world.Slip(b, a, FVec3{0.0f, 0.0f, -1.0f});
+        place(a, slider.move.position + FVec3{0.0f, 0.0f, -2.5f});
+        tick(0.4f);
+        check(world.players[a].slipTimer > 0.0f, "skidding into someone knocks them over too");
+    }
+
+    std::printf("== dubstep beam\n");
+    reset();
+    {
+        // Two metres off to the side at fifteen metres still counts.
+        place(b, spot + FVec3{2.0f, 0.0f, 15.0f});
+        const FVec3 eye = World::PlayerEye(world.players[a]);
+        check(world.DubstepTarget(a, eye, FVec3{0.0f, 0.0f, 1.0f}) == b, "the dubstep beam is wide and forgiving");
+    }
+    return failures;
+}
+
+int ValidateInfected()
+{
+    std::printf("== infected\n");
+    int failures = 0;
+    const auto check = [&failures](const Bool ok, const Char *what)
+    {
+        std::printf("  %-34s %s\n", what, ok ? "ok" : "FAILED");
+        failures += ok ? 0 : 1;
+    };
+    constexpr Float STEP = 1.0f / 60.0f;
+    World world;
+    MatchSettings settings;
+    settings.mode = GameMode::INFECTED;
+    settings.arena = ArenaId::QUARANTINE;
+    world.Initialize(settings);
+    const int a = world.AddPlayer("A", PlayerControl::LOCAL, -1);
+    const int b = world.AddPlayer("B", PlayerControl::LOCAL, -1);
+    const int c = world.AddPlayer("C", PlayerControl::LOCAL, -1);
+    const auto tick = [&](const Float seconds)
+    {
+        for (int f = 0; f < static_cast<int>(seconds * 60.0f); ++f)
+        {
+            world.HostTick(STEP, MoveInput{}, FireRequest{});
+        }
+    };
+    world.monsters.clear();
+    tick(1.0f);
+    int infected = 0;
+    for (const Player &player : world.players)
+    {
+        infected += player.active && player.infected ? 1 : 0;
+    }
+    check(infected == 0, "nobody turns at first");
+    tick(OUTBREAK_DELAY + 0.5f);
+    int zombie = -1;
+    infected = 0;
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        if (world.players[i].active && world.players[i].infected)
+        {
+            ++infected;
+            zombie = i;
+        }
+    }
+    check(infected == 1, "then one player is patient zero");
+    if (zombie < 0)
+    {
+        return failures;
+    }
+    const int s1 = zombie == a ? b : a;
+    const int s2 = zombie == c ? b : c;
+    Player &z = world.players[zombie];
+    z.fireCooldown = 0.0f;
+    check(!z.hasWeapon[static_cast<int>(WeaponId::RIFLE)] && z.health == INFECTED_HEALTH && world.CanFire(z) &&
+              !world.CanThrow(z, false) && !world.CanMelee(z),
+          "a zombie has no guns, only vomit");
+    check(!world.TryGivePickup(z, PickupKind::WEAPON_RAIL) && !world.TryGivePickup(z, PickupKind::POWER_TITAN),
+          "zombies can't pick up guns or powers");
+    const auto place = [&](const int id, const FVec3 &at)
+    {
+        Player &player = world.players[id];
+        if (!player.alive)
+        {
+            world.HostRespawn(id);
+        }
+        player.move = MoveState{};
+        player.move.position = at;
+        player.move.onGround = true;
+    };
+    const FVec3 street{0.0f, 0.0f, 40.0f};
+    place(zombie, street);
+    place(s1, street + FVec3{0.0f, 0.0f, 12.0f});
+    place(s2, street + FVec3{-30.0f, 0.0f, 0.0f});
+    world.players[s1].health = 100;
+    // Survivors can't hurt each other; they can hurt the zombie.
+    world.Damage(s2, s1, 50, DamageSource::RIFLE, false);
+    world.Damage(zombie, s1, 50, DamageSource::RIFLE, false);
+    check(world.players[s2].health == 100 && z.health == INFECTED_HEALTH - 50, "no friendly fire between survivors");
+    // Vomit at a survivor: they're slowed.
+    z.fireCooldown = 0.0f;
+    const FVec3 mouth = World::PlayerEye(z);
+    world.HostFire(zombie, mouth, math::GetNormalized(world.players[s1].move.position + FVec3{0.0f, 0.2f, 0.0f} - mouth), 1);
+    tick(1.0f);
+    check(world.players[s1].slowTimer > 0.0f && world.players[s1].health == 100, "vomit slows survivors, doesn't hurt");
+    const MoveInput slowed = world.StatusMove(world.players[s1], MoveInput{});
+    check(slowed.speedScale < 0.6f && world.StatusMove(z, MoveInput{}).speedScale > 1.1f,
+          "zombies are fast, vomit makes you slow");
+    // One touch turns them.
+    place(s1, z.move.position + FVec3{0.8f, 0.0f, 0.0f});
+    const Int16 frags = z.frags;
+    tick(0.1f);
+    check(world.players[s1].infected && world.players[s1].alive && z.frags == frags + 1,
+          "a zombie's touch turns a survivor");
+    // A zombie dies to bullets and comes back far from the survivors.
+    world.Kill(s1, s2, DamageSource::RIFLE, false);
+    world.players[s1].wantsRespawn = true;
+    tick(ZOMBIE_RESPAWN + 1.0f);
+    const Float away = math::GetLength(world.players[s1].move.position - world.players[s2].move.position);
+    check(world.players[s1].alive && world.players[s1].infected && away > 50.0f,
+          "zombies respawn far from survivors");
+    // Last survivor turned: the zombies win the round.
+    place(s2, z.move.position + FVec3{0.0f, 0.0f, 0.8f});
+    tick(0.1f);
+    check(world.match.phase == MatchPhase::ENDED && !world.match.survivorsWon, "everyone infected ends the round");
+    tick(11.0f);
+    int still = 0;
+    for (const Player &player : world.players)
+    {
+        still += player.active && player.infected ? 1 : 0;
+    }
+    check(world.match.phase == MatchPhase::PLAYING && still == 0, "a new round starts clean");
+    // Holding out to the end: the survivors win.
+    tick(OUTBREAK_DELAY + 0.5f);
+    world.match.timeRemaining = 0.05f;
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        if (world.players[i].active && !world.players[i].infected)
+        {
+            place(i, FVec3{48.0f * (i == a ? 1.0f : -1.0f), 0.0f, 0.0f});
+        }
+    }
+    tick(0.2f);
+    check(world.match.phase == MatchPhase::ENDED && world.match.survivorsWon, "surviving the clock wins the round");
+
+    // Bots playing it on Quarantine: the infection spreads.
+    World sim;
+    settings.botCount = 8;
+    settings.botSkill = 0.6f;
+    sim.Initialize(settings);
+    for (int i = 0; i < settings.botCount; ++i)
+    {
+        sim.AddPlayer(BotName(i), PlayerControl::BOT, -1);
+    }
+    int conversions = 0;
+    int vomits = 0;
+    int rounds = 0;
+    int survivor_wins = 0;
+    Float round_time = 0.0f;
+    int zombie_kills = 0;
+    int survivor_deaths = 0;
+    for (int f = 0; f < 60 * 600; ++f)
+    {
+        sim.HostTick(STEP, MoveInput{}, FireRequest{});
+        for (const GameEvent &event : sim.TakeNewEvents())
+        {
+            conversions += event.type == EventType::INFECT && event.b != 255 ? 1 : 0;
+            if (event.type == EventType::KILL && event.b < MAX_PLAYERS)
+            {
+                (sim.players[event.b].infected ? zombie_kills : survivor_deaths) += 1;
+            }
+            vomits += event.type == EventType::VOMIT ? 1 : 0;
+            if (event.type == EventType::ROUND)
+            {
+                ++rounds;
+                survivor_wins += event.a;
+                round_time += INFECTED_ROUND_SECONDS - sim.match.timeRemaining;
+            }
+        }
+    }
+    std::printf("  10 minutes of bots: %d turned by touch, %d vomits, %d rounds (%d won by survivors, %.0f s each)\n",
+                conversions, vomits, rounds, survivor_wins, rounds > 0 ? round_time / static_cast<Float>(rounds) : 0.0f);
+    std::printf("  zombies killed %d, survivors died %d\n", zombie_kills, survivor_deaths);
+    check(conversions >= 5 && vomits >= 10 && rounds >= 1, "bots spread the infection");
     return failures;
 }
 
@@ -1042,6 +1271,7 @@ int RunSelfTest()
     int failures = ValidateSounds();
     failures += ValidateWallRun();
     failures += ValidateMechanics();
+    failures += ValidateInfected();
     for (int arena = 0; arena < ARENA_COUNT; ++arena)
     {
         const int arena_failures = SimulateArena(static_cast<ArenaId>(arena));
