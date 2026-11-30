@@ -1,0 +1,152 @@
+diff --git a/src/backend/fastgltf/resource/readers/gltf/fastgltf_mesh_loader.h b/src/backend/fastgltf/resource/readers/gltf/fastgltf_mesh_loader.h
+index e86999b..02b8587 100644
+--- a/src/backend/fastgltf/resource/readers/gltf/fastgltf_mesh_loader.h
++++ b/src/backend/fastgltf/resource/readers/gltf/fastgltf_mesh_loader.h
+@@ -14,42 +14,40 @@ void LoadMesh(const fastgltf::Mesh &mesh, const fastgltf::Asset &asset, LoadedDa
+ 
+         for (auto &attribute : it->attributes)
+         {
+-            if (attribute.name == "POSITION")
+-            {
+-                layout += {
+-                    VertexAttribute{VertexAttribute::Semantic::Position, VertexAttribute::Type::Float3}
+-                };
+-            }
+-            else if (attribute.name == "TEXCOORD_0")
+-            {
+-                layout +=
+-                    {VertexAttribute{VertexAttribute::Semantic::UV,  VertexAttribute::Type::Float2}};
+-            }
+-            else if (attribute.name == "NORMAL")
+-            {
+-                layout +=
+-                    {VertexAttribute{VertexAttribute::Semantic::Normal,  VertexAttribute::Type::Float3}};
+-            }
+-            else if (attribute.name == "JOINTS_0")
+-            {
+-                layout +=
+-                    {VertexAttribute{VertexAttribute::Semantic::BoneIds,  VertexAttribute::Type::Int4}};
+-            }
+-            else if (attribute.name == "WEIGHTS_0")
+-            {
+-                layout +=
+-                    VertexAttribute{ VertexAttribute::Semantic::Weights,  VertexAttribute::Type::Float4};
+-            }
+-            else if (attribute.name == "TANGENT")
+-            {
+-                layout +=
+-                    VertexAttribute{ VertexAttribute::Semantic::Tangent,  VertexAttribute::Type::Float4};
+-            }
+-            else
++            if (attribute.name != "POSITION" && attribute.name != "NORMAL" && attribute.name != "TEXCOORD_0" &&
++                attribute.name != "JOINTS_0" && attribute.name != "WEIGHTS_0" && attribute.name != "TANGENT")
+             {
+                 LOGERROR("NOT SUPPORTED ATTRIBUTE %s", attribute.name.c_str());
+             }
+         }
++        // The layout, and so each attribute's shader location, follows this fixed order rather than
++        // the order the file lists the attributes in: the shaders expect position at 0, normal at 1,
++        // UV at 2, bone ids at 3 and weights at 4.
++        const auto has = [&](const Char *name) { return it->findAttribute(name) != it->attributes.end(); };
++        if (has("POSITION"))
++        {
++            layout += VertexAttribute{VertexAttribute::Semantic::Position, VertexAttribute::Type::Float3};
++        }
++        if (has("NORMAL"))
++        {
++            layout += VertexAttribute{VertexAttribute::Semantic::Normal, VertexAttribute::Type::Float3};
++        }
++        if (has("TEXCOORD_0"))
++        {
++            layout += VertexAttribute{VertexAttribute::Semantic::UV, VertexAttribute::Type::Float2};
++        }
++        if (has("JOINTS_0"))
++        {
++            layout += VertexAttribute{VertexAttribute::Semantic::BoneIds, VertexAttribute::Type::Int4};
++        }
++        if (has("WEIGHTS_0"))
++        {
++            layout += VertexAttribute{VertexAttribute::Semantic::Weights, VertexAttribute::Type::Float4};
++        }
++        if (has("TANGENT"))
++        {
++            layout += VertexAttribute{VertexAttribute::Semantic::Tangent, VertexAttribute::Type::Float4};
++        }
+ 
+         auto *positionIt = it->findAttribute("POSITION");
+         auto &positionAccessor = asset.accessors[positionIt->accessorIndex];
+diff --git a/src/backend/fastgltf/resource/readers/gltf/gltf_reader.cpp b/src/backend/fastgltf/resource/readers/gltf/gltf_reader.cpp
+index e028322..7fcbd6e 100644
+--- a/src/backend/fastgltf/resource/readers/gltf/gltf_reader.cpp
++++ b/src/backend/fastgltf/resource/readers/gltf/gltf_reader.cpp
+@@ -29,6 +29,7 @@
+ #include <fastgltf/core.hpp>
+ #include <fastgltf/tools.hpp>
+ #include <fastgltf/types.hpp>
++#include <cstring>
+ #include <set>
+ #include "compiled/warning_on.h"
+ 
+@@ -145,7 +146,10 @@ ecs::Scene *resource::GLTFReader::ReadFromMemory(
+             );
+             primitiveTransform->localScale = FVec3{trs->scale.x(), trs->scale.y(), trs->scale.z()};
+         }
+-        strcpy(scene->Assign<ecs::components::Name>(entity)->name, node.name.c_str());
++        // Names longer than the component holds are cut short rather than overrunning it.
++        auto *name_component = scene->Assign<ecs::components::Name>(entity);
++        std::strncpy(name_component->name, node.name.c_str(), sizeof(name_component->name) - 1);
++        name_component->name[sizeof(name_component->name) - 1] = '\0';
+         loadedData.entities.push_back(entity);
+     }
+ 
+@@ -286,7 +290,8 @@ ecs::Scene *resource::GLTFReader::ReadFromMemory(
+ 
+         if (node.skinIndex.has_value())
+         {
+-            if (!loadedData.animationClips.empty())
++            // A skin without animation clips (a model in its bind pose, posed by the game) still
++            // gets its joints, so the bone matrices can be built for it.
+             {
+                 auto *animator =
+                     scene->Assign<ecs::components::Animator>(loadedData.entities[index]);
+@@ -345,7 +350,10 @@ ecs::Scene *resource::GLTFReader::ReadFromMemory(
+                     index += 1;
+                 }
+                 animator->nodeToEntityMap = node_to_entity_map;
+-                animator->currentAnimation = loadedData.animationClips[0];
++                if (!loadedData.animationClips.empty())
++                {
++                    animator->currentAnimation = loadedData.animationClips[0];
++                }
+             }
+         }
+ 
+diff --git a/src/shared/ecs/component_templates/name.json b/src/shared/ecs/component_templates/name.json
+index 7eef9dd..234918f 100644
+--- a/src/shared/ecs/component_templates/name.json
++++ b/src/shared/ecs/component_templates/name.json
+@@ -3,7 +3,7 @@
+    "properties":{
+       "name":{
+          "type":"Char",
+-         "array_count": 10
++         "array_count": 32
+       }
+    },
+    "includes":[
+diff --git a/src/shared/graphics/ecs/systems/animator_system.cpp b/src/shared/graphics/ecs/systems/animator_system.cpp
+index 701a23a..0f3f358 100644
+--- a/src/shared/graphics/ecs/systems/animator_system.cpp
++++ b/src/shared/graphics/ecs/systems/animator_system.cpp
+@@ -74,6 +74,11 @@ void HandleAnimator(ecs::Scene &scene, const Float &delta_time)
+         ecs::components::Animator *animator = scene.Get<ecs::components::Animator>(ent);
+ 
+         const auto current_animation = animator->currentAnimation;
++        if (!current_animation.isValid())
++        {
++            // A skin with no clips: whatever poses it moves the joints itself.
++            continue;
++        }
+         animator->currentTime += delta_time; //*animator->m_CurrentAnimation->GetTicksPerSecond()
+         animator->currentTime = fmod(animator->currentTime, current_animation->duration);
+         for (const auto &[nodeIndex, path, vec3KeyFrames, quatKeyFrames] :

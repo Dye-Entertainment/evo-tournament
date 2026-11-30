@@ -254,6 +254,15 @@
         <div class="field"><input type="text" class="text" maxlength="15" data-value="name"/></div>
         <div class="gap"></div>
 
+        <div class="label">Character</div>
+        <div class="maps">
+            <div data-for="c : characters" class="map character" data-class-selected="c.selected"
+                 data-class-locked="c.locked" data-event-click="action(c.action)">{{ c.locked ? 'LOCKED' : c.name }}</div>
+        </div>
+        <div class="help">{{ characterDescription }}</div>
+        <div class="unlock" data-if="unlockAlpha > 0" data-style-opacity="unlockAlpha">{{ unlockText }}</div>
+        <div class="gap"></div>
+
         <div class="label">Game mode</div>
         <div class="maps">
             <div class="map ffa" data-class-selected="mode == 0" data-event-click="action('mode0')">FREE FOR ALL</div>

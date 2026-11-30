@@ -78,6 +78,15 @@ struct UiBinding
     Bool listening1 = false;
 };
 
+// One card in the character selector.
+struct UiCharacter
+{
+    std::string name;
+    std::string action;
+    Bool selected = false;
+    Bool locked = false;
+};
+
 // Everything resources/ui/evo.rml shows. The game fills it in every frame; the document reads
 // it through an RmlUi data model. The form fields (name, sliders, text boxes) are two-way: the
 // document writes them back when the player edits them.
@@ -114,6 +123,11 @@ struct UiState
     std::string sprintKey = "Left Shift";
 
     // Main menu
+    std::vector<UiCharacter> characters;
+    std::string characterDescription;
+    // Shown for a few seconds after typing an unlock code.
+    std::string unlockText;
+    Float unlockAlpha = 0.0f;
     Int32 mode = 0;
     std::string modeDescription;
     Int32 arena = 0;

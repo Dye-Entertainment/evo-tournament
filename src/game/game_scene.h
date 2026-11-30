@@ -2,8 +2,10 @@
 #include "audio/sfx.h"
 #include "core/scene.h"
 #include "game/bindings.h"
+#include "game/characters.h"
 #include "game/world.h"
 #include "net/session.h"
+#include "render/character_rig.h"
 #include "render/effects.h"
 #include "render/scene_renderer.h"
 #include "ui/evo_ui.h"
@@ -62,6 +64,27 @@ struct InputFrame
     Bool escape = false;
     // An emote to start (Emote::NONE for none).
     Emote emote = Emote::NONE;
+};
+
+// What DrawPlayer hands to DrawBody: the posed player and how its suit looks right now.
+struct BodyDraw
+{
+    const Player *player = nullptr;
+    const PlayerPose *pose = nullptr;
+    FVec3 base;
+    Float yaw = 0.0f;
+    FVec3 suit;
+    Float suitGlow = 0.0f;
+    Bool zombie = false;
+    Bool frozen = false;
+    Bool dancing = false;
+    // How far into jumpscaring the local player this zombie is (0 to 1), or negative.
+    Float scare = -1.0f;
+    SurfaceStyle armor;
+    SurfaceStyle cloth;
+    // Filled in by DrawBody: where the chest and the middle of the head ended up.
+    FVec3 chestWorld;
+    FVec3 headWorld;
 };
 
 class GameScene final : public core::Scene
@@ -157,6 +180,14 @@ class GameScene final : public core::Scene
 
     void DrawWorld();
     void DrawPlayer(const Player &player);
+    // The player's character model (everything but the gun and effects); game_scene_characters.cpp.
+    void DrawBody(BodyDraw &body);
+    // The character selector's model, turning on the spot beside the main menu.
+    void DrawCharacterPreview();
+    // Picks the character the local player plays as (if it is unlocked).
+    void SelectCharacter(CharacterId character);
+    // A letter typed outside a text box, for the unlock codes.
+    void TypeLetter(Char letter);
     void DrawWeaponModel(WeaponId weapon, const FVec3 &position, Float yaw, Float pitch, Float scale,
                          UInt32 hidden_parts = 0);
     // First person: the gun reloading (`progress` 0 to 1) with the off hand bringing in the ammo.
@@ -184,6 +215,13 @@ class GameScene final : public core::Scene
     Effects effects;
     Sfx sfx;
     Options options;
+    // The character the player picked, and which secret ones they have unlocked.
+    CharacterId character = CharacterId::TROOPER;
+    CharacterUnlocks unlocks;
+    // The secret character from the character designer, posed like everyone else.
+    CharacterRig gillianRig;
+    // Just unlocked a character: when, so the selector can make a fuss about it.
+    Float unlockedAt = -100.0f;
     Screen screen = Screen::MAIN_MENU;
     Bool rendererReady = false;
     Bool uiReady = false;
@@ -215,6 +253,7 @@ class GameScene final : public core::Scene
     // Thrown things leave a trail every other frame.
     Bool effectsTrailToggle = false;
     Float wheel = 0.0f;
+    std::string typedLetters;
     Float realTime = 0.0f;
     Float shake = 0.0f;
     Float recoil = 0.0f;

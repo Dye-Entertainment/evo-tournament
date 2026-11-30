@@ -97,6 +97,14 @@ Bool EvoUi::Initialize(const std::string &ui_dir)
         s.RegisterMember("listening0", &UiBinding::listening0);
         s.RegisterMember("listening1", &UiBinding::listening1);
     }
+    if (auto s = c.RegisterStruct<UiCharacter>())
+    {
+        s.RegisterMember("name", &UiCharacter::name);
+        s.RegisterMember("action", &UiCharacter::action);
+        s.RegisterMember("selected", &UiCharacter::selected);
+        s.RegisterMember("locked", &UiCharacter::locked);
+    }
+    c.RegisterArray<std::vector<UiCharacter>>();
     c.RegisterArray<std::vector<UiBinding>>();
     c.RegisterArray<std::vector<UiFeedEntry>>();
     c.RegisterArray<std::vector<UiNameplate>>();
@@ -143,6 +151,10 @@ Bool EvoUi::Initialize(const std::string &ui_dir)
     display("showStamina", &s.showStamina);
     display("stamina", &s.stamina);
     display("exhausted", &s.exhausted);
+    display("characters", &s.characters);
+    display("characterDescription", &s.characterDescription);
+    display("unlockText", &s.unlockText);
+    display("unlockAlpha", &s.unlockAlpha);
     display("skillName", &s.skillName);
     display("arena", &s.arena);
     display("arenaDescription", &s.arenaDescription);

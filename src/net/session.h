@@ -18,7 +18,7 @@ using ::net::TransportEvent;
 using ::net::TransportEventType;
 using ::net::UsesRoomCodes;
 
-constexpr UInt8 PROTOCOL_VERSION = 15;
+constexpr UInt8 PROTOCOL_VERSION = 16;
 
 [[nodiscard]]
 const ::net::TransportSettings &GetTransportSettings();
@@ -106,6 +106,11 @@ class Session final
 
     std::unique_ptr<Transport> transport;
     std::string playerName;
+  public:
+    // The local player's character (a CharacterId), sent to the host when joining.
+    UInt8 playerCharacter = 0;
+
+  private:
     Float snapshotTimer = 0.0f;
     Float rosterTimer = 0.0f;
     Float helloTimer = 0.0f;

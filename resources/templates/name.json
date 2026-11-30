@@ -3,7 +3,7 @@
    "properties":{
       "name":{
          "type":"Char",
-         "array_count": 10
+         "array_count": 32
       }
    },
    "includes":[

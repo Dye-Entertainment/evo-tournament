@@ -28,6 +28,8 @@ constexpr Float WALL_RUN_CAMERA_TILT = 0.14f;
 constexpr int DEMO_BOTS = 6;
 
 Float *globalWheel = nullptr;
+// Letters typed since the last update (for the character unlock codes).
+std::string *globalTyped = nullptr;
 
 Float HorizontalToVerticalFov(const Float horizontal_degrees, const Float aspect)
 {
@@ -155,6 +157,10 @@ GameScene::GameScene()
     LoadOptions();
     world.Initialize(options.match);
     rendererReady = renderer.Initialize();
+    if (rendererReady)
+    {
+        gillianRig.Load("game://characters/gillian.glb", 0.92f);
+    }
     effects.SetGore(options.gore);
     sfx.Initialize();
     sfx.SetMasterVolume(options.volume);
@@ -167,6 +173,7 @@ GameScene::GameScene()
     InitializeUi();
     // The mouse wheel switches weapons.
     globalWheel = &wheel;
+    globalTyped = &typedLetters;
     window::Manager::GetInstance()->AddWindowMessageListener(
         [](const window::WindowMessage message)
         {
@@ -174,6 +181,11 @@ GameScene::GameScene()
             if (event != nullptr && event->type == SDL_EVENT_MOUSE_WHEEL && globalWheel != nullptr)
             {
                 *globalWheel += event->wheel.y;
+            }
+            if (event != nullptr && event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat &&
+                globalTyped != nullptr && event->key.key >= SDLK_A && event->key.key <= SDLK_Z)
+            {
+                globalTyped->push_back(static_cast<Char>('a' + (event->key.key - SDLK_A)));
             }
         }
     );
@@ -184,6 +196,7 @@ GameScene::~GameScene()
 {
     session.Shutdown(world);
     globalWheel = nullptr;
+    globalTyped = nullptr;
     ui.Shutdown();
 }
 
@@ -219,6 +232,14 @@ void GameScene::LoadOptions()
     options.match.botSkill = math::Clamp(options.match.botSkill, 0.0f, 1.0f);
     options.match.fragLimit = std::clamp<Int16>(options.match.fragLimit, 5, 100);
     options.match.timeLimitSeconds = math::Clamp(options.match.timeLimitSeconds, 120.0f, 1800.0f);
+
+    unlocks.Load();
+    character = CharacterFromIndex(std::atoi(bridge::LoadSetting("character", "0").c_str()));
+    if (!unlocks.IsUnlocked(character))
+    {
+        character = CharacterId::TROOPER;
+    }
+    session.playerCharacter = static_cast<UInt8>(character);
 }
 
 void GameScene::SaveOptions() const
@@ -235,6 +256,46 @@ void GameScene::SaveOptions() const
     bridge::SaveSetting("botSkill", std::to_string(options.match.botSkill));
     bridge::SaveSetting("fragLimit", std::to_string(options.match.fragLimit));
     bridge::SaveSetting("timeLimit", std::to_string(options.match.timeLimitSeconds));
+    bridge::SaveSetting("character", std::to_string(static_cast<int>(character)));
+}
+
+void GameScene::SelectCharacter(const CharacterId picked)
+{
+    if (!unlocks.IsUnlocked(picked))
+    {
+        sfx.Play(Sound::EMPTY, 0.6f);
+        return;
+    }
+    if (picked != character)
+    {
+        sfx.Play(Sound::SWITCH, 0.7f);
+    }
+    character = picked;
+    session.playerCharacter = static_cast<UInt8>(picked);
+    if (Player *local = session.localPlayer >= 0 && session.localPlayer < MAX_PLAYERS
+                            ? &world.players[session.localPlayer]
+                            : nullptr;
+        local != nullptr && local->active && session.mode != net::SessionMode::CLIENT)
+    {
+        local->character = static_cast<UInt8>(picked);
+    }
+    SaveOptions();
+}
+
+void GameScene::TypeLetter(const Char letter)
+{
+    const CharacterId unlocked = unlocks.Type(letter);
+    if (unlocked == CharacterId::COUNT)
+    {
+        return;
+    }
+    unlockedAt = realTime;
+    sfx.Play(Sound::POWERUP, 1.0f);
+    sfx.Play(Sound::AIRHORN, 0.5f);
+    const std::string text = std::string("UNLOCKED: ") + GetCharacterInfo(unlocked).name + "!";
+    ui.State().unlockText = text;
+    notices.emplace_back(text, realTime);
+    SelectCharacter(unlocked);
 }
 
 InputFrame GameScene::ReadInput(const Float delta_seconds)
@@ -600,6 +661,16 @@ void GameScene::Update(const double elapsed_seconds)
         math::Clamp(static_cast<Float>(elapsed_seconds), 0.0005f, MAX_DELTA);
     realTime += delta_seconds;
     const InputFrame input = ReadInput(delta_seconds);
+    // Unlock codes are typed anywhere, as long as it isn't into a text box.
+    const Bool typing = IsTypingInUi();
+    for (const Char letter : typedLetters)
+    {
+        if (!typing)
+        {
+            TypeLetter(letter);
+        }
+    }
+    typedLetters.clear();
 
     if (screen == Screen::MAIN_MENU && !autoStartDone && realTime > 1.0f)
     {
@@ -2493,6 +2564,62 @@ void GameScene::Render()
         FVec3{0.0f, 1.0f, 0.0f} + cameraTilt + RightXZ(cameraYaw) * hurtRoll
     );
     DrawWorld();
+    if (screen == Screen::MAIN_MENU)
+    {
+        DrawCharacterPreview();
+    }
     UpdateUi();
+}
+
+void GameScene::DrawCharacterPreview()
+{
+    // The chosen character turns on the spot in the space right of the menu panel, standing on
+    // an invisible floor in front of the camera.
+    const IVec2 size = window::Manager::GetInstance()->GetWindowSize(0);
+    if (size.x <= 0 || size.y <= 0)
+    {
+        return;
+    }
+    const Float width = static_cast<Float>(size.x);
+    const Float aspect = width / static_cast<Float>(size.y);
+    // The menu panel is 560dp wide plus its padding, centred.
+    const Float panel_right = width * 0.5f + 302.0f * ui.Scale();
+    const Float spare = width - panel_right;
+    if (spare < width * 0.12f && std::getenv("EVO_PREVIEW") == nullptr)
+    {
+        return;
+    }
+    const Float screen_x = std::getenv("EVO_PREVIEW") != nullptr ? 0.0f : (panel_right + width) / width - 1.0f;
+    const Float tan_v = std::tan(math::GetRadians(HorizontalToVerticalFov(options.fieldOfView, aspect)) * 0.5f);
+    const Float tan_h = tan_v * aspect;
+    // Tall enough to fill nearly half the screen, but narrow enough to fit the space beside the panel.
+    constexpr Float MODEL_HEIGHT = 1.95f;
+    Float distance = MODEL_HEIGHT / (0.45f * 2.0f * tan_v);
+    if (std::getenv("EVO_PREVIEW") == nullptr)
+    {
+        distance = std::max(distance, 1.6f / (std::max(spare / width, 0.05f) * 2.0f * tan_h));
+    }
+    const FVec3 forward = math::GetDirectionFromYawPitch(cameraYaw, cameraPitch);
+    const FVec3 right = RightXZ(cameraYaw);
+    const FVec3 up = math::GetNormalized(math::GetCrossProduct(forward, right));
+    const FVec3 center = cameraEye + forward * distance + right * (screen_x * tan_h * distance) +
+                         up * (-0.05f * tan_v * distance);
+
+    Player model;
+    model.active = true;
+    model.alive = true;
+    model.character = static_cast<UInt8>(character);
+    model.weapon = WeaponId::RIFLE;
+    model.move.onGround = true;
+    model.renderPosition = center - FVec3{0.0f, MODEL_HEIGHT * 0.5f, 0.0f};
+    model.renderYaw = cameraYaw + math::PI + realTime * 0.7f;
+    model.renderPitch = 0.0f;
+    // Just unlocked: show off.
+    if (realTime - unlockedAt < EmoteDuration(Emote::FLEX))
+    {
+        model.emote = Emote::FLEX;
+        model.emoteTime = realTime - unlockedAt;
+    }
+    DrawPlayer(model);
 }
 } // namespace evo

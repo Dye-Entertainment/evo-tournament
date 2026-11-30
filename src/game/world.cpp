@@ -1,5 +1,6 @@
 #include "game/world.h"
 #include "game/bot.h"
+#include "game/characters.h"
 
 #include "compiled/warning_off.h"
 #include <tuple>
@@ -508,6 +509,12 @@ int World::AddPlayer(const std::string &player_name, const PlayerControl control
         player.peer = peer;
         player.name = player_name.substr(0, MAX_NAME_LENGTH);
         player.colorIndex = static_cast<UInt8>(i);
+        if (control == PlayerControl::BOT)
+        {
+            // Each bot that joins gets a character of its own (none of the secret ones).
+            static UInt32 bots_added = 0;
+            player.character = static_cast<UInt8>(BotCharacter(++bots_added * 7919u + static_cast<UInt32>(i)));
+        }
         player.lastHeard = time;
         player.brain.skill = settings.botSkill;
         if (control != PlayerControl::REPLICA)

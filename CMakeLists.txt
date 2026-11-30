@@ -20,6 +20,8 @@ set(GRAPHICS_BACKEND opengl CACHE STRING "Set backend" FORCE)
 set(RESOURCE_ENABLED ON CACHE BOOL "Enable feature" FORCE)
 set(NLOHMANNJSON_EXTENSION_ENABLED ON CACHE BOOL "Enable feature" FORCE)
 set(STB_EXTENSION_ENABLED ON CACHE BOOL "Enable feature" FORCE)
+# Character models (.glb) are read by the engine's glTF reader.
+set(FASTGLTF_EXTENSION_ENABLED ON CACHE BOOL "Enable feature" FORCE)
 set(SDL_EXTENSION_ENABLED ON CACHE BOOL "Enable feature" FORCE)
 set(UTILS_ENABLED ON CACHE BOOL "Enable feature" FORCE)
 set(AUDIO_ENABLED ON CACHE BOOL "Enable feature" FORCE)
@@ -58,6 +60,11 @@ foreach(engine_patch IN LISTS EVO_ENGINE_PATCHES)
 endforeach()
 
 add_subdirectory(evogine/src engine_build)
+if(EMSCRIPTEN AND TARGET fastgltf)
+    # fastgltf's bundled simdjson uses std::inserter without including <iterator>, which
+    # emscripten's libc++ does not pull in on its own.
+    target_compile_options(fastgltf PRIVATE "SHELL:-include iterator")
+endif()
 
 target_link_libraries(evo-tournament PRIVATE evogine)
 if(EMSCRIPTEN)

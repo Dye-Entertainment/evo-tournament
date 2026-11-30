@@ -16,6 +16,7 @@ namespace resource
 class Mesh;
 class Material;
 class ShaderProgram;
+class Texture;
 } // namespace resource
 
 namespace evo
@@ -85,6 +86,11 @@ class SceneRenderer final
     void DrawGlow(const FVec3 &center, Float radius, const FVec3 &color, Float alpha);
     void DrawBeam(const FVec3 &start, const FVec3 &end, Float width, const FVec3 &color,
                   Float emissive);
+    // A skinned mesh (from a glTF) at `position`, its joints placed by `bones` (relative to
+    // `position`), coloured by `texture` times `tint`.
+    void DrawSkinned(resource::Mesh *mesh, const resource::AssetProxy<resource::Texture> &texture,
+                     const std::vector<Mat4> &bones, const FVec3 &position, const FVec3 &tint, Float emissive,
+                     const SurfaceStyle &style = SurfaceStyle{});
     [[nodiscard]]
     Bool Project(const FVec3 &world, FVec2 &screen, Float screen_width, Float screen_height) const;
 
@@ -100,11 +106,12 @@ class SceneRenderer final
 
   private:
     resource::Material *NextMaterial(const FVec3 &color, Float emissive, Float gloss, Float mode,
-                                     Float sun, Float alpha);
-    resource::Material *CreateMaterial(Bool transparent);
+                                     Float sun, Float alpha, Bool skinned = false);
+    resource::Material *CreateMaterial(Bool transparent, Bool skinned);
     resource::Mesh *CreateMesh(const std::vector<Float> &vertices, const std::vector<UInt32> &indices);
 
     resource::AssetProxy<resource::ShaderProgram> shader;
+    resource::AssetProxy<resource::ShaderProgram> skinnedShader;
     const Arena *arena = nullptr;
     int bakedArena = -1;
     resource::Mesh *levelMesh = nullptr;
@@ -114,6 +121,8 @@ class SceneRenderer final
     std::vector<std::unique_ptr<resource::Material>> glowMaterials;
     size_t materialsUsed = 0;
     size_t glowMaterialsUsed = 0;
+    std::vector<std::unique_ptr<resource::Material>> skinnedMaterials;
+    size_t skinnedMaterialsUsed = 0;
     std::vector<DynamicLight> lights;
     std::vector<Mat4> lightData;
     std::vector<Mat4> themeData;

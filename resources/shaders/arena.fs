@@ -15,6 +15,8 @@ uniform vec4 uMaterial;
 uniform mat4 uTheme[2];
 // Two lights per matrix: (position, radius), (color, is_static)
 uniform mat4 uLights[6];
+// Skinned characters (character.vs) take their colour from this texture.
+uniform sampler2D uAlbedo;
 
 out vec4 FragColor;
 
@@ -234,6 +236,10 @@ void main()
     float kind = mode > 3.5 ? floor(code + 0.001) : 0.0;
     float ambient_occlusion = clamp((code - kind) / 0.98, 0.0, 1.0);
     vec3 base = vColor.rgb * uTint.rgb;
+    if (mode < 3.5 && vBake.z > 1.5)
+    {
+        base *= texture(uAlbedo, vBake.xy).rgb;
+    }
     float emissive = max(clamp(uTint.a, 0.0, 1.0), kind > 1.5 ? 1.0 : 0.0);
     float gloss = uMaterial.x;
     if (kind > 0.5 && kind < 1.5)

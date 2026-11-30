@@ -1,5 +1,6 @@
 #include "net/session.h"
 #include "game/bot.h"
+#include "game/characters.h"
 
 namespace evo::net
 {
@@ -53,6 +54,10 @@ void Session::StartOffline(World &world, const MatchSettings &settings, const st
     playerName = name;
     world.Initialize(settings);
     localPlayer = world.AddPlayer(name, PlayerControl::LOCAL, -1);
+    if (localPlayer >= 0)
+    {
+        world.players[localPlayer].character = playerCharacter;
+    }
     FillBots(world);
 }
 
@@ -74,6 +79,10 @@ Bool Session::StartHost(
     playerName = name;
     world.Initialize(settings);
     localPlayer = world.AddPlayer(name, PlayerControl::LOCAL, -1);
+    if (localPlayer >= 0)
+    {
+        world.players[localPlayer].character = playerCharacter;
+    }
     FillBots(world);
     return true;
 }
@@ -304,7 +313,8 @@ void Session::HostReceive(World &world, const int peer, const std::vector<UInt8>
     {
         const UInt8 version = reader.U8();
         std::string name = reader.String();
-        if (reader.Failed())
+        const UInt8 character = reader.U8();
+        if (reader.Failed() && version == PROTOCOL_VERSION)
         {
             return;
         }
@@ -349,6 +359,11 @@ void Session::HostReceive(World &world, const int peer, const std::vector<UInt8>
                 return;
             }
             messages.push_back(world.players[id].name + " joined the match");
+            rosterDirty = true;
+        }
+        if (world.players[id].character != character && character < CHARACTER_COUNT)
+        {
+            world.players[id].character = character;
             rosterDirty = true;
         }
         ByteWriter writer;
@@ -687,6 +702,7 @@ std::vector<UInt8> Session::BuildRoster(const World &world) const
         writer.U8(static_cast<UInt8>(i));
         writer.U8(player.control == PlayerControl::BOT ? 1 : 0);
         writer.U8(player.colorIndex);
+        writer.U8(player.character);
         writer.String(player.name);
     }
     return writer.data;
@@ -741,6 +757,7 @@ void Session::ClientUpdate(World &world, const Float delta_seconds)
                 writer.U8(static_cast<UInt8>(MessageType::HELLO));
                 writer.U8(PROTOCOL_VERSION);
                 writer.String(playerName);
+                writer.U8(playerCharacter);
                 transport->Send(0, writer.data);
             }
         }
@@ -818,6 +835,7 @@ void Session::ClientReceive(World &world, const std::vector<UInt8> &data)
             player.control = PlayerControl::LOCAL;
             player.name = playerName;
             player.colorIndex = id;
+            player.character = playerCharacter;
             state = SessionState::ACTIVE;
             silenceTimer = 0.0f;
         }
@@ -861,6 +879,7 @@ void Session::ApplyRoster(World &world, const std::vector<UInt8> &data)
         const UInt8 id = reader.U8();
         const UInt8 is_bot = reader.U8();
         const UInt8 color = reader.U8();
+        const UInt8 character = reader.U8();
         const std::string name = reader.String();
         if (reader.Failed() || id >= MAX_PLAYERS)
         {
@@ -881,6 +900,7 @@ void Session::ApplyRoster(World &world, const std::vector<UInt8> &data)
         knownNames[id] = name;
         player.name = name;
         player.colorIndex = color;
+        player.character = character < CHARACTER_COUNT ? character : 0;
         if (id != localPlayer)
         {
             player.control = is_bot != 0 ? PlayerControl::BOT : PlayerControl::REPLICA;

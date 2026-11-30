@@ -8,6 +8,7 @@
 #include "resource/material.h"
 #include "resource/mesh.h"
 #include "resource/shader_program.h"
+#include "resource/texture.h"
 #include "utils/logger.h"
 
 #include "compiled/warning_off.h"
@@ -455,6 +456,9 @@ Bool SceneRenderer::Initialize()
     shader = resource::AssetManager::GetInstance()->Load<resource::ShaderProgram>(
         resource::AssetPath{"game://shaders/arena.shaderprogram"}
     );
+    skinnedShader = resource::AssetManager::GetInstance()->Load<resource::ShaderProgram>(
+        resource::AssetPath{"game://shaders/character.shaderprogram"}
+    );
 
     std::vector<Float> vertices;
     std::vector<UInt32> indices;
@@ -554,6 +558,7 @@ void SceneRenderer::BeginFrame(const Float frame_time)
 {
     materialsUsed = 0;
     glowMaterialsUsed = 0;
+    skinnedMaterialsUsed = 0;
     lights.clear();
     time = frame_time;
     Mat4 theme_a;
@@ -574,9 +579,9 @@ void SceneRenderer::AddLight(const DynamicLight &light)
     lights.push_back(light);
 }
 
-resource::Material *SceneRenderer::CreateMaterial(const Bool transparent)
+resource::Material *SceneRenderer::CreateMaterial(const Bool transparent, const Bool skinned)
 {
-    auto material = std::make_unique<resource::Material>(shader);
+    auto material = std::make_unique<resource::Material>(skinned ? skinnedShader : shader);
     MaterialState state;
     state.isDoubleSided = true;
     state.castsShadows = false;
@@ -586,22 +591,22 @@ resource::Material *SceneRenderer::CreateMaterial(const Bool transparent)
         state.alphaMode = graphics::AlphaMode::Blend;
     }
     material->SetMaterialState(state);
-    auto &pool = transparent ? glowMaterials : materials;
+    auto &pool = skinned ? skinnedMaterials : transparent ? glowMaterials : materials;
     pool.push_back(std::move(material));
     return pool.back().get();
 }
 
 resource::Material *SceneRenderer::NextMaterial(
     const FVec3 &color, const Float emissive, const Float gloss, const Float mode, const Float sun,
-    const Float alpha
+    const Float alpha, const Bool skinned
 )
 {
     const Bool transparent = mode == MODE_GLOW || mode == MODE_SHADE;
-    auto &pool = transparent ? glowMaterials : materials;
-    size_t &used = transparent ? glowMaterialsUsed : materialsUsed;
+    auto &pool = skinned ? skinnedMaterials : transparent ? glowMaterials : materials;
+    size_t &used = skinned ? skinnedMaterialsUsed : transparent ? glowMaterialsUsed : materialsUsed;
 
     // Pack the theme and this frame's lights once per frame (the first material of the frame).
-    if (materialsUsed == 0 && glowMaterialsUsed == 0)
+    if (materialsUsed == 0 && glowMaterialsUsed == 0 && skinnedMaterialsUsed == 0)
     {
         // Choose lights: the brightest dynamic ones near the camera, then the nearest level lights.
         std::vector<DynamicLight> chosen = lights;
@@ -651,7 +656,7 @@ resource::Material *SceneRenderer::NextMaterial(
 
     if (used == pool.size())
     {
-        CreateMaterial(transparent);
+        CreateMaterial(transparent, skinned);
     }
     resource::Material *material = pool[used++].get();
     material->Set("uTheme", themeData);
@@ -794,6 +799,23 @@ void SceneRenderer::DrawBeam(
     DrawShape(
         MeshShape::CUBE, math::GetLerp(start, end, 0.5f), {width, width, length}, color, emissive,
         yaw, pitch
+    );
+}
+
+void SceneRenderer::DrawSkinned(
+    resource::Mesh *mesh, const resource::AssetProxy<resource::Texture> &texture, const std::vector<Mat4> &bones,
+    const FVec3 &position, const FVec3 &tint, const Float emissive, const SurfaceStyle &style
+)
+{
+    if (mesh == nullptr || !texture.isValid() || bones.empty() || !skinnedShader.isValid())
+    {
+        return;
+    }
+    resource::Material *material = NextMaterial(tint, emissive, style.gloss, MODE_OBJECT, style.sun, 1.0f, true);
+    material->Set("uAlbedo", texture);
+    material->Set("uFinalBonesMatrices", bones);
+    graphics::Renderer::GetInstance()->SubmitOpaqueMesh(
+        mesh, material, MakeTransform(position, {1.0f, 1.0f, 1.0f}, Quat::GetIdentity())
     );
 }
 

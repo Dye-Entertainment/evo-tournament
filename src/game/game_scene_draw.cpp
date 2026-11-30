@@ -776,107 +776,21 @@ void GameScene::DrawPlayer(const Player &player)
         suit = FVec3{0.28f, 0.5f, 0.16f} * 0.8f + color * 0.15f;
     }
 
-    // A box in pose space standing along `up` (also pose space).
-    const auto box = [&](const FVec3 &center, const FVec3 &up, const FVec3 &size, const FVec3 &tint,
-                         const Float emissive, const SurfaceStyle &style, const Float turn = 0.0f)
-    {
-        const FVec3 half = math::GetNormalized(up) * (size.y * 0.5f);
-        renderer.DrawLimb(MeshShape::CUBE, W(center - half), W(center + half), FVec2{size.x * k, size.z * k},
-                          twist + turn, tint, emissive, style);
-    };
-    const auto limb = [&](const FVec3 &from, const FVec3 &to, const FVec2 &thickness, const FVec3 &tint,
-                          const Float emissive, const SurfaceStyle &style)
-    { renderer.DrawLimb(MeshShape::CUBE, W(from), W(to), thickness * k, twist, tint, emissive, style); };
-
-    const FVec3 torso_up = math::GetNormalized(pose.neck - pose.pelvis);
-    const FVec3 torso_right = math::GetNormalized(pose.shoulder[0] - pose.shoulder[1]);
-    const FVec3 torso_forward = math::GetCrossProduct(torso_right, torso_up);
-
-    // Legs: thigh, shin, knee pad and boot.
-    const FVec3 leg_color{0.16f, 0.16f, 0.19f};
-    for (int s = 0; s < 2; ++s)
-    {
-        limb(pose.hip[s], pose.knee[s], {0.22f, 0.26f}, leg_color, 0.0f, cloth);
-        limb(pose.knee[s], pose.foot[s], {0.2f, 0.24f}, leg_color, 0.0f, cloth);
-        const FVec3 shin = math::GetNormalized(pose.knee[s] - pose.foot[s]);
-        box(pose.knee[s] + FVec3{0.0f, 0.0f, 0.13f}, shin, {0.18f, 0.16f, 0.06f}, suit * 0.5f, suit_glow * 0.5f,
-            armor);
-        box(pose.foot[s] + FVec3{0.0f, 0.02f, 0.05f}, {0.0f, 1.0f, 0.0f}, {0.25f, 0.12f, 0.34f},
-            {0.08f, 0.08f, 0.1f}, 0.0f, armor);
-    }
-    // Belt, chest plate, backpack and the glowing chest stripe.
-    box(pose.pelvis, torso_up, {0.5f, 0.16f, 0.32f}, {0.12f, 0.12f, 0.14f}, 0.0f, armor);
-    const FVec3 chest = pose.pelvis + torso_up * 0.27f;
-    box(chest, torso_up, {0.62f, 0.64f, 0.36f}, suit * 0.75f, suit_glow * 0.6f, armor);
-    box(chest + torso_up * 0.05f - torso_forward * 0.2f, torso_up, {0.4f, 0.44f, 0.12f}, {0.14f, 0.14f, 0.17f},
-        0.0f, armor);
-    box(chest + torso_up * 0.13f + torso_forward * 0.17f, torso_up, {0.42f, 0.09f, 0.04f}, suit, 1.0f, armor);
-
-    // Arms: shoulder pads, upper arm, forearm and a glove.
-    for (int s = 0; s < 2; ++s)
-    {
-        const Float side = s == 0 ? 1.0f : -1.0f;
-        box(pose.shoulder[s] + torso_right * (0.0f * side), torso_up + torso_right * (0.25f * side), {0.24f, 0.14f, 0.4f},
-            suit * 0.9f, suit_glow * 0.6f, armor);
-        limb(pose.shoulder[s], pose.elbow[s], {0.15f, 0.17f}, suit * 0.6f, suit_glow * 0.4f, cloth);
-        limb(pose.elbow[s], pose.hand[s], {0.14f, 0.16f}, suit * 0.55f, suit_glow * 0.4f, cloth);
-        const FVec3 wrist = math::GetNormalized(pose.hand[s] - pose.elbow[s]);
-        box(pose.hand[s] + wrist * 0.04f, wrist, {0.12f, 0.12f, 0.12f}, {0.1f, 0.1f, 0.12f}, 0.0f, armor);
-    }
-
-    // Head, nodding and tilting on top of the torso, with the visor.
-    const FVec3 head_up = math::GetNormalized(torso_up * std::cos(pose.headNod) - torso_forward * std::sin(pose.headNod) +
-                                              torso_right * std::sin(pose.headTilt));
-    const FVec3 head_center = pose.neck + head_up * 0.17f;
-    const FVec3 head_forward_flat = torso_forward * std::cos(pose.headTurn) + torso_right * std::sin(pose.headTurn);
-    const FVec3 head_forward =
-        math::GetNormalized(head_forward_flat - head_up * math::GetDotProduct(head_forward_flat, head_up));
-    box(head_center, head_up, {0.34f, 0.32f, 0.34f}, zombie ? FVec3{0.47f, 0.6f, 0.36f} : FVec3{0.82f, 0.83f, 0.86f},
-        0.0f, armor, pose.headTurn);
-    if (zombie)
-    {
-        // Jumpscaring the local player: eyes blazing and the jaw torn wide open, shuddering.
-        const Float gape = scare >= 0.0f ? math::Clamp(scare / 0.12f, 0.0f, 1.0f) * (0.85f + 0.15f * std::sin(realTime * 70.0f))
-                                         : 0.0f;
-        const FVec3 head_right = math::GetNormalized(math::GetCrossProduct(head_up, head_forward));
-        for (const Float side : {-1.0f, 1.0f})
-        {
-            const FVec3 eye = head_center + head_forward * 0.165f + head_up * (0.04f + 0.02f * gape) +
-                              head_right * (0.08f * side);
-            box(eye, head_up, FVec3{0.07f, 0.05f, 0.03f} * (1.0f + 0.4f * gape), {1.0f, 0.1f, 0.05f}, 1.0f, armor,
-                pose.headTurn);
-            if (gape > 0.0f)
-            {
-                renderer.DrawGlow(W(eye + head_forward * 0.03f), 0.12f * k, {1.0f, 0.1f, 0.05f}, 0.8f * gape);
-            }
-        }
-        // A slack jaw (gaping, with teeth, mid-jumpscare).
-        const FVec3 mouth = head_center + head_forward * 0.165f - head_up * (0.1f + 0.06f * gape);
-        box(mouth, head_up, {0.14f + 0.1f * gape, 0.06f + 0.2f * gape, 0.03f}, {0.1f, 0.02f, 0.02f}, 0.0f, armor,
-            pose.headTurn);
-        if (gape > 0.0f)
-        {
-            for (int n = 0; n < 5; ++n)
-            {
-                const Float across = (static_cast<Float>(n) - 2.0f) * 0.05f;
-                for (const Float row : {1.0f, -1.0f})
-                {
-                    box(mouth + head_forward * 0.02f + head_right * across + head_up * (row * 0.09f * gape), head_up,
-                        {0.022f, 0.045f * gape, 0.02f}, {0.85f, 0.82f, 0.6f}, 0.15f, armor, pose.headTurn);
-                }
-            }
-        }
-    }
-    else
-    {
-        FVec3 visor = suit;
-        if (player.emote == Emote::PLAY_DEAD && pose.lie > 0.5f)
-        {
-            visor = {0.25f, 0.25f, 0.28f};
-        }
-        box(head_center + head_forward * 0.16f + head_up * 0.02f, head_up, {0.27f, 0.08f, 0.04f}, visor, 1.0f, armor,
-            pose.headTurn);
-    }
+    // The body itself: the player's character (game_scene_characters.cpp).
+    BodyDraw body;
+    body.player = &player;
+    body.pose = &pose;
+    body.base = base;
+    body.yaw = yaw;
+    body.suit = suit;
+    body.suitGlow = suit_glow;
+    body.zombie = zombie;
+    body.frozen = frozen;
+    body.dancing = dancing;
+    body.scare = scare;
+    body.armor = armor;
+    body.cloth = cloth;
+    DrawBody(body);
 
     if (pose.showGun)
     {
@@ -906,7 +820,7 @@ void GameScene::DrawPlayer(const Player &player)
             renderer.DrawBeam(ball, ball + direction * 5.0f, 0.06f, hue, 1.0f);
             renderer.DrawGlow(ball + direction * 0.25f, 0.18f, hue, 0.6f);
         }
-        renderer.DrawGlow(W(chest), 1.6f * k, suit, 0.18f + 0.3f * suit_glow);
+        renderer.DrawGlow(body.chestWorld, 1.6f * k, suit, 0.18f + 0.3f * suit_glow);
     }
     if (pose.blade)
     {
@@ -951,7 +865,7 @@ void GameScene::DrawPlayer(const Player &player)
         for (int i = 0; i < 3; ++i)
         {
             const Float angle = realTime * 4.0f + static_cast<Float>(i) * 2.094f;
-            const FVec3 star = W(head_center) + FVec3{std::sin(angle) * 0.35f, 0.3f, std::cos(angle) * 0.35f};
+            const FVec3 star = body.headWorld + FVec3{std::sin(angle) * 0.35f, 0.3f, std::cos(angle) * 0.35f};
             renderer.DrawShape(MeshShape::SPHERE, star, {0.09f, 0.09f, 0.09f}, {1.0f, 0.9f, 0.3f}, 1.0f);
             renderer.DrawGlow(star, 0.2f, {1.0f, 0.9f, 0.3f}, 0.4f);
         }
@@ -1771,7 +1685,9 @@ void GameScene::DrawWorld()
     DrawProjectiles();
     // Developer aid for screenshots: EVO_POSES=t shows every emote, the dubstep dance and a
     // plain stance lined up in front of the camera, frozen t seconds in (or looping if t < 0).
+    // EVO_CHARACTER=n shows them on character n.
     static const Char *poses = std::getenv("EVO_POSES");
+    static const Char *pose_character = std::getenv("EVO_CHARACTER");
     if (poses != nullptr && LocalPlayer() == nullptr)
     {
         const Float fixed = static_cast<Float>(std::atof(poses));
@@ -1781,6 +1697,7 @@ void GameScene::DrawWorld()
         {
             Player model;
             model.colorIndex = static_cast<UInt8>(k);
+            model.character = pose_character != nullptr ? static_cast<UInt8>(std::atoi(pose_character)) : 0;
             model.weapon = WeaponId::DUBSTEP;
             const Float lane = static_cast<Float>(k) - static_cast<Float>(EMOTE_COUNT) * 0.5f;
             FVec3 spot = cameraEye + forward * 6.5f + right * (lane * 1.7f);

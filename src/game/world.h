@@ -337,6 +337,8 @@ struct Player
     int peer = -1;
     std::string name;
     UInt8 colorIndex = 0;
+    // Which model the player is drawn as (a CharacterId).
+    UInt8 character = 0;
     MoveState move;
     Float yaw = 0.0f;
     Float pitch = 0.0f;

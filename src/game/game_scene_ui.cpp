@@ -118,6 +118,10 @@ void GameScene::InitializeUi()
     {
         return;
     }
+    for (int c = 0; c < CHARACTER_COUNT; ++c)
+    {
+        ui.OnAction("character" + std::to_string(c), [this, c] { SelectCharacter(static_cast<CharacterId>(c)); });
+    }
     ui.OnAction("instant", [this] { StartOffline(); });
     ui.OnAction("host", [this] { StartHost(); });
     ui.OnAction("join", [this] { StartJoin(); });
@@ -288,6 +292,19 @@ void GameScene::UpdateUi()
     {
         s.screen = "preview";
     }
+    s.characters.resize(CHARACTER_COUNT);
+    for (int c = 0; c < CHARACTER_COUNT; ++c)
+    {
+        const auto id = static_cast<CharacterId>(c);
+        UiCharacter &card = s.characters[static_cast<size_t>(c)];
+        card.name = GetCharacterInfo(id).name;
+        card.action = "character" + std::to_string(c);
+        card.selected = id == character;
+        card.locked = !unlocks.IsUnlocked(id);
+    }
+    s.characterDescription = GetCharacterInfo(character).description;
+    const Float since_unlock = realTime - unlockedAt;
+    s.unlockAlpha = since_unlock < 5.0f ? math::Clamp((5.0f - since_unlock) / 1.0f, 0.0f, 1.0f) : 0.0f;
     s.skillName = SkillName(options.match.botSkill);
     s.mode = static_cast<Int32>(options.match.mode);
     s.modeDescription = GameModeDescription(options.match.mode);

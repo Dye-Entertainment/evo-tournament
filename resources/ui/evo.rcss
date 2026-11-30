@@ -107,6 +107,11 @@ h2 { text-align: center; font-size: 28dp; line-height: 36dp; color: #ff8c28; }
 .map.infected { decorator: vertical-gradient(#3e9a2a #0a1a08); }
 .map:hover { border-color: #ffffff66; }
 .map.selected { border-color: #ff8c28; }
+.map.character { font-size: 12dp; margin-right: 6dp; decorator: vertical-gradient(#3a3f55 #14141f); }
+.map.character:last-child { margin-right: 0; }
+.map.character.locked { color: #6a6a78; decorator: vertical-gradient(#1c1c26 #0c0c12); }
+.map.character.locked:hover { border-color: #ffffff22; }
+.unlock { text-align: center; font-size: 18dp; line-height: 26dp; color: #ffd24a; font-effect: shadow(2dp 2dp #000000aa); }
 .row .grow { flex: 1; }
 .row .button { margin: 0 0 0 10dp; padding: 0 16dp; }
 .row .button.first { margin-left: 0; }
