@@ -98,7 +98,10 @@
         </div>
         <div id="ammo" class="box">
             <div class="name" data-style-color="weaponColor">{{ weaponName }}</div>
-            <div class="number" data-class-low="ammo <= 0">{{ ammo }}</div>
+            <div class="number" data-if="!reloading" data-class-low="ammo <= 1">{{ ammo }}<span class="mag"> / {{ magazine }}</span></div>
+            <div class="reload" data-if="reloading">RELOADING
+                <div class="bar"><div class="fill" data-style-width="(reloadProgress * 120) + 'dp'"></div></div></div>
+            <div class="hint" data-if="!reloading && ammo < magazine">R RELOAD</div>
         </div>
     </div>
     <div id="power" data-if="powerLeft > 0">

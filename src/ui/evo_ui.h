@@ -127,6 +127,10 @@ struct UiState
     std::string weaponName;
     std::string weaponColor = "#ffffff";
     Int32 ammo = 0;
+    Int32 magazine = 0;
+    // Reloading: progress from 0 to 1.
+    Bool reloading = false;
+    Float reloadProgress = 0.0f;
     std::vector<UiWeaponSlot> slots;
     Int32 grenades = 0;
     Int32 mines = 0;

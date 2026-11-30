@@ -139,6 +139,10 @@ void Arena::ScaleHorizontally(const Float factor)
     {
         stretch(spot.position);
     }
+    // Guns have endless ammo and reload instead, so there are no ammo packs to collect.
+    pickupSpots.erase(std::remove_if(pickupSpots.begin(), pickupSpots.end(),
+                                     [](const PickupSpot &spot) { return IsAmmoPickup(spot.kind); }),
+                      pickupSpots.end());
     for (Waypoint &waypoint : waypoints)
     {
         stretch(waypoint.position);

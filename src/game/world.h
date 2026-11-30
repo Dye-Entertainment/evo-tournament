@@ -84,8 +84,26 @@ enum class WeaponId : UInt8
     ANVIL,
     POLYMORPH,
     BOWLING,
+    // Monster guns, dropped by the monster they're made from.
+    // Gazer Eye: charges up, then a ray that goes through everyone in a line.
+    GAZE,
+    // Boomer Pack: a little walking bomb that runs at the nearest enemy and goes off.
+    BUDDY,
+    // Thumper Cannon: a jelly cube that leaps at enemies and crushes them on each landing.
+    JELLY,
+    // Maw Jaws: opens wide, then lunges and bites everything in front of you.
+    JAWS,
     COUNT
 };
+
+// Ammo is endless: every gun holds a magazine and reloads, slower the stronger it is.
+[[nodiscard]]
+Int16 WeaponMagazine(WeaponId weapon);
+[[nodiscard]]
+Float WeaponReloadTime(WeaponId weapon);
+
+// Weapons below this can turn up in a spawn loadout; monster guns only come from monsters.
+constexpr int LOADOUT_WEAPONS = static_cast<int>(WeaponId::GAZE);
 
 constexpr int WEAPON_COUNT = static_cast<int>(WeaponId::COUNT);
 
@@ -118,6 +136,10 @@ enum class ProjectileKind : UInt8
     BOOMER,
     // Never in flight: a Meteor Boots landing.
     METEOR,
+    // Boomer Pack's walking bomb.
+    BUDDY,
+    // Thumper Cannon's jelly cube: bursts with a crushing shockwave every time it lands.
+    JELLY,
     COUNT
 };
 
@@ -165,6 +187,10 @@ enum class DamageSource : UInt8
     ANVIL,
     POLYMORPH,
     BOWLING,
+    GAZE,
+    BUDDY,
+    JELLY,
+    JAWS,
     GRENADE,
     MINE,
     LAVA,
@@ -351,6 +377,14 @@ struct Player
     Float coreTick = 0.0f;
     // Poultry Ray: a harmless chicken until this runs out.
     Float chickenTimer = 0.0f;
+    // Reloading `reloadWeapon`: seconds left (switching weapons cancels it).
+    Float reloadTimer = 0.0f;
+    WeaponId reloadWeapon = WeaponId::RIFLE;
+    // Host only: how many reloads a remote client has asked for (it sends a running count).
+    UInt8 reloadsSeen = 0;
+    // Host only: the Gazer Eye and Maw Jaws fire this long after the trigger.
+    Float chargeTimer = 0.0f;
+    WeaponId chargeWeapon = WeaponId::RIFLE;
     // The power-up running, and how long it has left.
     PowerKind power = PowerKind::NONE;
     Float powerTimer = 0.0f;
@@ -437,6 +471,8 @@ enum class EventType : UInt8
     POWER,
     // b = PickupKind, c = DropAction, p0 = where the crate lands
     DROP,
+    // A charged monster gun goes off: a = player, b = WeaponId, p0 = from, p1 = to
+    RELEASE,
     // a = player, b = 0 for a Titan stomp, 1 for a Rampage hit, 2 swallowed whole; p0 = where
     CONTACT
 };
@@ -631,6 +667,7 @@ struct FireRequest
     Bool throwGrenade = false;
     Bool placeMine = false;
     Bool melee = false;
+    Bool reload = false;
     FVec3 origin;
     FVec3 direction;
     // Unspread view direction for grenades and mines.
@@ -683,6 +720,9 @@ class World final
     static primitive::AxisAlignedBox HitBounds(const Player &player);
     // Counts down status timers that both the host and clients track.
     static void StepStatusTimers(Player &player, Float delta_seconds);
+    // Starts reloading the weapon in hand (R, or automatically when it runs dry). False if it's
+    // already full or reloading.
+    static Bool StartReload(Player &player);
     // The player a Dubstep beam from `origin` along `direction` locks onto, or -1.
     [[nodiscard]]
     int DubstepTarget(int shooter, const FVec3 &origin, const FVec3 &direction) const;
@@ -781,6 +821,10 @@ class World final
     // `index` is a monster index, or MAW_TARGET plus a hazard index for a Maw.
     void DamageMonster(size_t index, int attacker, Int16 amount);
     void DamageMaw(size_t hazard, int attacker, Int16 amount);
+    // Monster guns.
+    void ReleaseCharge(int player_id);
+    void DropMonsterGun(MonsterKind kind, const FVec3 &position);
+    int NearestEnemy(const FVec3 &from, int owner, Float range) const;
     void BlowUpBoomer(const Monster &monster, int attacker);
     // The closest living player `from` can see within `range`, or -1.
     [[nodiscard]]

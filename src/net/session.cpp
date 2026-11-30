@@ -376,6 +376,7 @@ void Session::HostReceive(World &world, const int peer, const std::vector<UInt8>
         const UInt8 on_ground = reader.U8();
         const UInt8 emote = reader.U8();
         const UInt8 warp_count = reader.U8();
+        const UInt8 reloads = reader.U8();
         if (reader.Failed() || spawn_count != player.spawnCount || warp_count != player.warpCount || !player.alive ||
             !IsSane(position) || !IsSane(velocity))
         {
@@ -393,6 +394,11 @@ void Session::HostReceive(World &world, const int peer, const std::vector<UInt8>
         if (emote != static_cast<UInt8>(player.emote) && emote < EMOTE_COUNT)
         {
             world.HostEmote(player_id, static_cast<Emote>(emote));
+        }
+        if (reloads != player.reloadsSeen)
+        {
+            player.reloadsSeen = reloads;
+            World::StartReload(player);
         }
         return;
     }
@@ -413,6 +419,13 @@ void Session::HostReceive(World &world, const int peer, const std::vector<UInt8>
             return;
         }
         player.weapon = static_cast<WeaponId>(weapon);
+        // The client finishes its own reload a little before we hear its last shot: don't
+        // turn away the first shot after it.
+        if (player.reloadTimer > 0.0f && player.reloadTimer < 0.4f && player.reloadWeapon == player.weapon)
+        {
+            player.reloadTimer = 0.0f;
+            player.ammo[weapon] = WeaponMagazine(player.weapon);
+        }
         const Float tolerance = GetWeaponDef(player.weapon).fireInterval * 0.35f;
         if (player.fireCooldown > tolerance)
         {
@@ -755,6 +768,7 @@ void Session::ClientUpdate(World &world, const Float delta_seconds)
         writer.U8(player.move.onGround ? 1 : 0);
         writer.U8(static_cast<UInt8>(player.emote));
         writer.U8(player.warpCount);
+        writer.U8(reloadRequests);
         transport->Send(0, writer.data);
     }
 }
@@ -958,7 +972,7 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
         drop.kind = static_cast<PickupKind>(reader.U8() % static_cast<int>(PickupKind::COUNT));
         drop.landing = reader.Vec3();
         drop.age = static_cast<Float>(reader.U16()) / 100.0f;
-        drop.sky = world.DropSky(drop.landing);
+        drop.sky = IsMonsterGun(drop.kind) ? 0.0f : world.DropSky(drop.landing);
         drop.landed = World::DropHeight(drop) <= 0.0f;
         drops.push_back(drop);
     }
@@ -1043,9 +1057,20 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
                 player.yaw = yaw;
                 player.pitch = 0.0f;
                 player.renderPosition = position;
-                player.weapon = WeaponId::RIFLE;
+                // The host hands out a random gun to start with.
+                player.weapon = static_cast<WeaponId>(weapon % WEAPON_COUNT);
                 player.spawnCount = spawn_count;
                 player.hasWeapon = has_weapon;
+                player.ammo = ammo;
+                player.reloadTimer = 0.0f;
+            }
+            // We count our own ammo and reloads; only a newly given gun takes the host's count.
+            for (int w = 0; w < WEAPON_COUNT; ++w)
+            {
+                if (has_weapon[w] && !player.hasWeapon[w])
+                {
+                    player.ammo[w] = ammo[w];
+                }
             }
             for (int w = 0; w < WEAPON_COUNT; ++w)
             {
@@ -1058,7 +1083,6 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
             player.alive = alive;
             player.health = health;
             player.armor = armor;
-            player.ammo = ammo;
             player.grenades = grenades;
             player.mines = mines;
             player.frags = frags;

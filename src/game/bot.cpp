@@ -45,6 +45,23 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
                 }
             }
         }
+        // Monster guns first: they're the best things a bot can be holding.
+        if (distance < 4.0f && usable(WeaponId::JAWS))
+        {
+            return WeaponId::JAWS;
+        }
+        if (distance > 6.0f && distance < 60.0f && usable(WeaponId::GAZE))
+        {
+            return WeaponId::GAZE;
+        }
+        if (distance > 5.0f && distance < 25.0f && usable(WeaponId::JELLY))
+        {
+            return WeaponId::JELLY;
+        }
+        if (distance > 4.0f && distance < 25.0f && usable(WeaponId::BUDDY) && target->move.onGround)
+        {
+            return WeaponId::BUDDY;
+        }
         if (!frozen && target->power == PowerKind::NONE && target->chickenTimer <= 0.0f && distance > 5.0f &&
             distance < 35.0f && usable(WeaponId::POLYMORPH))
         {
@@ -236,6 +253,14 @@ Float PickupDesire(const Player &bot, const PickupKind kind)
         return weapon_desire(WeaponId::POLYMORPH) * 1.3f;
     case PickupKind::WEAPON_BOWLING:
         return weapon_desire(WeaponId::BOWLING) * 1.1f;
+    case PickupKind::WEAPON_GAZE:
+        return weapon_desire(WeaponId::GAZE) * 1.6f;
+    case PickupKind::WEAPON_BUDDY:
+        return weapon_desire(WeaponId::BUDDY) * 1.4f;
+    case PickupKind::WEAPON_JELLY:
+        return weapon_desire(WeaponId::JELLY) * 1.5f;
+    case PickupKind::WEAPON_JAWS:
+        return weapon_desire(WeaponId::JAWS) * 1.4f;
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
     case PickupKind::POWER_OVERKILL:

@@ -50,6 +50,7 @@ struct InputFrame
     // Number key slot 0-9; slots 8, 9 and 0 each hold two weapons.
     int selectSlot = -1;
     Bool melee = false;
+    Bool reload = false;
     Bool throwGrenade = false;
     Bool placeMine = false;
     int cycleWeapon = 0;
@@ -107,7 +108,6 @@ class GameScene final : public core::Scene
     void ApplyLook(Player &player, const InputFrame &input) const;
     void HandleWeaponInput(Player &player, const InputFrame &input);
     void SelectWeapon(Player &player, WeaponId weapon);
-    Bool AutoSwitchIfEmpty(Player &player);
     void ProcessEvents();
     void HandleEvent(const GameEvent &event);
     void DrawHazards();
@@ -187,6 +187,9 @@ class GameScene final : public core::Scene
     std::array<Float, 4> lastTapTime{};
     Bool previousFire = false;
     Bool previousAltFire = false;
+    Bool previousMiddle = false;
+    // For the reload sounds: the local player's reload timer last frame.
+    Float lastReloadTimer = 0.0f;
     // Thrown things leave a trail every other frame.
     Bool effectsTrailToggle = false;
     Float wheel = 0.0f;

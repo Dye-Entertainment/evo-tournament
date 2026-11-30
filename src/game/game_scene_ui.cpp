@@ -413,6 +413,19 @@ void GameScene::FillHud()
         s.weaponName = def.name;
         s.weaponColor = Hex(def.color);
         s.ammo = player->ammo[weapon];
+        s.magazine = WeaponMagazine(player->weapon);
+        if (player->reloadTimer > 0.0f && lastReloadTimer <= 0.0f)
+        {
+            sfx.Play(Sound::SWITCH, 0.6f);
+        }
+        else if (player->reloadTimer <= 0.0f && lastReloadTimer > 0.0f && player->ammo[weapon] > 0)
+        {
+            sfx.Play(Sound::PICKUP_AMMO, 0.5f);
+        }
+        lastReloadTimer = player->reloadTimer;
+        s.reloading = player->reloadTimer > 0.0f;
+        s.reloadProgress = s.reloading ? math::Clamp(1.0f - player->reloadTimer / WeaponReloadTime(player->weapon), 0.0f, 1.0f)
+                                       : 0.0f;
         s.slots.resize(WEAPON_COUNT);
         for (int w = 0; w < WEAPON_COUNT; ++w)
         {
@@ -421,17 +434,19 @@ void GameScene::FillHud()
             slot.owned = player->hasWeapon[w];
             slot.selected = w == weapon;
             // Keys 1-3 hold one weapon each; 4 to 0 hold two that the key toggles between.
-            static const Char *const KEYS[WEAPON_COUNT] = {"1", "2", "3", "4", "5", "6", "7", "8", "9",
-                                                           "0", "8", "9", "0", "5", "6", "7", "4"};
+            static const Char *const KEYS[WEAPON_COUNT] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "8",
+                                                           "9", "0", "5", "6", "7", "4", "7", "5", "4", "6"};
             static const Char *const SHORT[WEAPON_COUNT] = {"PULSE",  "NOVA",   "RAIL", "SCATTER", "DUBSTEP",
                                                             "RIPPER", "CRICKET", "GRAV", "SHRINK", "SWAP",
                                                             "HOLE",   "FREEZE", "CLUCK", "BEES",   "ANVIL",
-                                                            "POULTRY", "BOWL"};
+                                                            "POULTRY", "BOWL", "EYE",   "BOOMER", "JELLY",
+                                                            "JAWS"};
             slot.label = std::string(KEYS[w]) + " " + SHORT[w];
-            // Rows of four in key order, each key's pair side by side.
-            static const int ORDER[WEAPON_COUNT] = {0, 1, 2, 3, 5, 7, 9, 11, 13, 15, 12, 14, 16, 6, 8, 10, 4};
-            slot.x = (ORDER[w] % 4) * 60;
-            slot.y = (ORDER[w] / 4) * 40;
+            // One row per key from 4 up (keys 1-3 share the top row), each key's weapons side by side.
+            static const int ROW[WEAPON_COUNT] = {0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 5, 6, 7, 2, 3, 4, 1, 4, 2, 1, 3};
+            static const int COLUMN[WEAPON_COUNT] = {0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2};
+            slot.x = COLUMN[w] * 60;
+            slot.y = ROW[w] * 30;
             slot.color = slot.owned ? Hex(GetWeaponDef(id).color) : "#6e6e78";
             slot.ammo = slot.owned ? std::to_string(player->ammo[w]) : "-";
         }

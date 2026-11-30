@@ -39,6 +39,11 @@ enum class PickupKind : UInt8
     WEAPON_ANVIL,
     WEAPON_POLYMORPH,
     WEAPON_BOWLING,
+    // Guns a slain monster leaves behind.
+    WEAPON_GAZE,
+    WEAPON_BUDDY,
+    WEAPON_JELLY,
+    WEAPON_JAWS,
     POWER_TITAN,
     POWER_RAMPAGE,
     POWER_OVERKILL,
@@ -52,6 +57,19 @@ enum class PickupKind : UInt8
 inline Bool IsPowerPickup(const PickupKind kind)
 {
     return kind >= PickupKind::POWER_TITAN && kind < PickupKind::COUNT;
+}
+
+inline Bool IsAmmoPickup(const PickupKind kind)
+{
+    return kind == PickupKind::AMMO_RIFLE || kind == PickupKind::AMMO_NOVA || kind == PickupKind::AMMO_RAIL ||
+           kind == PickupKind::AMMO_SCATTER || kind == PickupKind::AMMO_DUBSTEP || kind == PickupKind::AMMO_RIPPER ||
+           kind == PickupKind::AMMO_CRICKET;
+}
+
+// A slain monster's gun: lies where it died instead of falling from the sky.
+inline Bool IsMonsterGun(const PickupKind kind)
+{
+    return kind >= PickupKind::WEAPON_GAZE && kind <= PickupKind::WEAPON_JAWS;
 }
 
 // Selectable levels. The id travels over the network, so keep the order stable.

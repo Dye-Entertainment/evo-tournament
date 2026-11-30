@@ -62,6 +62,7 @@ enum KeySlot
     KEY_B,
     KEY_N,
     KEY_E,
+    KEY_T,
     KEY_COUNT
 };
 
@@ -75,7 +76,7 @@ const input::KeyboardKey KEY_MAP[KEY_COUNT] = {
     input::KeyboardKey::Up,    input::KeyboardKey::Down,   input::KeyboardKey::Left,
     input::KeyboardKey::Right, input::KeyboardKey::Z,     input::KeyboardKey::X,
     input::KeyboardKey::C,     input::KeyboardKey::V,      input::KeyboardKey::B,
-    input::KeyboardKey::N,     input::KeyboardKey::E,
+    input::KeyboardKey::N,     input::KeyboardKey::E,      input::KeyboardKey::T,
 };
 
 Float *globalWheel = nullptr;
@@ -111,6 +112,10 @@ Sound PickupSound(const PickupKind kind)
     case PickupKind::WEAPON_ANVIL:
     case PickupKind::WEAPON_POLYMORPH:
     case PickupKind::WEAPON_BOWLING:
+    case PickupKind::WEAPON_GAZE:
+    case PickupKind::WEAPON_BUDDY:
+    case PickupKind::WEAPON_JELLY:
+    case PickupKind::WEAPON_JAWS:
         return Sound::PICKUP_WEAPON;
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
@@ -174,6 +179,14 @@ FVec3 PickupColor(const PickupKind kind)
         return GetWeaponDef(WeaponId::POLYMORPH).color;
     case PickupKind::WEAPON_BOWLING:
         return GetWeaponDef(WeaponId::BOWLING).color;
+    case PickupKind::WEAPON_GAZE:
+        return GetWeaponDef(WeaponId::GAZE).color;
+    case PickupKind::WEAPON_BUDDY:
+        return GetWeaponDef(WeaponId::BUDDY).color;
+    case PickupKind::WEAPON_JELLY:
+        return GetWeaponDef(WeaponId::JELLY).color;
+    case PickupKind::WEAPON_JAWS:
+        return GetWeaponDef(WeaponId::JAWS).color;
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
     case PickupKind::POWER_OVERKILL:
@@ -292,10 +305,12 @@ InputFrame GameScene::ReadInput(const Float delta_seconds)
 
     Bool fire = false;
     Bool alt_fire = false;
+    Bool middle = false;
     if (auto mouse = input::Manager::GetInstance()->GetMouse(0); mouse.has_value())
     {
         fire = input::isButtonDown(*mouse.value(), input::MouseButton::Left);
         alt_fire = input::isButtonDown(*mouse.value(), input::MouseButton::Right);
+        middle = input::isButtonDown(*mouse.value(), input::MouseButton::Middle);
     }
 
     Float dx = 0.0f;
@@ -321,7 +336,10 @@ InputFrame GameScene::ReadInput(const Float delta_seconds)
             break;
         }
     }
-    frame.melee = pressed(KEY_R);
+    // T or the middle mouse button stabs; R reloads.
+    frame.melee = pressed(KEY_T) || (middle && !previousMiddle);
+    previousMiddle = middle;
+    frame.reload = pressed(KEY_R);
     frame.throwGrenade = pressed(KEY_G) || (alt_fire && !previousAltFire);
     frame.placeMine = pressed(KEY_F) && !frame.throwGrenade;
     // Z X C V B N pick an emote; E plays a random one.
@@ -677,58 +695,39 @@ void GameScene::SelectWeapon(Player &player, const WeaponId weapon)
     sfx.Play(Sound::SWITCH, 0.6f);
 }
 
-Bool GameScene::AutoSwitchIfEmpty(Player &player)
-{
-    if (player.ammo[static_cast<int>(player.weapon)] > 0)
-    {
-        return false;
-    }
-    const WeaponId order[] = {WeaponId::RAIL,    WeaponId::DUBSTEP, WeaponId::SCATTER, WeaponId::NOVA,
-                              WeaponId::BOWLING, WeaponId::BEES,    WeaponId::ANVIL,   WeaponId::POLYMORPH,
-                              WeaponId::RIPPER,  WeaponId::FREEZE,  WeaponId::CLUCKER, WeaponId::CRICKET,
-                              WeaponId::SHRINK,  WeaponId::GRAV,    WeaponId::SINGULARITY, WeaponId::SWAP,
-                              WeaponId::RIFLE};
-    for (const WeaponId weapon : order)
-    {
-        const int index = static_cast<int>(weapon);
-        if (player.hasWeapon[index] && player.ammo[index] > 0)
-        {
-            SelectWeapon(player, weapon);
-            return true;
-        }
-    }
-    return false;
-}
-
 void GameScene::HandleWeaponInput(Player &player, const InputFrame &input)
 {
     if (input.selectSlot >= 0)
     {
-        // Keys 1-3 pick one weapon each; 4 to 0 hold a pair and toggle between them.
-        static const WeaponId PAIRS[7][2] = {{WeaponId::SCATTER, WeaponId::BOWLING},
-                                             {WeaponId::DUBSTEP, WeaponId::BEES},
-                                             {WeaponId::RIPPER, WeaponId::ANVIL},
-                                             {WeaponId::CRICKET, WeaponId::POLYMORPH},
-                                             {WeaponId::GRAV, WeaponId::SINGULARITY},
-                                             {WeaponId::SHRINK, WeaponId::FREEZE},
-                                             {WeaponId::SWAP, WeaponId::CLUCKER}};
+        // Keys 1-3 pick one weapon each; 4 to 0 hold two or three and cycle through the ones you have.
+        static const std::vector<WeaponId> GROUPS[7] = {
+            {WeaponId::SCATTER, WeaponId::BOWLING, WeaponId::JELLY},
+            {WeaponId::DUBSTEP, WeaponId::BEES, WeaponId::BUDDY},
+            {WeaponId::RIPPER, WeaponId::ANVIL, WeaponId::JAWS},
+            {WeaponId::CRICKET, WeaponId::POLYMORPH, WeaponId::GAZE},
+            {WeaponId::GRAV, WeaponId::SINGULARITY},
+            {WeaponId::SHRINK, WeaponId::FREEZE},
+            {WeaponId::SWAP, WeaponId::CLUCKER}};
         if (input.selectSlot < 3)
         {
             SelectWeapon(player, static_cast<WeaponId>(input.selectSlot));
         }
         else
         {
-            const WeaponId *pair = PAIRS[input.selectSlot - 3];
-            const Bool has_first = player.hasWeapon[static_cast<int>(pair[0])];
-            const Bool has_second = player.hasWeapon[static_cast<int>(pair[1])];
-            if (has_second && (player.weapon == pair[0] || !has_first))
+            const std::vector<WeaponId> &group = GROUPS[input.selectSlot - 3];
+            const auto here = std::find(group.begin(), group.end(), player.weapon);
+            const size_t start = here == group.end() ? group.size() - 1 : static_cast<size_t>(here - group.begin());
+            WeaponId choice = group[0];
+            for (size_t step = 1; step <= group.size(); ++step)
             {
-                SelectWeapon(player, pair[1]);
+                const WeaponId next = group[(start + step) % group.size()];
+                if (player.hasWeapon[static_cast<int>(next)])
+                {
+                    choice = next;
+                    break;
+                }
             }
-            else
-            {
-                SelectWeapon(player, pair[0]);
-            }
+            SelectWeapon(player, choice);
         }
     }
     if (input.lastWeapon)
@@ -751,11 +750,9 @@ void GameScene::HandleWeaponInput(Player &player, const InputFrame &input)
     if (input.fireHeld && fireArmed && player.alive &&
         player.ammo[static_cast<int>(player.weapon)] <= 0 && player.fireCooldown <= 0.0f)
     {
-        if (!AutoSwitchIfEmpty(player))
-        {
-            sfx.Play(Sound::EMPTY, 0.6f);
-            player.fireCooldown = 0.4f;
-        }
+        // Empty: it's already reloading by itself.
+        sfx.Play(Sound::EMPTY, 0.6f);
+        player.fireCooldown = 0.4f;
     }
 }
 
@@ -787,6 +784,10 @@ void GameScene::UpdateLocalPlayerHost(const Float delta_seconds, const InputFram
             {
                 fire.melee = true;
                 StartLocalSwing();
+            }
+            if (input.reload)
+            {
+                World::StartReload(player);
             }
             fire.placeMine = input.placeMine;
             if (input.fireHeld && fireArmed)
@@ -939,6 +940,11 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
     StepMovement(player.move, move, delta_seconds, world.arena, events);
     world.localMoveEvents = events;
 
+    if (!menuOpen && input.reload && World::StartReload(player))
+    {
+        // Ours to time; the host hears about it with the next state message.
+        ++session.reloadRequests;
+    }
     if (!menuOpen && input.melee && world.CanMelee(player))
     {
         // Swing and lunge right away; the host decides who it kills.
@@ -1251,6 +1257,29 @@ void GameScene::HandleShot(
         effects.AddSparks(end, math::GetNormalized(origin - end + FVec3{0.0f, 0.001f, 0.0f}), {1.0f, 1.0f, 0.95f}, 12);
         sound = Sound::POLYMORPH;
     }
+    else if (weapon == WeaponId::GAZE)
+    {
+        // Winding up: the eye glows and a thin red line shows where the ray will go.
+        effects.AddBeam(muzzle, origin + (end - origin) * 30.0f, {1.0f, 0.2f, 0.2f}, 0.015f, 0.7f);
+        effects.AddSparks(muzzle, {0.0f, 1.0f, 0.0f}, def.color, 8);
+        sound = Sound::CHARGE;
+    }
+    else if (weapon == WeaponId::JAWS)
+    {
+        sound = Sound::GROWL;
+    }
+    else if (weapon == WeaponId::BUDDY)
+    {
+        sound = Sound::HISS;
+    }
+    else if (weapon == WeaponId::JELLY)
+    {
+        sound = Sound::BOING;
+        if (local)
+        {
+            shake = std::max(shake, 0.2f);
+        }
+    }
     else if (weapon == WeaponId::BOWLING)
     {
         sound = Sound::BOWL;
@@ -1380,7 +1409,22 @@ void GameScene::HandleEvent(const GameEvent &event)
                 sfx.PlayAt(Sound::ANVIL, event.p0, 1.0f);
             }
         }
-        else if (kind == ProjectileKind::BOOMER)
+        else if (kind == ProjectileKind::JELLY)
+        {
+            // A crushing jelly landing.
+            color = {0.4f, 1.0f, 0.35f};
+            for (int k = 0; k < 10; ++k)
+            {
+                const Float angle = static_cast<Float>(k) * 0.628f;
+                effects.AddSparks(event.p0 + FVec3{0.0f, 0.2f, 0.0f}, {std::sin(angle), 0.4f, std::cos(angle)}, color, 6);
+            }
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::THUMP, event.p0, 1.0f);
+                sfx.PlayAt(Sound::SQUISH, event.p0, 0.7f);
+            }
+        }
+        else if (kind == ProjectileKind::BUDDY || kind == ProjectileKind::BOOMER)
         {
             color = {1.0f, 0.35f, 0.08f};
             effects.AddExplosion(event.p0 + FVec3{0.0f, 0.6f, 0.0f}, {1.0f, 0.85f, 0.3f}, scale * 0.6f);
@@ -1452,6 +1496,15 @@ void GameScene::HandleEvent(const GameEvent &event)
         if (kind == ProjectileKind::DISC)
         {
             effects.AddSparks(event.p0, event.p1, GetWeaponDef(WeaponId::RIPPER).color, event.c != 0 ? 10 : 5);
+        }
+        if (kind == ProjectileKind::BUDDY)
+        {
+            // Fuse lit.
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::HISS, event.p0, 1.0f);
+            }
+            break;
         }
         if (kind == ProjectileKind::BOWLING)
         {
@@ -1737,7 +1790,8 @@ void GameScene::HandleEvent(const GameEvent &event)
                             IsExplosive(weapon) || weapon == DamageSource::SCATTER || weapon == DamageSource::MAW ||
                                 weapon == DamageSource::SPIKES || weapon == DamageSource::SQUASH ||
                                 weapon == DamageSource::GAZER || weapon == DamageSource::LASER ||
-                                weapon == DamageSource::POLYMORPH);
+                                weapon == DamageSource::POLYMORPH || weapon == DamageSource::GAZE ||
+                                weapon == DamageSource::JAWS);
             if (weapon == DamageSource::POLYMORPH)
             {
                 // Nuggets and feathers.
@@ -1848,6 +1902,22 @@ void GameScene::HandleEvent(const GameEvent &event)
             else if (weapon == DamageSource::BOWLING)
             {
                 by = "STRIKE! " + PlayerName(killer) + " bowled you over";
+            }
+            else if (weapon == DamageSource::GAZE)
+            {
+                by = PlayerName(killer) + " disintegrated you with a Gazer's eye";
+            }
+            else if (weapon == DamageSource::JAWS)
+            {
+                by = PlayerName(killer) + " bit you in half with the Maw's jaws";
+            }
+            else if (weapon == DamageSource::JELLY)
+            {
+                by = PlayerName(killer) + "'s jelly flattened you";
+            }
+            else if (weapon == DamageSource::BUDDY)
+            {
+                by = PlayerName(killer) + "'s little Boomer got you";
             }
             else if (weapon == DamageSource::POLYMORPH)
             {
@@ -1963,6 +2033,7 @@ void GameScene::HandleEvent(const GameEvent &event)
     case EventType::LASER:
     case EventType::POWER:
     case EventType::DROP:
+    case EventType::RELEASE:
     case EventType::CONTACT:
         HandleChaosEvent(event);
         break;

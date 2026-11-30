@@ -59,6 +59,18 @@ const WeaponDef WEAPON_DEFS[WEAPON_COUNT] = {
     // Rolls a bowling ball that flattens everyone in its way.
     {"Strike Cannon", 1.1f, 0, 10, 0, 5, false, 0.0f, 24.0f, 0.0f, 0, 0.0f, 1.0f,
      FVec3{0.3f, 0.5f, 1.0f}, 1, 0.0f, ProjectileKind::BOWLING},
+    // Monster guns. Gazer Eye: a charged ray that kills everyone it passes through.
+    {"Gazer Eye", 1.6f, 0, 8, 0, 4, true, 0.0f, 0.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{1.0f, 0.25f, 0.3f}},
+    // Boomer Pack: lets loose a walking bomb that hunts the nearest enemy.
+    {"Boomer Pack", 1.0f, 0, 8, 0, 4, false, 0.0f, 10.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{1.0f, 0.42f, 0.1f}, 1, 0.0f, ProjectileKind::BUDDY},
+    // Thumper Cannon: a jelly cube that hops after enemies, crushing on every landing.
+    {"Thumper Cannon", 1.4f, 0, 8, 0, 4, false, 0.0f, 15.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{0.35f, 1.0f, 0.3f}, 1, 0.0f, ProjectileKind::JELLY},
+    // Maw Jaws: a short wind-up, then a lunging bite that eats everything in front of you.
+    {"Maw Jaws", 1.0f, 0, 12, 0, 6, true, 0.0f, 0.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{0.9f, 0.22f, 0.45f}},
 };
 
 const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
@@ -80,7 +92,25 @@ const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
     {5.5f, 160, 24.0f, DamageSource::BOOMER},
     // A Meteor Boots crater: kills everyone near the landing (but not the jumper).
     {8.5f, 400, 30.0f, DamageSource::METEOR},
+    // A Boomer Pack bomb.
+    {5.0f, 150, 24.0f, DamageSource::BUDDY},
+    // A jelly cube landing: crushes up close, shoves everyone further out.
+    {6.0f, 130, 18.0f, DamageSource::JELLY},
 };
+
+// Magazine size and reload time per weapon (in WeaponId order): the stronger, the slower.
+constexpr Int16 MAGAZINES[WEAPON_COUNT] = {30, 4, 3, 6, 40, 6, 2, 3, 5, 3, 1, 4, 4, 4, 2, 3, 2, 1, 2, 2, 2};
+constexpr Float RELOAD_TIMES[WEAPON_COUNT] = {1.2f, 2.0f, 2.6f, 2.0f, 2.4f, 1.8f, 2.2f, 2.4f, 1.8f, 2.2f, 4.0f,
+                                              2.2f, 2.4f, 2.4f, 3.2f, 3.0f, 3.0f, 4.5f, 3.5f, 3.8f, 3.5f};
+
+constexpr Float GAZE_CHARGE = 0.7f;
+constexpr Float JAWS_CHARGE = 0.3f;
+constexpr Float BUDDY_SPEED = 7.5f;
+constexpr Float BUDDY_LIFETIME = 8.0f;
+constexpr Float BUDDY_TRIGGER = 2.5f;
+constexpr Float BUDDY_FUSE = 0.6f;
+constexpr int JELLY_LANDINGS = 3;
+constexpr Float JELLY_HOP_TIME = 0.9f;
 
 constexpr Float GRAVITY = 18.0f;
 constexpr Float THROW_COOLDOWN = 0.6f;
@@ -197,6 +227,14 @@ const Char *DamageSourceName(const DamageSource source)
         return "CLUCKED";
     case DamageSource::BOWLING:
         return "STRIKE";
+    case DamageSource::GAZE:
+        return "GAZER EYE";
+    case DamageSource::BUDDY:
+        return "BOOMER PACK";
+    case DamageSource::JELLY:
+        return "THUMPER CANNON";
+    case DamageSource::JAWS:
+        return "MAW JAWS";
     case DamageSource::GAZER:
         return "GAZER";
     case DamageSource::BOOMER:
@@ -224,7 +262,9 @@ Bool IsExplosive(const DamageSource source)
            source == DamageSource::GRENADE || source == DamageSource::MINE || source == DamageSource::SINGULARITY ||
            source == DamageSource::CLUCKER || source == DamageSource::BOOMER || source == DamageSource::METEOR ||
            source == DamageSource::THUMPER || source == DamageSource::ANVIL || source == DamageSource::STOMP ||
-           source == DamageSource::RAMPAGE || source == DamageSource::BOWLING || source == DamageSource::DEVOUR;
+           source == DamageSource::RAMPAGE || source == DamageSource::BOWLING || source == DamageSource::DEVOUR ||
+           source == DamageSource::GAZE || source == DamageSource::BUDDY || source == DamageSource::JELLY ||
+           source == DamageSource::JAWS;
 }
 
 FVec3 DamageSourceColor(const DamageSource source)
@@ -401,6 +441,14 @@ const Char *PickupName(const PickupKind kind)
         return "Poultry Ray";
     case PickupKind::WEAPON_BOWLING:
         return "Strike Cannon";
+    case PickupKind::WEAPON_GAZE:
+        return "Gazer Eye";
+    case PickupKind::WEAPON_BUDDY:
+        return "Boomer Pack";
+    case PickupKind::WEAPON_JELLY:
+        return "Thumper Cannon";
+    case PickupKind::WEAPON_JAWS:
+        return "Maw Jaws";
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
     case PickupKind::POWER_OVERKILL:
@@ -524,6 +572,7 @@ Bool World::CanFire(const Player &player) const
 {
     const int weapon = static_cast<int>(player.weapon);
     return player.alive && !Helpless(player) && player.chickenTimer <= 0.0f && player.fireCooldown <= 0.0f &&
+           player.chargeTimer <= 0.0f && player.reloadTimer <= 0.0f &&
            player.hasWeapon[weapon] &&
            player.ammo[weapon] > 0 && match.phase == MatchPhase::PLAYING;
 }
@@ -710,6 +759,16 @@ void World::HostFire(
         return;
     }
 
+    if (shooter.weapon == WeaponId::GAZE || shooter.weapon == WeaponId::JAWS)
+    {
+        // Charged: the shot itself goes off a moment later, wherever the shooter is looking then.
+        shooter.chargeTimer = shooter.weapon == WeaponId::GAZE ? GAZE_CHARGE : JAWS_CHARGE;
+        shooter.chargeWeapon = shooter.weapon;
+        shot.p1 = origin + direction;
+        EmitEvent(shot);
+        return;
+    }
+
     if (shooter.weapon == WeaponId::ANVIL)
     {
         // Mark where the shot lands; the anvil appears high above it (under any ceiling) and drops.
@@ -827,6 +886,16 @@ void World::HostFire(
         shot.p1 = origin + direction;
         EmitEvent(shot);
         return;
+    }
+    else if (def.projectile == ProjectileKind::BUDDY)
+    {
+        life = BUDDY_LIFETIME;
+        velocity = velocity + FVec3{0.0f, 4.0f, 0.0f};
+    }
+    else if (def.projectile == ProjectileKind::JELLY)
+    {
+        life = 10.0f;
+        velocity = velocity + FVec3{0.0f, 5.0f, 0.0f};
     }
     else if (def.projectile == ProjectileKind::CRICKET)
     {
@@ -950,18 +1019,19 @@ void World::HostRespawn(const int player_id)
     player.hasWeapon = {};
     player.hasWeapon[static_cast<int>(WeaponId::RIFLE)] = true;
     player.ammo = {};
-    player.ammo[static_cast<int>(WeaponId::RIFLE)] = GetWeaponDef(WeaponId::RIFLE).startAmmo;
+    player.ammo[static_cast<int>(WeaponId::RIFLE)] = WeaponMagazine(WeaponId::RIFLE);
+    player.reloadTimer = 0.0f;
     // Every life starts with two random guns on top of the rifle, the first one in hand.
     for (int given = 0; given < 2;)
     {
-        const auto weapon = static_cast<WeaponId>(random.NextInt(1, WEAPON_COUNT - 1));
+        const auto weapon = static_cast<WeaponId>(random.NextInt(1, LOADOUT_WEAPONS - 1));
         const int index = static_cast<int>(weapon);
         if (player.hasWeapon[index])
         {
             continue;
         }
         player.hasWeapon[index] = true;
-        player.ammo[index] = GetWeaponDef(weapon).pickupAmmo;
+        player.ammo[index] = WeaponMagazine(weapon);
         if (given == 0)
         {
             player.weapon = weapon;
@@ -984,6 +1054,7 @@ void World::HostRespawn(const int player_id)
     player.meleeCooldown = 0.0f;
     player.meleeTime = 10.0f;
     player.chickenTimer = 0.0f;
+    player.chargeTimer = 0.0f;
     player.power = PowerKind::NONE;
     player.powerTimer = 0.0f;
     player.fallPeak = 0.0f;
@@ -1113,6 +1184,15 @@ void World::StepPlayers(
             continue;
         }
         StepPower(i, delta_seconds);
+        if (player.chargeTimer > 0.0f && player.alive)
+        {
+            player.chargeTimer -= delta_seconds;
+            if (player.chargeTimer <= 0.0f)
+            {
+                player.chargeTimer = 0.0f;
+                ReleaseCharge(i);
+            }
+        }
         if (!player.alive)
         {
             continue;
@@ -1249,8 +1329,53 @@ primitive::AxisAlignedBox World::HitBounds(const Player &player)
     return {{p.x - half, p.y, p.z - half}, {p.x + half, p.y + PLAYER_HEIGHT * scale, p.z + half}};
 }
 
+Int16 WeaponMagazine(const WeaponId weapon)
+{
+    return MAGAZINES[static_cast<int>(weapon) % WEAPON_COUNT];
+}
+
+Float WeaponReloadTime(const WeaponId weapon)
+{
+    return RELOAD_TIMES[static_cast<int>(weapon) % WEAPON_COUNT];
+}
+
+Bool World::StartReload(Player &player)
+{
+    const int weapon = static_cast<int>(player.weapon);
+    if (!player.alive || !player.hasWeapon[weapon] || player.reloadTimer > 0.0f ||
+        player.ammo[weapon] >= WeaponMagazine(player.weapon))
+    {
+        return false;
+    }
+    player.reloadTimer = WeaponReloadTime(player.weapon);
+    player.reloadWeapon = player.weapon;
+    return true;
+}
+
 void World::StepStatusTimers(Player &player, const Float delta_seconds)
 {
+    // Reloading: switching away cancels it; an empty gun starts reloading by itself.
+    if (player.reloadTimer > 0.0f)
+    {
+        if (!player.alive || player.weapon != player.reloadWeapon)
+        {
+            player.reloadTimer = 0.0f;
+        }
+        else
+        {
+            player.reloadTimer -= delta_seconds;
+            if (player.reloadTimer <= 0.0f)
+            {
+                player.reloadTimer = 0.0f;
+                player.ammo[static_cast<int>(player.reloadWeapon)] = WeaponMagazine(player.reloadWeapon);
+            }
+        }
+    }
+    else if (player.alive && player.hasWeapon[static_cast<int>(player.weapon)] &&
+             player.ammo[static_cast<int>(player.weapon)] <= 0)
+    {
+        StartReload(player);
+    }
     player.shrinkTimer = std::max(0.0f, player.shrinkTimer - delta_seconds);
     player.freezeTimer = std::max(0.0f, player.freezeTimer - delta_seconds);
     player.chickenTimer = std::max(0.0f, player.chickenTimer - delta_seconds);
@@ -1818,7 +1943,8 @@ void World::StepProjectiles(const Float delta_seconds)
         }
         const Bool falls = kind == ProjectileKind::GRENADE || kind == ProjectileKind::MINE ||
                            kind == ProjectileKind::SINGULARITY || kind == ProjectileKind::ANVIL ||
-                           kind == ProjectileKind::BOWLING;
+                           kind == ProjectileKind::BOWLING || kind == ProjectileKind::BUDDY ||
+                           kind == ProjectileKind::JELLY;
         if (projectile.resting)
         {
             if (projectile.life <= 0.0f)
@@ -1974,6 +2100,119 @@ void World::StepProjectiles(const Float delta_seconds)
             if (hit_arena || projectile.life <= 0.0f)
             {
                 blasts.emplace_back(projectile, contact);
+                continue;
+            }
+            projectile.position = projectile.position + motion;
+            survivors.push_back(projectile);
+            continue;
+        }
+
+        if (kind == ProjectileKind::BUDDY)
+        {
+            // A little walking bomb: lands, runs at the nearest enemy, lights its fuse up close.
+            if (projectile.life <= 0.0f)
+            {
+                blasts.emplace_back(projectile, projectile.position + FVec3{0.0f, 0.5f, 0.0f});
+                continue;
+            }
+            const int prey = NearestEnemy(projectile.position + FVec3{0.0f, 0.5f, 0.0f}, projectile.owner, 35.0f);
+            const Bool close = prey >= 0 && math::GetLength(players[prey].move.position - projectile.position) < BUDDY_TRIGGER;
+            if (!projectile.armed && (close || hit_player >= 0 || hit_monster >= 0))
+            {
+                projectile.armed = true;
+                projectile.life = BUDDY_FUSE;
+                GameEvent event;
+                event.type = EventType::BOUNCE;
+                event.b = static_cast<UInt8>(kind);
+                event.c = 3;
+                event.p0 = projectile.position;
+                event.p1 = {0.0f, 1.0f, 0.0f};
+                EmitEvent(event);
+            }
+            if (projectile.armed)
+            {
+                projectile.velocity.x = 0.0f;
+                projectile.velocity.z = 0.0f;
+            }
+            else if (prey >= 0 && projectile.bounces > 0)
+            {
+                const FVec3 to = players[prey].move.position - projectile.position;
+                const Float flat = LengthXZ(to);
+                if (flat > 0.1f)
+                {
+                    projectile.velocity.x = to.x / flat * BUDDY_SPEED;
+                    projectile.velocity.z = to.z / flat * BUDDY_SPEED;
+                }
+            }
+            if (hit_arena)
+            {
+                if (normal.y > 0.7f)
+                {
+                    // On its feet.
+                    projectile.velocity.y = 0.0f;
+                    projectile.bounces = 1;
+                }
+                else
+                {
+                    // Bumped into a wall: turn away along it.
+                    const Float into = math::GetDotProduct(projectile.velocity, normal);
+                    projectile.velocity = projectile.velocity - normal * (2.0f * into);
+                    projectile.velocity.y = std::min(projectile.velocity.y, 0.0f);
+                }
+                projectile.position = contact + normal * 0.05f;
+                survivors.push_back(projectile);
+                continue;
+            }
+            if (hit_player < 0 && hit_monster < 0)
+            {
+                projectile.position = projectile.position + motion;
+            }
+            if (projectile.position.y < -20.0f)
+            {
+                continue;
+            }
+            survivors.push_back(projectile);
+            continue;
+        }
+
+        if (kind == ProjectileKind::JELLY)
+        {
+            // A jelly cube: every landing is a crushing shockwave, then it leaps at the next victim.
+            if (projectile.life <= 0.0f || projectile.position.y < -20.0f)
+            {
+                continue;
+            }
+            const Bool landed = (hit_arena && normal.y > 0.7f) || hit_player >= 0 || hit_monster >= 0;
+            if (landed)
+            {
+                blasts.emplace_back(projectile, contact + FVec3{0.0f, 0.4f, 0.0f});
+                projectile.bounces = static_cast<UInt8>(projectile.bounces + 1);
+                if (projectile.bounces >= JELLY_LANDINGS)
+                {
+                    continue;
+                }
+                projectile.position = contact + FVec3{0.0f, 0.15f, 0.0f};
+                const int prey = NearestEnemy(contact + FVec3{0.0f, 1.0f, 0.0f}, projectile.owner, 25.0f);
+                if (prey >= 0)
+                {
+                    const FVec3 to = players[prey].move.position - contact;
+                    projectile.velocity = FVec3{to.x / JELLY_HOP_TIME,
+                                                (to.y + 0.5f * GRAVITY * JELLY_HOP_TIME * JELLY_HOP_TIME) / JELLY_HOP_TIME,
+                                                to.z / JELLY_HOP_TIME};
+                }
+                else
+                {
+                    projectile.velocity = FVec3{projectile.velocity.x * 0.4f, 9.0f, projectile.velocity.z * 0.4f};
+                }
+                survivors.push_back(projectile);
+                continue;
+            }
+            if (hit_arena)
+            {
+                const Float into = math::GetDotProduct(projectile.velocity, normal);
+                projectile.velocity = (projectile.velocity - normal * (1.6f * into)) * 0.7f;
+                projectile.position = contact + normal * 0.05f;
+                survivors.push_back(projectile);
                 continue;
             }
             projectile.position = projectile.position + motion;
@@ -2262,7 +2501,8 @@ void World::Explode(const Projectile &projectile, const FVec3 &position)
         if (other.id == projectile.id || GetBlastDef(other.kind).radius <= 0.0f ||
             other.kind == ProjectileKind::NOVA || other.kind == ProjectileKind::CRICKET ||
             other.kind == ProjectileKind::GRAV || other.kind == ProjectileKind::CHICKEN ||
-            other.kind == ProjectileKind::SINGULARITY || other.kind == ProjectileKind::ANVIL)
+            other.kind == ProjectileKind::SINGULARITY || other.kind == ProjectileKind::ANVIL ||
+            other.kind == ProjectileKind::JELLY)
         {
             continue;
         }
@@ -2484,6 +2724,7 @@ void World::Kill(const int victim, const int attacker, const DamageSource source
     player.floatTimer = 0.0f;
     player.slamming = false;
     player.chickenTimer = 0.0f;
+    player.chargeTimer = 0.0f;
     player.power = PowerKind::NONE;
     player.powerTimer = 0.0f;
     player.emote = Emote::NONE;
@@ -2565,7 +2806,8 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
     const auto give_ammo = [&player](const WeaponId weapon, const Int16 amount)
     {
         const int index = static_cast<int>(weapon);
-        const Int16 max_ammo = GetWeaponDef(weapon).maxAmmo;
+        // (No ammo packs in the arenas any more; this just tops up the magazine.)
+        const Int16 max_ammo = WeaponMagazine(weapon);
         if (player.ammo[index] >= max_ammo)
         {
             return false;
@@ -2573,12 +2815,18 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
         player.ammo[index] = std::min<Int16>(max_ammo, static_cast<Int16>(player.ammo[index] + amount));
         return true;
     };
-    const auto give_weapon = [&player, &give_ammo](const WeaponId weapon)
+    const auto give_weapon = [&player](const WeaponId weapon)
     {
+        // A gun you already have comes with a fresh magazine.
         const int index = static_cast<int>(weapon);
         const Bool is_new = !player.hasWeapon[index];
         player.hasWeapon[index] = true;
-        const Bool got_ammo = give_ammo(weapon, GetWeaponDef(weapon).pickupAmmo);
+        const Bool got_ammo = player.ammo[index] < WeaponMagazine(weapon);
+        player.ammo[index] = WeaponMagazine(weapon);
+        if (player.reloadWeapon == weapon)
+        {
+            player.reloadTimer = 0.0f;
+        }
         if (is_new && player.control != PlayerControl::REMOTE)
         {
             player.weapon = weapon;
@@ -2655,6 +2903,14 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
         return give_weapon(WeaponId::POLYMORPH);
     case PickupKind::WEAPON_BOWLING:
         return give_weapon(WeaponId::BOWLING);
+    case PickupKind::WEAPON_GAZE:
+        return give_weapon(WeaponId::GAZE);
+    case PickupKind::WEAPON_BUDDY:
+        return give_weapon(WeaponId::BUDDY);
+    case PickupKind::WEAPON_JELLY:
+        return give_weapon(WeaponId::JELLY);
+    case PickupKind::WEAPON_JAWS:
+        return give_weapon(WeaponId::JAWS);
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
     case PickupKind::POWER_OVERKILL:

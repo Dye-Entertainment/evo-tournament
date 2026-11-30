@@ -20,8 +20,9 @@ multi-level arenas. It runs natively on Linux and in the browser.
 | Jump, double jump | Space (press again in the air) |
 | Dodge | Double-tap a direction, or Shift |
 | Wall run | Jump alongside a wall while holding forward; Space kicks off it |
-| Weapons | 1–0, mouse wheel, Q for the last weapon. 4 to 0 each hold two weapons: press again to toggle |
-| Melee blade | R: kills instantly at arm's length |
+| Weapons | 1–0, mouse wheel, Q for the last weapon. 4 to 0 each hold two or three weapons: press again to cycle |
+| Reload | R (an empty gun reloads by itself) |
+| Melee blade | T or middle mouse button: kills instantly at arm's length |
 | Throw grenade | G or right click |
 | Place proximity mine | F |
 | Emotes | Z Disco, X Chicken, C Flex, V Point and laugh, B Wave, N Play dead; E for a random one |
@@ -36,6 +37,13 @@ the *Mouse sensitivity* option. Joining by typing a code needs a keyboard, but i
 or off.
 
 ### Weapons and pickups
+
+**Ammo is endless.** Every gun has a magazine, shown as `ammo / magazine` on the HUD. Press R
+to reload, or just keep firing: an empty gun reloads by itself. Switching weapons cancels a
+reload. The stronger the gun, the smaller the magazine and the longer the reload: the Pulse
+Rifle holds 30 and reloads in 1.2 seconds, the Rail Lance holds 3 and takes 2.6, and the
+Singularity and Gazer Eye hold a single shot and take 4 to 4.5 seconds. There are no ammo
+packs in the arenas; picking up a gun you already have refills its magazine.
 
 Every time you spawn you get the Pulse Rifle plus two other guns picked at random (any of
 them, sky-only guns included), with the random one in your hands.
@@ -69,7 +77,7 @@ them, sky-only guns included), with the random one in your hands.
   someone in the lava or in front of the Maw.
 - **Cluckbuster** (0, press again): launches exploding chickens that home in on the nearest
   enemy in front of them.
-- **Melee blade** (R): a lunging slash with an energy blade. Anyone in reach dies instantly,
+- **Melee blade** (T or middle mouse button): a lunging slash with an energy blade. Anyone in reach dies instantly,
   frozen or not.
 - **Grenades** (G or right click): you spawn with two and can carry four. They bounce, roll
   and burst after about 2.4 seconds, blinking faster as the fuse runs down. The blast is big
@@ -79,7 +87,7 @@ them, sky-only guns included), with the random one in your hands.
   which is usually fatal. Your own mines show a green light, everyone else's red. Each player
   can have three mines out at once; placing a fourth removes the oldest. Explosions set off
   nearby grenades and mines.
-- Health, Mega Health, Armor and ammo packs respawn on timers. Controlling them is half the
+- Health, Mega Health and Armor respawn on timers. Controlling them is half the
   game.
 
 ### Sky drops
@@ -167,6 +175,26 @@ suicide unless someone knocked you into it in the last four seconds.
 
 Monsters you kill with a blast or shot are on you: a Boomer you pop takes its neighbours
 with it, and anyone it kills counts as your frag.
+
+### Monster guns
+
+Kill a monster and it leaves its gun behind, hovering where it died in a glow of the
+monster's colour. Each one looks like the monster it came from and works the way that
+monster attacks:
+
+- **Gazer Eye** (7, press until selected): an eyeball on a stick. Pull the trigger and it
+  charges for 0.7 seconds, showing a thin red line, then fires a disintegrating ray along
+  wherever you're looking. The ray goes straight through people and kills everyone in line,
+  up to the first wall.
+- **Boomer Pack** (5): a little Boomer with a handle. It lets loose a walking bomb that
+  lands, runs at the nearest enemy, lights its fuse up close and explodes.
+- **Thumper Cannon** (4): a small jelly cube with googly eyes. It fires a jelly cube that
+  crushes everything where it lands, then leaps at the nearest enemy and does it again, three
+  landings in all.
+- **Maw Jaws** (6): the Maw's head worn on your fist. It opens wide for a moment, then you
+  lunge forward and bite everything in a wide cone up to 4.5 metres in front of you.
+
+Monster guns never turn up in a spawn loadout or a sky crate. You only get them from monsters.
 
 ### Arenas
 

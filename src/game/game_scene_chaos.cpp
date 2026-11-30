@@ -288,6 +288,59 @@ void GameScene::HandleChaosEvent(const GameEvent &event)
         }
         break;
     }
+    case EventType::RELEASE:
+    {
+        const auto weapon = static_cast<WeaponId>(event.b % WEAPON_COUNT);
+        const FVec3 color = GetWeaponDef(weapon).color;
+        FVec3 start = event.p0;
+        if (IsLocal(event.a) && thirdPerson < 0.05f)
+        {
+            start = start + FVec3{0.0f, -0.25f, 0.0f};
+        }
+        if (weapon == WeaponId::GAZE)
+        {
+            // The Gazer's death ray, straight through everyone in line.
+            effects.AddBeam(start, event.p1, color, 0.35f, 0.5f);
+            effects.AddBeam(start, event.p1, {1.0f, 0.9f, 0.9f}, 0.1f, 0.4f);
+            effects.AddSparks(event.p1, math::GetNormalized(start - event.p1 + FVec3{0.0f, 0.001f, 0.0f}), color, 18);
+            effects.AddExplosion(event.p1, color, 0.35f);
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::ZAP, event.p0, 1.0f);
+                sfx.PlayAt(Sound::ZAP, event.p1, 0.6f);
+                if (IsLocal(event.a))
+                {
+                    shake = std::max(shake, 0.3f);
+                }
+            }
+        }
+        else
+        {
+            // SNAP: a ring of teeth closing in front of the biter.
+            const FVec3 bite = start + (event.p1 - start) * 0.7f;
+            for (int k = 0; k < 10; ++k)
+            {
+                const Float angle = static_cast<Float>(k) * 0.628f;
+                effects.AddSparks(bite + FVec3{std::sin(angle) * 0.9f, std::cos(angle) * 0.9f, 0.0f}, {0.0f, 1.0f, 0.0f},
+                                  {1.0f, 0.95f, 0.85f}, 3);
+            }
+            effects.AddExplosion(bite, color, 0.3f);
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::CHOMP, event.p1, 1.0f);
+            }
+            // A client lunges itself; the host already moved everyone else.
+            if (IsLocal(event.a) && session.mode == net::SessionMode::CLIENT && event.a < MAX_PLAYERS)
+            {
+                Player &me = world.players[event.a];
+                const FVec3 flat = math::GetNormalized(FVec3{event.p1.x - event.p0.x, 0.0f, event.p1.z - event.p0.z} +
+                                                       FVec3{0.0f, 0.0f, 0.001f});
+                me.move.velocity = me.move.velocity + flat * 9.0f + FVec3{0.0f, 2.0f, 0.0f};
+                me.move.onGround = false;
+            }
+        }
+        break;
+    }
     case EventType::CONTACT:
     {
         const UInt8 style = event.b;
@@ -622,7 +675,18 @@ void GameScene::DrawDrops()
         }
         const Float turn = realTime * 1.8f;
         FVec3 icon;
-        if (IsPowerPickup(drop.kind))
+        if (IsMonsterGun(drop.kind))
+        {
+            // A dead monster's gun: hovering where it fell, glowing in the monster's colour.
+            const Float pulse = 0.5f + 0.5f * std::sin(realTime * 4.0f + static_cast<Float>(drop.id));
+            icon = drop.landing + FVec3{0.0f, 1.0f + 0.15f * std::sin(realTime * 2.2f + static_cast<Float>(drop.id)), 0.0f};
+            renderer.DrawDecal(MeshShape::DISC, drop.landing + FVec3{0.0f, 0.04f, 0.0f}, {0.0f, 1.0f, 0.0f}, 1.6f, realTime,
+                               color * 0.7f, 0.3f);
+            renderer.DrawBeam(drop.landing, drop.landing + FVec3{0.0f, 6.0f, 0.0f}, 0.06f + 0.04f * pulse, color, 1.0f);
+            renderer.DrawGlow(icon, 1.4f + 0.3f * pulse, color, 0.3f);
+            renderer.AddLight(DynamicLight{icon, color * (1.5f + pulse), 6.0f});
+        }
+        else if (IsPowerPickup(drop.kind))
         {
             // Power-ups look nothing like the gun crates: a blazing orb on a pillar of light
             // that reaches the sky, so they can be spotted from anywhere in the arena.
@@ -694,6 +758,18 @@ void GameScene::DrawDrops()
             break;
         case PickupKind::WEAPON_BOWLING:
             DrawWeaponModel(WeaponId::BOWLING, icon, turn, 0.0f, 1.8f);
+            break;
+        case PickupKind::WEAPON_GAZE:
+            DrawWeaponModel(WeaponId::GAZE, icon, turn, 0.0f, 2.4f);
+            break;
+        case PickupKind::WEAPON_BUDDY:
+            DrawWeaponModel(WeaponId::BUDDY, icon, turn, 0.0f, 2.4f);
+            break;
+        case PickupKind::WEAPON_JELLY:
+            DrawWeaponModel(WeaponId::JELLY, icon, turn, 0.0f, 2.4f);
+            break;
+        case PickupKind::WEAPON_JAWS:
+            DrawWeaponModel(WeaponId::JAWS, icon, turn, 0.0f, 3.4f);
             break;
         case PickupKind::POWER_TITAN:
             // A crown.

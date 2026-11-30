@@ -318,6 +318,12 @@ int ValidateMechanics()
         world.projectiles.clear();
         world.monsters.clear();
         world.drops.clear();
+        // Earlier checks rack up frags: keep the match going.
+        world.match.phase = MatchPhase::PLAYING;
+        for (Player &player : world.players)
+        {
+            player.frags = 0;
+        }
         static_cast<void>(world.TakeNewEvents());
     };
     const auto empower = [&](const PowerKind power)
@@ -548,6 +554,119 @@ int ValidateMechanics()
         tick(0.05f);
     }
     check(world.monsters.empty(), "rails pop a gazer");
+    {
+        Bool dropped = false;
+        for (const Drop &drop : world.drops)
+        {
+            dropped |= drop.kind == PickupKind::WEAPON_GAZE;
+        }
+        check(dropped, "a dead gazer drops the gazer eye");
+    }
+
+    std::printf("== monster guns\n");
+    const int c = world.AddPlayer("C", PlayerControl::LOCAL, -1);
+    const auto aim_at = [&](const int target)
+    {
+        Player &shooter = world.players[a];
+        const FVec3 eye = World::PlayerEye(shooter);
+        const primitive::AxisAlignedBox box = World::HitBounds(world.players[target]);
+        const FVec3 direction = math::GetNormalized((box.min + box.max) * 0.5f - eye);
+        math::GetYawPitchFromDirection(direction, shooter.yaw, shooter.pitch);
+        return direction;
+    };
+    const auto shoot_with = [&](const WeaponId weapon, const int target)
+    {
+        Player &shooter = world.players[a];
+        shooter.weapon = weapon;
+        shooter.hasWeapon[static_cast<int>(weapon)] = true;
+        shooter.ammo[static_cast<int>(weapon)] = 5;
+        shooter.fireCooldown = 0.0f;
+        const FVec3 direction = aim_at(target);
+        world.HostFire(a, World::PlayerEye(shooter), direction, 1);
+    };
+
+    reset();
+    place(c, spot + FVec3{0.0f, 0.0f, 10.0f});
+    shoot_with(WeaponId::GAZE, b);
+    const Bool both_alive = world.players[b].alive && world.players[c].alive;
+    tick(0.8f);
+    check(both_alive && !world.players[b].alive && !world.players[c].alive, "gazer eye charges, then pierces a line");
+
+    reset();
+    place(c, spot + FVec3{30.0f, 0.0f, 0.0f});
+    place(b, spot + FVec3{0.0f, 0.0f, 3.0f});
+    shoot_with(WeaponId::JAWS, b);
+    tick(0.4f);
+    check(!world.players[b].alive && killed_by(DamageSource::JAWS), "maw jaws bite what's in front");
+
+    reset();
+    place(c, spot + FVec3{30.0f, 0.0f, 0.0f});
+    place(b, spot + FVec3{0.0f, 0.0f, 9.0f});
+    shoot_with(WeaponId::BUDDY, b);
+    Bool buddy_kill = false;
+    for (int k = 0; k < 15 && !buddy_kill; ++k)
+    {
+        for (int f = 0; f < 12; ++f)
+        {
+            world.HostTick(STEP, MoveInput{}, FireRequest{});
+            for (const GameEvent &e : world.TakeNewEvents())
+            {
+                buddy_kill |= e.type == EventType::KILL && e.b == b && static_cast<DamageSource>(e.c & 0x7F) == DamageSource::BUDDY;
+            }
+        }
+    }
+    check(buddy_kill, "boomer pack bomb walks over and blows up");
+
+    reset();
+    place(c, spot + FVec3{30.0f, 0.0f, 0.0f});
+    place(b, spot + FVec3{0.0f, 0.0f, 9.0f});
+    shoot_with(WeaponId::JELLY, b);
+    Bool jelly_kill = false;
+    for (int k = 0; k < 15 && !jelly_kill; ++k)
+    {
+        for (int f = 0; f < 12; ++f)
+        {
+            world.HostTick(STEP, MoveInput{}, FireRequest{});
+            for (const GameEvent &e : world.TakeNewEvents())
+            {
+                jelly_kill |= e.type == EventType::KILL && e.b == b && static_cast<DamageSource>(e.c & 0x7F) == DamageSource::JELLY;
+            }
+        }
+    }
+    check(jelly_kill, "thumper cannon jelly crushes on landing");
+    world.players[c].active = false;
+
+    std::printf("== reloading\n");
+    reset();
+    {
+        Bool ammo_packs = false;
+        for (const Pickup &pickup : world.pickups)
+        {
+            ammo_packs |= IsAmmoPickup(pickup.kind);
+        }
+        check(!ammo_packs, "no ammo packs in the arena");
+        Player &shooter = world.players[a];
+        // Nothing should kill us while we wait (an earlier check leaves the Maw about).
+        shooter.health = 30000;
+        shooter.weapon = WeaponId::RAIL;
+        shooter.hasWeapon[static_cast<int>(WeaponId::RAIL)] = true;
+        shooter.ammo[static_cast<int>(WeaponId::RAIL)] = 1;
+        world.ConsumeShot(shooter);
+        tick(0.1f);
+        const Bool reloading = shooter.reloadTimer > 0.0f && !world.CanFire(shooter);
+        tick(WeaponReloadTime(WeaponId::RAIL) + 0.1f);
+        check(reloading && shooter.ammo[static_cast<int>(WeaponId::RAIL)] == WeaponMagazine(WeaponId::RAIL),
+              "an empty gun reloads by itself");
+        shooter.ammo[static_cast<int>(WeaponId::RAIL)] = 1;
+        const Bool started = World::StartReload(shooter);
+        shooter.weapon = WeaponId::RIFLE;
+        tick(0.1f);
+        check(started && shooter.reloadTimer <= 0.0f && shooter.ammo[static_cast<int>(WeaponId::RAIL)] == 1,
+              "R reloads, switching cancels it");
+        check(WeaponReloadTime(WeaponId::GAZE) > WeaponReloadTime(WeaponId::RAIL) &&
+                  WeaponReloadTime(WeaponId::RAIL) > WeaponReloadTime(WeaponId::RIFLE),
+              "stronger guns reload slower");
+    }
 
     reset();
     world.HostRespawn(a);

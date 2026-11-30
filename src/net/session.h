@@ -18,7 +18,7 @@ using ::net::TransportEvent;
 using ::net::TransportEventType;
 using ::net::UsesRoomCodes;
 
-constexpr UInt8 PROTOCOL_VERSION = 10;
+constexpr UInt8 PROTOCOL_VERSION = 12;
 
 [[nodiscard]]
 const ::net::TransportSettings &GetTransportSettings();
@@ -83,6 +83,8 @@ class Session final
     SessionMode mode = SessionMode::NONE;
     SessionState state = SessionState::IDLE;
     int localPlayer = -1;
+    // Reloads this client has asked for (R), sent as a running count so a lost packet can't drop one.
+    UInt8 reloadRequests = 0;
     std::string address;
     std::string failureReason;
 

@@ -28,6 +28,10 @@ constexpr Float LASER_INTERVAL = 1.1f;
 constexpr Float LASER_RANGE = 60.0f;
 // A Meteor landing needs at least this much falling speed.
 constexpr Float METEOR_MIN_FALL = 7.0f;
+// Monster guns.
+constexpr Float GAZE_RANGE_RAY = 80.0f;
+constexpr Float JAWS_BITE = 4.5f;
+constexpr Float JAWS_LUNGE_SPEED = 9.0f;
 // A Titan landing from a jump shakes the ground: everyone this close is flattened.
 constexpr Float TITAN_QUAKE_RADIUS = 5.0f;
 constexpr Float TITAN_QUAKE_FALL = 6.0f;
@@ -329,6 +333,206 @@ void World::MonsterLeave(Monster &monster, const Bool gate)
     EmitMonster(monster, gate ? MonsterAction::LEAVE_GATE : MonsterAction::LEAVE_POOF, monster.move.position);
 }
 
+int World::NearestEnemy(const FVec3 &from, const int owner, const Float range) const
+{
+    int best = -1;
+    Float best_distance = range;
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        const Player &player = players[i];
+        if (i == owner || !player.active || !player.alive)
+        {
+            continue;
+        }
+        const FVec3 chest = player.move.position + FVec3{0.0f, 1.0f, 0.0f};
+        const Float distance = math::GetLength(chest - from);
+        if (distance < best_distance && arena.HasLineOfSight(from, chest))
+        {
+            best_distance = distance;
+            best = i;
+        }
+    }
+    return best;
+}
+
+void World::DropMonsterGun(const MonsterKind kind, const FVec3 &position)
+{
+    if (drops.size() >= 16)
+    {
+        return;
+    }
+    Drop drop;
+    drop.id = nextDropId++;
+    if (nextDropId == 0)
+    {
+        nextDropId = 1;
+    }
+    switch (kind)
+    {
+    case MonsterKind::GAZER:
+        drop.kind = PickupKind::WEAPON_GAZE;
+        break;
+    case MonsterKind::BOOMER:
+        drop.kind = PickupKind::WEAPON_BUDDY;
+        break;
+    case MonsterKind::THUMPER:
+        drop.kind = PickupKind::WEAPON_JELLY;
+        break;
+    default:
+        drop.kind = PickupKind::WEAPON_JAWS;
+        break;
+    }
+    // On the floor under where it died (Gazers float).
+    drop.landing = position;
+    RayHit floor;
+    if (arena.RayCast(position + FVec3{0.0f, 0.5f, 0.0f}, {0.0f, -1.0f, 0.0f}, 40.0f, floor))
+    {
+        drop.landing.y = position.y + 0.5f - floor.distance;
+    }
+    drop.sky = 0.0f;
+    drop.landed = true;
+    drops.push_back(drop);
+    GameEvent event;
+    event.type = EventType::DROP;
+    event.b = static_cast<UInt8>(drop.kind);
+    event.c = static_cast<UInt8>(DropAction::LANDED);
+    event.p0 = drop.landing;
+    EmitEvent(event);
+}
+
+void World::ReleaseCharge(const int player_id)
+{
+    Player &player = players[player_id];
+    if (!player.alive || player.chickenTimer > 0.0f || Helpless(player))
+    {
+        return;
+    }
+    const FVec3 eye = PlayerEye(player);
+    const FVec3 aim = math::GetDirectionFromYawPitch(player.yaw, player.pitch);
+    GameEvent event;
+    event.type = EventType::RELEASE;
+    event.a = static_cast<UInt8>(player_id);
+    event.b = static_cast<UInt8>(player.chargeWeapon);
+    event.p0 = eye;
+    std::vector<int> victims;
+    std::vector<int> monster_targets;
+    if (player.chargeWeapon == WeaponId::GAZE)
+    {
+        // The ray stops at walls but goes straight through people and monsters.
+        Float reach = GAZE_RANGE_RAY;
+        RayHit wall;
+        if (arena.RayCast(eye, aim, reach, wall))
+        {
+            reach = wall.distance;
+        }
+        for (int i = 0; i < MAX_PLAYERS; ++i)
+        {
+            const Player &other = players[i];
+            Float distance = 0.0f;
+            FVec3 normal;
+            if (i != player_id && other.active && other.alive &&
+                primitive::IntersectRay(primitive::GetExpanded(HitBounds(other), FVec3{0.15f, 0.1f, 0.15f}), eye, aim, reach,
+                                        distance, normal))
+            {
+                victims.push_back(i);
+            }
+        }
+        for (size_t m = 0; m < monsters.size(); ++m)
+        {
+            Float distance = 0.0f;
+            FVec3 normal;
+            if (MonsterPresence(monsters[m]) > 0.5f &&
+                primitive::IntersectRay(MonsterBounds(monsters[m]), eye, aim, reach, distance, normal))
+            {
+                monster_targets.push_back(monsters[m].id);
+            }
+        }
+        for (size_t h = 0; h < hazardStates.size() && h < arena.hazards.size(); ++h)
+        {
+            Float distance = 0.0f;
+            FVec3 normal;
+            if (arena.hazards[h].kind == HazardKind::MAW && MawShootable(hazardStates[h]) &&
+                primitive::IntersectRay(MawBounds(hazardStates[h]), eye, aim, reach, distance, normal))
+            {
+                monster_targets.push_back(MAW_TARGET + static_cast<int>(h));
+            }
+        }
+        event.p1 = eye + aim * reach;
+    }
+    else
+    {
+        // The bite: a lunge forward and everything in a wide cone in front gets eaten.
+        if (player.control != PlayerControl::REMOTE)
+        {
+            const FVec3 flat = math::GetNormalized(FVec3{aim.x, 0.0f, aim.z} + FVec3{0.0f, 0.0f, 0.001f});
+            player.move.velocity = player.move.velocity + flat * JAWS_LUNGE_SPEED + FVec3{0.0f, 2.0f, 0.0f};
+            player.move.onGround = false;
+        }
+        const auto in_jaws = [&](const FVec3 &point, const Float extra)
+        {
+            const FVec3 to = point - eye;
+            const Float distance = math::GetLength(to);
+            return distance < JAWS_BITE + extra &&
+                   (distance < 1.0f || math::GetDotProduct(to * (1.0f / distance), aim) > 0.6f) &&
+                   arena.HasLineOfSight(eye, point);
+        };
+        for (int i = 0; i < MAX_PLAYERS; ++i)
+        {
+            const Player &other = players[i];
+            if (i != player_id && other.active && other.alive && in_jaws(other.move.position + FVec3{0.0f, 1.0f, 0.0f}, 0.0f))
+            {
+                victims.push_back(i);
+            }
+        }
+        for (const Monster &monster : monsters)
+        {
+            const primitive::AxisAlignedBox box = MonsterBounds(monster);
+            if (MonsterPresence(monster) > 0.5f && in_jaws((box.min + box.max) * 0.5f, 1.0f))
+            {
+                monster_targets.push_back(monster.id);
+            }
+        }
+        for (size_t h = 0; h < hazardStates.size() && h < arena.hazards.size(); ++h)
+        {
+            if (arena.hazards[h].kind != HazardKind::MAW || !MawShootable(hazardStates[h]))
+            {
+                continue;
+            }
+            const primitive::AxisAlignedBox box = MawBounds(hazardStates[h]);
+            if (in_jaws((box.min + box.max) * 0.5f, 1.5f))
+            {
+                monster_targets.push_back(MAW_TARGET + static_cast<int>(h));
+            }
+        }
+        event.p1 = eye + aim * JAWS_BITE;
+    }
+    EmitEvent(event);
+    const DamageSource source = player.chargeWeapon == WeaponId::GAZE ? DamageSource::GAZE : DamageSource::JAWS;
+    for (const int victim : victims)
+    {
+        if (players[victim].alive)
+        {
+            Kill(victim, player_id, source, false);
+        }
+    }
+    for (const int target : monster_targets)
+    {
+        if (target >= MAW_TARGET)
+        {
+            DamageMaw(static_cast<size_t>(target - MAW_TARGET), player_id, 250);
+            continue;
+        }
+        for (size_t m = 0; m < monsters.size(); ++m)
+        {
+            if (monsters[m].id == target)
+            {
+                DamageMonster(m, player_id, 400);
+                break;
+            }
+        }
+    }
+}
+
 primitive::AxisAlignedBox World::MawBounds(const HazardState &state)
 {
     const FVec3 center = state.position + ForwardXZ(state.yaw) * 0.2f + FVec3{0.0f, 1.2f, 0.0f};
@@ -384,6 +588,7 @@ void World::DamageMaw(const size_t hazard, const int attacker, const Int16 amoun
     event.c = static_cast<UInt8>(MonsterKind::MAW);
     event.p0 = state.position + FVec3{0.0f, 1.0f, 0.0f};
     EmitEvent(event);
+    DropMonsterGun(MonsterKind::MAW, state.position);
     state.away = true;
     state.phase = MonsterPhase::LEAVING;
     state.hunting = -1;
@@ -421,6 +626,8 @@ void World::DamageMonster(const size_t index, const int attacker, const Int16 am
     }
     monster.dead = true;
     EmitMonster(monster, MonsterAction::DIE, monster.move.position, FVec3{});
+    // Killed, not just gone: it leaves its gun behind.
+    DropMonsterGun(monster.kind, monster.move.position);
     if (monster.kind == MonsterKind::BOOMER)
     {
         BlowUpBoomer(monster, attacker);

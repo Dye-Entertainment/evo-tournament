@@ -150,6 +150,9 @@ Bool EvoUi::Initialize(const std::string &ui_dir)
     display("powerLeft", &s.powerLeft);
     display("weaponColor", &s.weaponColor);
     display("ammo", &s.ammo);
+    display("magazine", &s.magazine);
+    display("reloading", &s.reloading);
+    display("reloadProgress", &s.reloadProgress);
     display("slots", &s.slots);
     display("grenades", &s.grenades);
     display("mines", &s.mines);

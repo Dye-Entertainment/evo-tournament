@@ -164,6 +164,59 @@ std::vector<Part> WeaponParts(const WeaponId weapon)
             {{0.0f, 0.09f, 0.22f}, {0.015f, 0.04f, 0.04f}, {1.0f, 0.15f, 0.1f}, 0.5f, MeshShape::CUBE},
             {{0.0f, -0.09f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
         };
+    case WeaponId::GAZE:
+        // A Gazer on a stick: the bloodshot eyeball is the barrel, tentacles dangling under it.
+        return {
+            {{0.0f, -0.02f, -0.12f}, {0.07f, 0.08f, 0.24f}, {0.4f, 0.1f, 0.18f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.02f, 0.1f}, {0.26f, 0.26f, 0.26f}, {0.93f, 0.88f, 0.85f}, 0.15f, MeshShape::SPHERE},
+            {{0.0f, 0.02f, 0.225f}, {0.14f, 0.14f, 0.04f}, color, 0.8f, MeshShape::SPHERE},
+            {{0.0f, 0.02f, 0.24f}, {0.06f, 0.06f, 0.02f}, {0.01f, 0.01f, 0.01f}, 0.0f, MeshShape::SPHERE},
+            {{0.0f, 0.13f, 0.08f}, {0.27f, 0.07f, 0.24f}, {0.45f, 0.12f, 0.2f}, 0.0f, MeshShape::SPHERE},
+            {{0.05f, -0.15f, 0.08f}, {0.025f, 0.12f, 0.025f}, {0.4f, 0.1f, 0.18f}, 0.0f, MeshShape::CUBE},
+            {{-0.05f, -0.16f, 0.12f}, {0.025f, 0.14f, 0.025f}, {0.4f, 0.1f, 0.18f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, -0.17f, 0.04f}, {0.025f, 0.12f, 0.025f}, {0.4f, 0.1f, 0.18f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, -0.1f, -0.16f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+        };
+    case WeaponId::BUDDY:
+        // A Boomer with a handle: angry eyes, a red band, a lit fuse and little feet.
+        return {
+            {{0.0f, 0.02f, 0.04f}, {0.3f, 0.28f, 0.3f}, {0.1f, 0.1f, 0.12f}, 0.0f, MeshShape::SPHERE},
+            {{0.0f, 0.02f, 0.04f}, {0.31f, 0.05f, 0.31f}, {0.9f, 0.15f, 0.1f}, 0.3f, MeshShape::SPHERE},
+            {{0.05f, 0.06f, 0.17f}, {0.05f, 0.05f, 0.03f}, {1.0f, 0.95f, 0.3f}, 1.0f, MeshShape::SPHERE},
+            {{-0.05f, 0.06f, 0.17f}, {0.05f, 0.05f, 0.03f}, {1.0f, 0.95f, 0.3f}, 1.0f, MeshShape::SPHERE},
+            {{0.0f, -0.03f, 0.18f}, {0.09f, 0.02f, 0.02f}, {1.0f, 0.95f, 0.85f}, 0.6f, MeshShape::CUBE},
+            {{0.0f, 0.2f, 0.02f}, {0.02f, 0.1f, 0.02f}, {0.6f, 0.5f, 0.35f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.26f, 0.02f}, {0.04f, 0.04f, 0.04f}, color, 1.0f, MeshShape::SPHERE},
+            {{0.06f, -0.14f, 0.1f}, {0.05f, 0.04f, 0.08f}, {0.05f, 0.05f, 0.06f}, 0.0f, MeshShape::CUBE},
+            {{-0.06f, -0.14f, 0.1f}, {0.05f, 0.04f, 0.08f}, {0.05f, 0.05f, 0.06f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, -0.12f, -0.14f}, {0.05f, 0.12f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+        };
+    case WeaponId::JELLY:
+        // A little Thumper on a grip: a wobbly green cube with googly eyes and a wide mouth.
+        return {
+            {{0.0f, 0.03f, 0.06f}, {0.3f, 0.28f, 0.3f}, {0.25f, 0.75f, 0.25f}, 0.3f, MeshShape::CUBE},
+            {{0.03f, 0.0f, 0.02f}, {0.09f, 0.07f, 0.08f}, {0.6f, 0.55f, 0.5f}, 0.0f, MeshShape::CUBE},
+            {{0.06f, 0.08f, 0.215f}, {0.08f, 0.08f, 0.03f}, {0.97f, 0.97f, 0.95f}, 0.2f, MeshShape::SPHERE},
+            {{-0.06f, 0.08f, 0.215f}, {0.08f, 0.08f, 0.03f}, {0.97f, 0.97f, 0.95f}, 0.2f, MeshShape::SPHERE},
+            {{0.06f, 0.08f, 0.23f}, {0.035f, 0.035f, 0.02f}, {0.02f, 0.02f, 0.02f}, 0.0f, MeshShape::SPHERE},
+            {{-0.06f, 0.08f, 0.23f}, {0.035f, 0.035f, 0.02f}, {0.02f, 0.02f, 0.02f}, 0.0f, MeshShape::SPHERE},
+            {{0.0f, -0.04f, 0.215f}, {0.16f, 0.03f, 0.02f}, {0.15f, 0.02f, 0.05f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, -0.16f, -0.06f}, {0.05f, 0.12f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+        };
+    case WeaponId::JAWS:
+        // The Maw's head worn on your fist: long snout, rows of teeth, yellow eyes, flicking tongue.
+        return {
+            {{0.0f, 0.0f, -0.1f}, {0.14f, 0.13f, 0.22f}, {0.55f, 0.12f, 0.28f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.035f, 0.1f}, {0.15f, 0.07f, 0.32f}, {0.6f, 0.14f, 0.3f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, -0.05f, 0.09f}, {0.13f, 0.05f, 0.3f}, {0.5f, 0.1f, 0.25f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, -0.005f, 0.1f}, {0.13f, 0.03f, 0.3f}, {0.15f, 0.02f, 0.06f}, 0.0f, MeshShape::CUBE},
+            {{0.05f, 0.0f, 0.12f}, {0.02f, 0.035f, 0.26f}, {1.0f, 0.97f, 0.9f}, 0.3f, MeshShape::CUBE},
+            {{-0.05f, 0.0f, 0.12f}, {0.02f, 0.035f, 0.26f}, {1.0f, 0.97f, 0.9f}, 0.3f, MeshShape::CUBE},
+            {{0.06f, 0.08f, 0.0f}, {0.04f, 0.04f, 0.05f}, {1.0f, 0.85f, 0.1f}, 1.0f, MeshShape::SPHERE},
+            {{-0.06f, 0.08f, 0.0f}, {0.04f, 0.04f, 0.05f}, {1.0f, 0.85f, 0.1f}, 1.0f, MeshShape::SPHERE},
+            {{0.0f, -0.01f, 0.3f}, {0.02f, 0.01f, 0.1f}, {1.0f, 0.2f, 0.3f}, 0.5f, MeshShape::CUBE},
+            {{0.0f, -0.1f, -0.2f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+        };
     case WeaponId::BOWLING:
         // A fat cannon with a bowling ball sitting in the mouth.
         return {
@@ -227,6 +280,12 @@ Float MuzzleDistance(const WeaponId weapon)
         return 0.16f;
     case WeaponId::BOWLING:
         return 0.3f;
+    case WeaponId::GAZE:
+    case WeaponId::BUDDY:
+    case WeaponId::JELLY:
+        return 0.24f;
+    case WeaponId::JAWS:
+        return 0.34f;
     default:
         return 0.4f;
     }
@@ -1100,6 +1159,60 @@ void GameScene::DrawProjectiles()
                 renderer.DrawShape(MeshShape::SPHERE, hole, {0.09f, 0.09f, 0.09f}, {0.02f, 0.02f, 0.03f}, 0.0f);
             }
             renderer.DrawGlow(center, 1.0f, color, 0.2f);
+            break;
+        }
+        case ProjectileKind::BUDDY:
+        {
+            // A little Boomer running on stubby legs.
+            Float yaw = 0.0f;
+            if (LengthXZ(projectile.velocity) > 0.1f)
+            {
+                yaw = std::atan2(projectile.velocity.x, projectile.velocity.z);
+            }
+            const FVec3 forward = ForwardXZ(yaw);
+            const FVec3 right = RightXZ(yaw);
+            const Float stride = std::sin(realTime * 22.0f + seed) * math::Clamp(LengthXZ(projectile.velocity) / 5.0f, 0.0f, 1.0f);
+            const Bool flash = std::sin(realTime * 40.0f) > 0.3f && LengthXZ(projectile.velocity) < 0.5f && projectile.age > 0.6f;
+            const FVec3 body = p + FVec3{0.0f, 0.32f, 0.0f};
+            renderer.DrawShape(MeshShape::SPHERE, body, {0.5f, 0.46f, 0.5f}, flash ? FVec3{1.0f, 0.2f, 0.1f} : FVec3{0.1f, 0.1f, 0.12f},
+                               flash ? 1.0f : 0.0f, yaw, 0.0f, stride * 0.15f);
+            renderer.DrawShape(MeshShape::SPHERE, body, {0.51f, 0.07f, 0.51f}, {0.9f, 0.15f, 0.1f}, 0.3f, yaw);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                const Float s = static_cast<Float>(side);
+                renderer.DrawShape(MeshShape::SPHERE, body + forward * 0.21f + right * (0.08f * s) + FVec3{0.0f, 0.07f, 0.0f},
+                                   {0.08f, 0.08f, 0.05f}, {1.0f, 0.95f, 0.3f}, 1.0f, yaw);
+                renderer.DrawShape(MeshShape::CUBE, p + right * (0.11f * s) + forward * (stride * s * 0.12f) + FVec3{0.0f, 0.04f, 0.0f},
+                                   {0.08f, 0.07f, 0.13f}, {0.05f, 0.05f, 0.06f}, 0.0f, yaw);
+            }
+            const FVec3 tip = body + FVec3{0.0f, 0.33f, 0.0f};
+            renderer.DrawBeam(body + FVec3{0.0f, 0.2f, 0.0f}, tip, 0.025f, {0.6f, 0.5f, 0.35f}, 0.0f);
+            renderer.DrawGlow(tip, 0.3f + 0.15f * std::sin(realTime * 35.0f + seed), {1.0f, 0.55f, 0.15f}, 0.7f);
+            break;
+        }
+        case ProjectileKind::JELLY:
+        {
+            // A jelly cube, stretched in flight and squashed as it lands.
+            const Float stretch = math::Clamp(1.0f + std::fabs(projectile.velocity.y) * 0.025f, 1.0f, 1.35f);
+            const Float wide = 1.0f / std::sqrt(stretch);
+            Float yaw = 0.0f;
+            if (LengthXZ(projectile.velocity) > 0.1f)
+            {
+                yaw = std::atan2(projectile.velocity.x, projectile.velocity.z);
+            }
+            const Float edge = 0.75f;
+            const FVec3 dims{edge * wide, edge * stretch, edge * wide};
+            const FVec3 center = p + FVec3{0.0f, dims.y * 0.5f, 0.0f};
+            renderer.DrawShape(MeshShape::CUBE, center, dims, {0.2f, 0.7f, 0.2f}, 0.3f, yaw, 0.0f, 0.0f, SurfaceStyle{1.0f, 1.0f});
+            const FVec3 face = center + ForwardXZ(yaw) * (dims.z * 0.5f + 0.01f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                const FVec3 eye = face + RightXZ(yaw) * (0.16f * static_cast<Float>(side)) + FVec3{0.0f, 0.12f * stretch, 0.0f};
+                renderer.DrawShape(MeshShape::SPHERE, eye, {0.2f, 0.2f, 0.06f}, {0.97f, 0.97f, 0.95f}, 0.2f, yaw);
+                renderer.DrawShape(MeshShape::SPHERE, eye + ForwardXZ(yaw) * 0.02f, {0.08f, 0.08f, 0.04f}, {0.02f, 0.02f, 0.02f}, 0.0f, yaw);
+            }
+            renderer.DrawShape(MeshShape::CUBE, face - FVec3{0.0f, 0.12f, 0.0f}, {0.4f, 0.1f, 0.04f}, {0.15f, 0.02f, 0.05f}, 0.0f, yaw);
+            renderer.DrawGlow(center, 0.8f, {0.4f, 1.0f, 0.35f}, 0.15f);
             break;
         }
         case ProjectileKind::GRENADE:
