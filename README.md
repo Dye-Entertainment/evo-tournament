@@ -132,6 +132,10 @@ beating):
   meal heals you by 50.
 - **Meteor Boots**: moon jumps, and any landing from a real jump makes a huge burning crater
   that kills anyone around you. You're immune to your own crater.
+- **The Maw**: you become the Maw for 15 seconds. You're a huge serpent with a chase camera
+  behind your head; you move a third faster, take a third of the damage, and eat anyone in
+  front of your jaws. You can't shoot, throw, stab, dodge or wall run. The arena's own Maw
+  slinks away while you're it, and nobody else can pick this power-up up until you're done.
 
 ### Hazards
 
@@ -151,7 +155,7 @@ seconds, they get the frag; otherwise it counts as a suicide.
   seconds. A slain Maw is replaced by a fresh one about half a minute later. It doesn't stay
   forever: every
   half minute or so it sinks into a gate in the floor (or vanishes in a puff of smoke), and
-  a little later it comes back somewhere else.
+  a little later it comes back somewhere else. There's only ever one Maw out at a time.
 
 ### Monsters
 

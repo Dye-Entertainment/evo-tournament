@@ -324,7 +324,8 @@ FVec3 GameScene::ViewmodelMuzzle() const
 void GameScene::DrawViewmodel()
 {
     const Player *player = LocalPlayer();
-    if (player == nullptr || !player->alive || thirdPerson > 0.05f || player->chickenTimer > 0.0f)
+    if (player == nullptr || !player->alive || thirdPerson > 0.05f || player->chickenTimer > 0.0f ||
+        player->power == PowerKind::MAW)
     {
         return;
     }
@@ -380,6 +381,15 @@ void GameScene::DrawPlayer(const Player &player)
     if (player.chickenTimer > 0.0f)
     {
         DrawChicken(player);
+        return;
+    }
+    const int index = static_cast<int>(&player - world.players.data());
+    if (player.power == PowerKind::MAW && index >= 0 && index < MAX_PLAYERS && !playerMaws[index].trail.empty())
+    {
+        // Rises out of the floor over the first second, wearing the player's colour as a collar.
+        playerMawHazard.position = FVec3{static_cast<Float>(index) * 7.0f, 0.0f, 0.0f};
+        DrawMaw(playerMawHazard, playerMaws[index]);
+        renderer.DrawGlow(player.renderPosition + FVec3{0.0f, 2.6f, 0.0f}, 0.6f, PlayerColor(player.colorIndex), 0.8f);
         return;
     }
     const FVec3 base = player.renderPosition;
@@ -1346,7 +1356,8 @@ void GameScene::DrawWorld()
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
         const Player &player = world.players[i];
-        if (!player.active || !player.alive || (IsLocal(i) && thirdPerson < 0.15f))
+        if (!player.active || !player.alive ||
+            (IsLocal(i) && thirdPerson < 0.15f && player.power != PowerKind::MAW))
         {
             continue;
         }

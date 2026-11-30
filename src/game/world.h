@@ -268,6 +268,8 @@ enum class PowerKind : UInt8
     GLUTTON,
     // Moon jumps; every hard landing blows a crater that kills everyone around.
     METEOR,
+    // You become the Maw: a huge serpent that eats whoever it slithers into.
+    MAW,
     COUNT
 };
 
@@ -791,6 +793,9 @@ class World final
     math::Random random;
     MoveEvents localMoveEvents;
 
+    // Gives `player` what a pickup holds; false if they can't take it right now.
+    Bool TryGivePickup(Player &player, PickupKind kind);
+
   private:
     void StepPlayers(Float delta_seconds, const MoveInput &local_input, const FireRequest &local_fire);
     void StepProjectiles(Float delta_seconds);
@@ -821,6 +826,9 @@ class World final
     // `index` is a monster index, or MAW_TARGET plus a hazard index for a Maw.
     void DamageMonster(size_t index, int attacker, Int16 amount);
     void DamageMaw(size_t hazard, int attacker, Int16 amount);
+    // Only one Maw at a time: no other arena Maw out and nobody playing the Maw.
+    Bool MawSlotFree(size_t except_hazard) const;
+    void SendMawAway(size_t hazard);
     // Monster guns.
     void ReleaseCharge(int player_id);
     void DropMonsterGun(MonsterKind kind, const FVec3 &position);
@@ -857,7 +865,6 @@ class World final
     void Damage(int victim, int attacker, Int16 amount, DamageSource source, Bool headshot);
     void ApplyImpulse(int player_id, const FVec3 &impulse);
     void Kill(int victim, int attacker, DamageSource source, Bool headshot);
-    Bool TryGivePickup(Player &player, PickupKind kind);
     [[nodiscard]]
     FVec3 PickSpawn(int player_id, Float &yaw);
 };

@@ -455,6 +455,7 @@ const Char *PickupName(const PickupKind kind)
     case PickupKind::POWER_LASER:
     case PickupKind::POWER_GLUTTON:
     case PickupKind::POWER_METEOR:
+    case PickupKind::POWER_MAW:
         return PowerName(PowerOf(kind));
     default:
         return "Pickup";
@@ -572,7 +573,7 @@ Bool World::CanFire(const Player &player) const
 {
     const int weapon = static_cast<int>(player.weapon);
     return player.alive && !Helpless(player) && player.chickenTimer <= 0.0f && player.fireCooldown <= 0.0f &&
-           player.chargeTimer <= 0.0f && player.reloadTimer <= 0.0f &&
+           player.chargeTimer <= 0.0f && player.reloadTimer <= 0.0f && player.power != PowerKind::MAW &&
            player.hasWeapon[weapon] &&
            player.ammo[weapon] > 0 && match.phase == MatchPhase::PLAYING;
 }
@@ -934,6 +935,7 @@ UInt16 World::SpawnProjectile(
 Bool World::CanThrow(const Player &player, const Bool mine) const
 {
     return player.alive && !Helpless(player) && player.chickenTimer <= 0.0f && player.throwCooldown <= 0.0f &&
+           player.power != PowerKind::MAW &&
            match.phase == MatchPhase::PLAYING &&
            (mine ? player.mines : player.grenades) > 0;
 }
@@ -1441,6 +1443,12 @@ MoveInput World::StatusMove(const Player &player, const MoveInput &input) const
     case PowerKind::TITAN:
         result.speedScale *= 1.3f;
         break;
+    case PowerKind::MAW:
+        // A big fast serpent: no dodging or wall running.
+        result.speedScale *= 1.35f;
+        result.dodge = DodgeDirection::NONE;
+        result.allowWallRun = false;
+        break;
     case PowerKind::METEOR:
         // Moon jumps: floaty on the way up, normal on the way down so the landing hits hard.
         if (player.move.velocity.y > 0.0f)
@@ -1623,6 +1631,7 @@ void World::StepStatus(const int player_id, const Float delta_seconds)
 Bool World::CanMelee(const Player &player) const
 {
     return player.alive && !Helpless(player) && player.chickenTimer <= 0.0f && player.meleeCooldown <= 0.0f &&
+           player.power != PowerKind::MAW &&
            match.phase == MatchPhase::PLAYING;
 }
 
@@ -2682,6 +2691,10 @@ void World::Damage(
     {
         dealt = static_cast<Int16>(std::max(1, dealt / 5));
     }
+    else if (player.power == PowerKind::MAW)
+    {
+        dealt = static_cast<Int16>(std::max(1, dealt / 3));
+    }
     else if (player.power == PowerKind::RAMPAGE)
     {
         dealt = static_cast<Int16>(std::max(1, dealt / 2));
@@ -2917,10 +2930,30 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
     case PickupKind::POWER_LASER:
     case PickupKind::POWER_GLUTTON:
     case PickupKind::POWER_METEOR:
+    case PickupKind::POWER_MAW:
     {
         if (player.chickenTimer > 0.0f)
         {
             return false;
+        }
+        // There's only ever one Maw: not while someone else is it.
+        if (kind == PickupKind::POWER_MAW)
+        {
+            for (const Player &other : players)
+            {
+                if (&other != &player && other.active && other.alive && other.power == PowerKind::MAW)
+                {
+                    return false;
+                }
+            }
+            // The arena's own Maw slinks off while you're it.
+            for (size_t h = 0; h < hazardStates.size() && h < arena.hazards.size(); ++h)
+            {
+                if (arena.hazards[h].kind == HazardKind::MAW)
+                {
+                    SendMawAway(h);
+                }
+            }
         }
         player.power = PowerOf(kind);
         player.powerTimer = PowerSeconds(player.power);
@@ -3135,6 +3168,13 @@ void World::ResetHazards()
         state.renderYaw = hazard.yaw;
         state.stuckAnchor = hazard.position;
         state.stayTimer = random.NextRange(25.0f, 50.0f);
+        // Only one Maw out at a time: any others start off away and wait their turn.
+        if (hazard.kind == HazardKind::MAW && !MawSlotFree(h))
+        {
+            state.away = true;
+            state.phase = MonsterPhase::LEAVING;
+            state.stayTimer = random.NextRange(10.0f, 30.0f);
+        }
     }
     // The maws keep to the ground floor: waypoints near y = 0 and the links between them.
     groundLinks.assign(arena.waypoints.size(), {});

@@ -711,6 +711,56 @@ int ValidateMechanics()
         check(maw.away && maw.health <= 0, "the maw can be killed");
         break;
     }
+
+    std::printf("== become the maw\n");
+    reset();
+    {
+        const auto maws_out = [&]()
+        {
+            int out = 0;
+            for (size_t h = 0; h < world.arena.hazards.size(); ++h)
+            {
+                out += world.arena.hazards[h].kind == HazardKind::MAW && !world.hazardStates[h].away ? 1 : 0;
+            }
+            return out;
+        };
+        for (size_t h = 0; h < world.arena.hazards.size(); ++h)
+        {
+            if (world.arena.hazards[h].kind == HazardKind::MAW)
+            {
+                HazardState &maw = world.hazardStates[h];
+                maw.away = false;
+                maw.phase = MonsterPhase::ACTIVE;
+                maw.health = MAW_HEALTH;
+            }
+        }
+        Player &snake = world.players[a];
+        snake.health = 30000;
+        const Bool got = world.TryGivePickup(snake, PickupKind::POWER_MAW);
+        const Bool second = world.TryGivePickup(world.players[b], PickupKind::POWER_MAW);
+        check(got && snake.power == PowerKind::MAW && !second, "only one player can be the maw");
+        tick(4.0f);
+        for (size_t h = 0; h < world.arena.hazards.size(); ++h)
+        {
+            world.hazardStates[h].stayTimer = 0.0f;
+        }
+        tick(1.0f);
+        check(maws_out() == 0, "the arena's maw leaves while a player is the maw");
+        check(!world.CanFire(snake), "the maw can't shoot");
+        place(b, MawBiteCenter(snake.move.position, snake.yaw) + FVec3{0.0f, 0.0f, 0.0f});
+        tick(0.3f);
+        check(!world.players[b].alive && killed_by(DamageSource::MAW), "the player maw eats people");
+        snake.powerTimer = 0.05f;
+        for (int i = 0; i < 60 * 40; ++i)
+        {
+            world.HostTick(STEP, MoveInput{}, FireRequest{});
+            if (maws_out() > 1)
+            {
+                break;
+            }
+        }
+        check(maws_out() <= 1, "never more than one maw out");
+    }
     return failures;
 }
 

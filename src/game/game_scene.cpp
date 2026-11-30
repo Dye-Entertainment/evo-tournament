@@ -123,6 +123,7 @@ Sound PickupSound(const PickupKind kind)
     case PickupKind::POWER_LASER:
     case PickupKind::POWER_GLUTTON:
     case PickupKind::POWER_METEOR:
+    case PickupKind::POWER_MAW:
         return Sound::POWERUP;
     default:
         return Sound::PICKUP_AMMO;
@@ -193,6 +194,7 @@ FVec3 PickupColor(const PickupKind kind)
     case PickupKind::POWER_LASER:
     case PickupKind::POWER_GLUTTON:
     case PickupKind::POWER_METEOR:
+    case PickupKind::POWER_MAW:
         return PowerColor(PowerOf(kind));
     case PickupKind::GRENADES:
         return DamageSourceColor(DamageSource::GRENADE);
@@ -1869,6 +1871,11 @@ void GameScene::HandleEvent(const GameEvent &event)
             {
                 by = "Flattened by a Thumper";
             }
+            else if (weapon == DamageSource::MAW && killer >= 0 && killer < MAX_PLAYERS &&
+                     world.players[killer].power == PowerKind::MAW)
+            {
+                by = PlayerName(killer) + " became the Maw and ate you";
+            }
             else if (IsHazard(weapon))
             {
                 const Char *what = weapon == DamageSource::MAW       ? "Maw"
@@ -2062,6 +2069,47 @@ void GameScene::HandleEvent(const GameEvent &event)
 void GameScene::UpdateMaws(const Float delta_seconds)
 {
     const Float blend = std::min(1.0f, delta_seconds * 12.0f);
+    // A player who is the Maw: the head follows them and the body trails behind.
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        const Player &player = world.players[i];
+        HazardState &maw = playerMaws[i];
+        if (!player.active || !player.alive || player.power != PowerKind::MAW)
+        {
+            maw.trail.clear();
+            maw.phaseTime = 0.0f;
+            continue;
+        }
+        const FVec3 head{player.renderPosition.x, player.renderPosition.y, player.renderPosition.z};
+        maw.position = head;
+        maw.yaw = player.renderYaw;
+        maw.renderYaw = player.renderYaw;
+        maw.away = false;
+        maw.gate = true;
+        maw.phase = MonsterPhase::ARRIVING;
+        maw.phaseTime += delta_seconds;
+        maw.hunting = 0;
+        maw.maw = MawState::IDLE;
+        if (maw.trail.empty() || math::GetLength(head - maw.trail.front()) > 6.0f)
+        {
+            maw.trail.clear();
+            const FVec3 back{-std::sin(maw.yaw), 0.0f, -std::cos(maw.yaw)};
+            for (int s = 0; s < 80; ++s)
+            {
+                maw.trail.push_back(head + back * (0.2f * static_cast<Float>(s)));
+            }
+        }
+        maw.renderPosition = head;
+        if (math::GetLength(head - maw.trail.front()) > 0.2f)
+        {
+            maw.trail.insert(maw.trail.begin(), head);
+            const size_t keep = static_cast<size_t>(MAW_SEGMENTS * MAW_SEGMENT_SPACING / 0.2f) + 12;
+            if (maw.trail.size() > keep)
+            {
+                maw.trail.resize(keep);
+            }
+        }
+    }
     for (size_t h = 0; h < world.hazardStates.size() && h < world.arena.hazards.size(); ++h)
     {
         if (world.arena.hazards[h].kind != HazardKind::MAW)
@@ -2250,6 +2298,21 @@ void GameScene::UpdateCamera(const Float delta_seconds)
             cameraYaw = math::GetWrappedAngle(cameraYaw + math::GetWrappedAngle(orbit_yaw - cameraYaw) * s);
             cameraPitch = cameraPitch + (orbit_pitch - cameraPitch) * s;
             cameraTilt = cameraTilt * (1.0f - s);
+        }
+        else if (player->power == PowerKind::MAW)
+        {
+            // Being the Maw: a chase camera up behind the serpent's head, so you see yourself.
+            const FVec3 focus = player->renderPosition + FVec3{0.0f, 2.2f, 0.0f};
+            const FVec3 forward = math::GetDirectionFromYawPitch(player->yaw, std::min(player->pitch, 0.3f));
+            const FVec3 out = math::GetNormalized(FVec3{0.0f, 0.0f, 0.0f} - forward + FVec3{0.0f, 0.45f, 0.0f});
+            Float distance = 7.0f;
+            RayHit wall;
+            if (world.arena.RayCast(focus, out, distance, wall))
+            {
+                distance = std::max(0.8f, wall.distance - 0.3f);
+            }
+            cameraEye = focus + out * distance;
+            cameraTilt = FVec3{0.0f, 0.0f, 0.0f};
         }
     }
     else

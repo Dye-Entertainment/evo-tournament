@@ -267,6 +267,7 @@ Float PickupDesire(const Player &bot, const PickupKind kind)
     case PickupKind::POWER_LASER:
     case PickupKind::POWER_GLUTTON:
     case PickupKind::POWER_METEOR:
+    case PickupKind::POWER_MAW:
         return bot.power == PowerKind::NONE && bot.chickenTimer <= 0.0f ? 4.0f : 0.0f;
     case PickupKind::GRENADES:
         return bot.grenades < MAX_GRENADES ? 1.0f + 0.5f * static_cast<Float>(MAX_GRENADES - bot.grenades) : 0.0f;
@@ -319,7 +320,7 @@ void ChooseGoal(World &world, Player &bot)
     {
         goal = brain.targetLastPosition;
         // Powered up (stomp, ram, eat): go right at them.
-        const Bool contact = bot.power == PowerKind::TITAN || bot.power == PowerKind::RAMPAGE ||
+        const Bool contact = bot.power == PowerKind::TITAN || bot.power == PowerKind::RAMPAGE || bot.power == PowerKind::MAW ||
                              bot.power == PowerKind::GLUTTON;
         best = contact ? 50.0f : 2.5f;
     }

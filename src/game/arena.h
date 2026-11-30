@@ -50,6 +50,7 @@ enum class PickupKind : UInt8
     POWER_LASER,
     POWER_GLUTTON,
     POWER_METEOR,
+    POWER_MAW,
     COUNT
 };
 

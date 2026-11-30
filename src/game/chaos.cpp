@@ -58,6 +58,7 @@ Float PowerSeconds(const PowerKind kind)
     case PowerKind::OVERKILL:
     case PowerKind::LASER:
     case PowerKind::GLUTTON:
+    case PowerKind::MAW:
         return 15.0f;
     default:
         return 0.0f;
@@ -80,6 +81,8 @@ const Char *PowerName(const PowerKind kind)
         return "GLUTTON";
     case PowerKind::METEOR:
         return "METEOR BOOTS";
+    case PowerKind::MAW:
+        return "THE MAW";
     default:
         return "";
     }
@@ -101,6 +104,8 @@ const Char *PowerHint(const PowerKind kind)
         return "Everyone nearby gets pulled in and swallowed. Every meal heals";
     case PowerKind::METEOR:
         return "Jump high, land hard: the crater kills";
+    case PowerKind::MAW:
+        return "You ARE the Maw. Slither into people to eat them";
     default:
         return "";
     }
@@ -122,6 +127,8 @@ FVec3 PowerColor(const PowerKind kind)
         return {0.65f, 0.25f, 1.0f};
     case PowerKind::METEOR:
         return {1.0f, 0.5f, 0.1f};
+    case PowerKind::MAW:
+        return {0.9f, 0.2f, 0.45f};
     default:
         return {1.0f, 1.0f, 1.0f};
     }
@@ -537,6 +544,48 @@ primitive::AxisAlignedBox World::MawBounds(const HazardState &state)
 {
     const FVec3 center = state.position + ForwardXZ(state.yaw) * 0.2f + FVec3{0.0f, 1.2f, 0.0f};
     return primitive::AxisAlignedBox{center - FVec3{1.5f, 1.2f, 1.5f}, center + FVec3{1.5f, 1.3f, 1.5f}};
+}
+
+Bool World::MawSlotFree(const size_t except_hazard) const
+{
+    for (size_t h = 0; h < hazardStates.size() && h < arena.hazards.size(); ++h)
+    {
+        if (h != except_hazard && arena.hazards[h].kind == HazardKind::MAW && !hazardStates[h].away)
+        {
+            return false;
+        }
+    }
+    for (const Player &player : players)
+    {
+        if (player.active && player.alive && player.power == PowerKind::MAW)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void World::SendMawAway(const size_t hazard)
+{
+    HazardState &state = hazardStates[hazard];
+    if (state.away || state.phase == MonsterPhase::LEAVING)
+    {
+        return;
+    }
+    state.phase = MonsterPhase::LEAVING;
+    state.phaseTime = 0.0f;
+    state.hunting = -1;
+    state.rageTimer = 0.0f;
+    state.rageTarget = -1;
+    state.maw = MawState::IDLE;
+    state.gate = true;
+    GameEvent event;
+    event.type = EventType::MONSTER;
+    event.a = static_cast<UInt8>(hazard);
+    event.b = static_cast<UInt8>(MonsterAction::LEAVE_GATE);
+    event.c = static_cast<UInt8>(MonsterKind::MAW);
+    event.p0 = state.position;
+    EmitEvent(event);
 }
 
 Bool World::MawShootable(const HazardState &state)
@@ -1054,6 +1103,11 @@ void World::StepMawComings(const size_t index, const Float delta_seconds)
         {
             return;
         }
+        if (!MawSlotFree(index))
+        {
+            state.stayTimer = random.NextRange(3.0f, 6.0f);
+            return;
+        }
         // Come back somewhere else on the ground floor, away from everyone.
         for (int attempt = 0; attempt < 12; ++attempt)
         {
@@ -1147,7 +1201,8 @@ void World::StepDrops(const Float delta_seconds)
                     // A little over half are power-ups; the rest are the sky-only guns.
                     if (random.NextUnit() < 0.65f)
                     {
-                        drop.kind = static_cast<PickupKind>(static_cast<int>(PickupKind::POWER_TITAN) + random.NextInt(0, 5));
+                        drop.kind = static_cast<PickupKind>(static_cast<int>(PickupKind::POWER_TITAN) +
+                                                            random.NextInt(0, static_cast<int>(PowerKind::COUNT) - 2));
                     }
                     else
                     {
@@ -1326,8 +1381,22 @@ void World::StepPower(const int player_id, const Float delta_seconds)
         source = DamageSource::DEVOUR;
         style = 2;
         break;
+    case PowerKind::MAW:
+        source = DamageSource::MAW;
+        style = 4;
+        break;
     default:
         return;
+    }
+    // The Maw bites whatever is in front of its head, with a moment between snaps.
+    const FVec3 bite = MawBiteCenter(me, player.yaw);
+    if (player.power == PowerKind::MAW)
+    {
+        player.laserTimer -= delta_seconds;
+        if (player.laserTimer > 0.0f)
+        {
+            return;
+        }
     }
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
@@ -1346,6 +1415,11 @@ void World::StepPower(const int player_id, const Float delta_seconds)
         {
             touched = LengthXZ(offset) < 2.1f && std::fabs(offset.y) < 2.0f;
         }
+        else if (player.power == PowerKind::MAW)
+        {
+            const FVec3 to_bite = other.move.position - bite;
+            touched = LengthXZ(to_bite) < MAW_BITE_RADIUS && to_bite.y > -0.8f && to_bite.y < 2.0f;
+        }
         else
         {
             touched = math::GetLength(offset) < GLUTTON_BITE;
@@ -1362,6 +1436,10 @@ void World::StepPower(const int player_id, const Float delta_seconds)
                                   FVec3{0.0f, 10.0f, 0.0f};
         }
         ContactKill(i, player_id, source, style);
+        if (player.power == PowerKind::MAW)
+        {
+            player.laserTimer = MAW_COOLDOWN * 0.5f;
+        }
         if (player.power == PowerKind::GLUTTON)
         {
             // Every meal heals.
@@ -1378,7 +1456,8 @@ void World::StepPower(const int player_id, const Float delta_seconds)
         const primitive::AxisAlignedBox bounds = MonsterBounds(monsters[m]);
         const FVec3 closest{math::Clamp(me.x, bounds.min.x, bounds.max.x), math::Clamp(me.y + 0.9f, bounds.min.y, bounds.max.y),
                             math::Clamp(me.z, bounds.min.z, bounds.max.z)};
-        if (math::GetLength(closest - (me + FVec3{0.0f, 0.9f, 0.0f})) < (player.power == PowerKind::TITAN ? 2.0f : 1.4f))
+        const Float reach = player.power == PowerKind::TITAN ? 2.0f : player.power == PowerKind::MAW ? 2.8f : 1.4f;
+        if (math::GetLength(closest - (me + FVec3{0.0f, 0.9f, 0.0f})) < reach)
         {
             DamageMonster(m, player_id, 1000);
         }

@@ -114,6 +114,9 @@ class GameScene final : public core::Scene
     // Smooths each maw's head and records the trail its body follows.
     void UpdateMaws(Float delta_seconds);
     void DrawMaw(const Hazard &hazard, const HazardState &state);
+    // Players who picked up THE MAW are drawn as the serpent; this is its body for each of them.
+    std::array<HazardState, MAX_PLAYERS> playerMaws{};
+    Hazard playerMawHazard;
     // Monsters, gates, sky crates and power-up effects (game_scene_chaos.cpp).
     void HandleChaosEvent(const GameEvent &event);
     void UpdateMonsters(Float delta_seconds);
