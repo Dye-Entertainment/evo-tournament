@@ -31,6 +31,8 @@ class Effects final
     void AddMuzzleFlash(const FVec3 &position, const FVec3 &color);
     void AddSpawnColumn(const FVec3 &position, const FVec3 &color);
     void AddPickupBurst(const FVec3 &position, const FVec3 &color);
+    // A firework going off: a flash and several shells of colored stars (the Rectifier's finale).
+    void AddFireworks(const FVec3 &position);
     // Snow, embers or dust drifting around the camera, depending on the level.
     void UpdateAmbient(Float delta_seconds, const Arena &arena, const FVec3 &camera);
     void Update(Float delta_seconds, const Arena &arena);

@@ -39,6 +39,7 @@ enum class PickupKind : UInt8
     WEAPON_ANVIL,
     WEAPON_POLYMORPH,
     WEAPON_BOWLING,
+    WEAPON_RECTIFIER,
     // Guns a slain monster leaves behind.
     WEAPON_GAZE,
     WEAPON_BUDDY,

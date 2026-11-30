@@ -62,6 +62,7 @@ Sound PickupSound(const PickupKind kind)
     case PickupKind::WEAPON_ANVIL:
     case PickupKind::WEAPON_POLYMORPH:
     case PickupKind::WEAPON_BOWLING:
+    case PickupKind::WEAPON_RECTIFIER:
     case PickupKind::WEAPON_GAZE:
     case PickupKind::WEAPON_BUDDY:
     case PickupKind::WEAPON_JELLY:
@@ -129,6 +130,8 @@ FVec3 PickupColor(const PickupKind kind)
         return GetWeaponDef(WeaponId::POLYMORPH).color;
     case PickupKind::WEAPON_BOWLING:
         return GetWeaponDef(WeaponId::BOWLING).color;
+    case PickupKind::WEAPON_RECTIFIER:
+        return GetWeaponDef(WeaponId::RECTIFIER).color;
     case PickupKind::WEAPON_GAZE:
         return GetWeaponDef(WeaponId::GAZE).color;
     case PickupKind::WEAPON_BUDDY:
@@ -734,6 +737,7 @@ void GameScene::Update(const double elapsed_seconds)
     hurtPitch *= settle;
     shake = std::max(0.0f, shake - delta_seconds * 2.5f);
     recoil = std::max(0.0f, recoil - delta_seconds * 6.0f);
+    jab = std::max(0.0f, jab - delta_seconds * 4.0f);
     landDip = std::max(0.0f, landDip - delta_seconds * 1.2f);
     while (!feed.empty() && realTime - feed.front().time > FEED_SECONDS)
     {
@@ -809,7 +813,7 @@ void GameScene::HandleWeaponInput(Player &player, const InputFrame &input)
             {WeaponId::CRICKET, WeaponId::POLYMORPH, WeaponId::GAZE},
             {WeaponId::GRAV, WeaponId::SINGULARITY},
             {WeaponId::SHRINK, WeaponId::FREEZE},
-            {WeaponId::SWAP, WeaponId::CLUCKER}};
+            {WeaponId::SWAP, WeaponId::CLUCKER, WeaponId::RECTIFIER}};
         if (input.selectSlot < 3)
         {
             SelectWeapon(player, static_cast<WeaponId>(input.selectSlot));
@@ -955,6 +959,7 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
         }
         other.danceTimer = std::max(0.0f, other.danceTimer - delta_seconds);
         other.floatTimer = std::max(0.0f, other.floatTimer - delta_seconds);
+        other.rocketTimer = std::max(0.0f, other.rocketTimer - delta_seconds);
         other.meleeTime += delta_seconds;
         World::StepStatusTimers(other, delta_seconds);
         if (other.emote != Emote::NONE)
@@ -995,6 +1000,7 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
     player.meleeCooldown = std::max(0.0f, player.meleeCooldown - delta_seconds);
     player.meleeTime += delta_seconds;
     player.floatTimer = std::max(0.0f, player.floatTimer - delta_seconds);
+    player.rocketTimer = std::max(0.0f, player.rocketTimer - delta_seconds);
     World::StepStatusTimers(player, delta_seconds);
     ApplyLook(player, input);
     respawnRequestTimer = std::max(0.0f, respawnRequestTimer - delta_seconds);
@@ -1090,6 +1096,14 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
             const FVec3 end = target >= 0 ? world.players[target].move.position + FVec3{0.0f, 1.1f, 0.0f}
                                           : world.Trace(origin, direction, DUBSTEP_RANGE, session.localPlayer).end;
             HandleShot(session.localPlayer, player.weapon, origin, end, seed);
+        }
+        else if (player.weapon == WeaponId::RECTIFIER)
+        {
+            // Show the jab at once; the host decides whether it went in.
+            const int target = world.MeleeTarget(session.localPlayer, origin, direction, RECTIFIER_RANGE);
+            const FVec3 end = target >= 0 ? world.players[target].move.position + FVec3{0.0f, 0.9f, 0.0f}
+                                          : world.Trace(origin, direction, RECTIFIER_RANGE, session.localPlayer).end;
+            HandleShot(session.localPlayer, player.weapon, origin, end, static_cast<UInt8>(target + 1));
         }
         else if ((def.hitscan && def.pellets <= 1) || player.weapon == WeaponId::ANVIL)
         {
@@ -1384,6 +1398,37 @@ void GameScene::HandleShot(
         {
             shake = std::max(shake, 0.2f);
         }
+    }
+    else if (weapon == WeaponId::RECTIFIER)
+    {
+        // A short pink zap from the probe; a squelch and a shower of sparks if it went into someone.
+        // `pellet_seed` carries the victim plus one (0: a jab at thin air).
+        if (local)
+        {
+            recoil = 0.0f;
+            jab = 1.0f;
+        }
+        const Bool stuck = pellet_seed > 0;
+        effects.AddBeam(muzzle, end, def.color, stuck ? 0.05f : 0.02f, 0.15f);
+        if (stuck)
+        {
+            effects.AddSparks(end, math::GetNormalized(origin - end + FVec3{0.0f, 0.001f, 0.0f}), def.color, 14);
+            effects.AddSparks(end, {0.0f, 1.0f, 0.0f}, {1.0f, 0.9f, 0.5f}, 8);
+        }
+        sound = stuck ? Sound::PROBE : Sound::SWING;
+        effects.AddMuzzleFlash(muzzle, def.color);
+        if (!demo)
+        {
+            if (local)
+            {
+                sfx.Play(sound, 0.8f);
+            }
+            else
+            {
+                sfx.PlayAt(sound, origin, 0.9f);
+            }
+        }
+        return;
     }
     else if (weapon == WeaponId::BOWLING)
     {
@@ -1820,6 +1865,18 @@ void GameScene::HandleEvent(const GameEvent &event)
                 sfx.PlayAt(Sound::CLUCK, event.p0, 1.0f);
             }
             break;
+        case StatusKind::ROCKET:
+            player.rocketTimer = std::max(player.rocketTimer, ROCKET_SECONDS - 0.1f);
+            player.rocketBy = static_cast<Int8>(attacker);
+            player.emote = Emote::NONE;
+            player.floatTimer = 0.0f;
+            player.chickenTimer = 0.0f;
+            sound = Sound::ROCKET;
+            title = "RECTIFIED!";
+            subtitle = "You're going out with a bang";
+            tint = GetWeaponDef(WeaponId::RECTIFIER).color;
+            effects.AddSparks(event.p0 + FVec3{0.0f, 0.9f, 0.0f}, {0.0f, -1.0f, 0.0f}, {1.0f, 0.8f, 0.3f}, 18);
+            break;
         case StatusKind::SLAM:
             player.floatTimer = 0.0f;
             if (client && victim == local && local >= 0)
@@ -1843,6 +1900,10 @@ void GameScene::HandleEvent(const GameEvent &event)
         if (title != nullptr && victim == local && local >= 0)
         {
             banner = Banner{title, subtitle, tint, realTime + 1.8f};
+        }
+        else if (title != nullptr && attacker == local && local >= 0 && kind == StatusKind::ROCKET)
+        {
+            banner = Banner{"RECTIFIED " + PlayerName(victim), "Enjoy the show", tint, realTime + 1.8f};
         }
         else if (title != nullptr && attacker == local && local >= 0 && kind == StatusKind::CHICKEN)
         {
@@ -1889,7 +1950,19 @@ void GameScene::HandleEvent(const GameEvent &event)
         const Bool headshot = (event.c & 0x80) != 0;
         const FVec3 color = victim < MAX_PLAYERS ? PlayerColor(world.players[victim].colorIndex) : FVec3{1, 1, 1};
         // A point-blank Scattergun blast tears a player apart like an explosion does.
-        if (weapon == DamageSource::SHATTER)
+        if (weapon == DamageSource::RECTIFIER)
+        {
+            // Off like a firework: a bang, shells of colored stars, and a few bits raining down.
+            effects.AddFireworks(event.p0 + FVec3{0.0f, 0.9f, 0.0f});
+            effects.AddGibs(event.p0, FVec3{0.0f, 4.0f, 0.0f}, color, false, true);
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::FIREWORKS, event.p0, 1.0f);
+                const Float distance = math::GetLength(event.p0 - cameraEye);
+                shake = std::max(shake, math::Clamp(1.0f - distance / 25.0f, 0.0f, 1.0f) * 0.35f);
+            }
+        }
+        else if (weapon == DamageSource::SHATTER)
         {
             // Bursts into ice: chunks of the body plus a spray of frosty shards.
             effects.AddGibs(event.p0, event.p1, {0.7f, 0.9f, 1.0f}, false, true);
@@ -2052,6 +2125,10 @@ void GameScene::HandleEvent(const GameEvent &event)
             {
                 by = killer == victim ? "You dropped the bass on yourself" : PlayerName(killer) + " dropped the bass on you";
             }
+            else if (weapon == DamageSource::RECTIFIER)
+            {
+                by = killer == victim ? "You went off like a firework" : PlayerName(killer) + " rectified you. Pretty!";
+            }
             banner = Banner{by, "", {1.0f, 0.3f, 0.25f}, realTime + 3.0f};
         }
         else if (killer == local && local >= 0)
@@ -2060,6 +2137,11 @@ void GameScene::HandleEvent(const GameEvent &event)
             if (weapon == DamageSource::DUBSTEP)
             {
                 banner = Banner{"You dropped the bass on " + PlayerName(victim), "WUB WUB WUB", {0.4f, 1.0f, 0.6f},
+                                realTime + 2.0f};
+            }
+            else if (weapon == DamageSource::RECTIFIER)
+            {
+                banner = Banner{"You rectified " + PlayerName(victim), "Ooooh, aaaah", GetWeaponDef(WeaponId::RECTIFIER).color,
                                 realTime + 2.0f};
             }
             else
@@ -2333,6 +2415,24 @@ void GameScene::UpdateRenderState(const Float delta_seconds)
         if (player.move.onGround)
         {
             player.walkPhase += LengthXZ(player.move.velocity) * delta_seconds * 1.7f;
+        }
+        if (player.alive && player.rocketTimer > 0.0f)
+        {
+            // Rectified: the fuse fizzles out of their behind, then a firework trail streams below them.
+            const FVec3 behind = player.renderPosition + FVec3{0.0f, 0.6f, 0.0f};
+            if (World::RocketFlying(player))
+            {
+                static const FVec3 TRAIL[] = {{1.0f, 0.6f, 0.2f}, {1.0f, 0.9f, 0.5f}, {1.0f, 0.35f, 0.75f}};
+                const int bursts = std::clamp(static_cast<int>(delta_seconds / 0.012f), 1, 6);
+                for (int b = 0; b < bursts; ++b)
+                {
+                    effects.AddSparks(behind, {0.0f, -1.0f, 0.0f}, TRAIL[trailColor++ % 3], 2);
+                }
+            }
+            else if (std::fmod(realTime, 0.05f) < delta_seconds)
+            {
+                effects.AddSparks(behind, {0.0f, 0.3f, 0.0f}, {1.0f, 0.85f, 0.35f}, 2);
+            }
         }
     }
     for (const Projectile &projectile : world.projectiles)

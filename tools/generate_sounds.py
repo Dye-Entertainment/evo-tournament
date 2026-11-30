@@ -1016,6 +1016,60 @@ def scream():
     return [max(-1.0, min(1.0, 1.4 * x / peak)) for x in out]
 
 
+def probe():
+    # The Rectifier going in: a wet squelch, a cartoon "boing" and an electric zap.
+    n = samples(0.45)
+    o, o2, o3, lp = Osc(), Osc(), Osc(), LowPass(900)
+    out = []
+    for i in range(n):
+        t = i / n
+        squelch = math.exp(-10 * t) * lp(noise()) * (0.6 + 0.4 * math.sin(2 * math.pi * 23 * i / RATE))
+        boing = math.exp(-5 * t) * o.sine(sweep(220, 560, i, n) * (1 + 0.08 * math.sin(2 * math.pi * 14 * i / RATE)))
+        zap = math.exp(-18 * t) * o2.square(1800 + 900 * math.sin(2 * math.pi * 60 * i / RATE)) * 0.25
+        out.append(squelch * 1.2 + boing * 0.7 + zap + 0.2 * math.exp(-25 * t) * o3.saw(90))
+    return out
+
+
+def rocket():
+    # A firework being lit: the fuse fizzes, then it screams up into the sky with a rising whistle.
+    out = []
+    hp = LowPass(4000)
+    n = samples(0.5)
+    for i in range(n):
+        t = i / n
+        crackle = noise() * (0.5 + 0.5 * (rng.random() < 0.08))
+        out.append(0.45 * (0.6 + 0.4 * t) * (crackle - hp(crackle)))
+    o, lp = Osc(), LowPass(2500)
+    n = samples(1.7)
+    for i in range(n):
+        t = i / n
+        whistle = o.sine(700 + 1900 * t ** 1.4 + 25 * math.sin(2 * math.pi * 9 * i / RATE))
+        roar = lp(noise())
+        level = min(1.0, t * 12) * (1 - t) ** 0.4
+        out.append(level * (0.55 * whistle + 0.6 * roar))
+    return out
+
+
+def fireworks():
+    # The burst: a deep boom followed by a long tail of crackling pops.
+    n = samples(1.8)
+    o, lp, lp2 = Osc(), LowPass(220), LowPass(3000)
+    out = [0.0] * n
+    for i in range(n):
+        t = i / n
+        boom = math.exp(-7 * t) * (o.sine(sweep(80, 30, i, n)) + 1.4 * lp(noise()))
+        out[i] = boom * 1.3 + 0.25 * math.exp(-30 * t) * noise()
+    pop_rng = random.Random(77)
+    for _ in range(70):
+        start = samples(0.12 + pop_rng.random() * 1.4)
+        length = samples(0.015 + pop_rng.random() * 0.02)
+        gain = 0.25 + 0.45 * pop_rng.random()
+        for k in range(length):
+            if start + k < n:
+                out[start + k] += gain * math.exp(-8 * k / length) * lp2(noise())
+    return out
+
+
 SOUNDS = {
     "rifle": (rifle, 0.55),
     "nova_fire": (nova_fire, 0.8),
@@ -1092,6 +1146,9 @@ SOUNDS = {
     "vomit": (vomit, 0.85),
     "groan": (groan, 0.8),
     "scream": (scream, 0.95),
+    "probe": (probe, 0.8),
+    "rocket": (rocket, 0.75),
+    "fireworks": (fireworks, 0.95),
 }
 
 if __name__ == "__main__":

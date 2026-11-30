@@ -297,6 +297,37 @@ void Floating(PlayerPose &pose, const Float t)
     pose.roll = 0.15f * std::sin(t * 2.3f);
 }
 
+// Rectified. On the fuse: clutching their behind and hopping about. Flying: stiff as a rocket, arms
+// straight up and feet together, spinning faster and faster.
+void Rocketing(PlayerPose &pose, const Float age)
+{
+    if (age < ROCKET_FUSE)
+    {
+        const Float hop = std::fabs(std::sin(age * 18.0f));
+        for (int s = 0; s < 2; ++s)
+        {
+            const Float side = s == 0 ? 1.0f : -1.0f;
+            pose.hand[s] = {0.22f * side, 0.95f, -0.28f};
+            pose.elbowSet[s] = true;
+            pose.elbow[s] = {0.42f * side, 1.15f, -0.12f};
+            pose.foot[s] = {0.15f * side, 0.04f + 0.18f * hop * (s == 0 ? 1.0f : 0.4f), 0.05f};
+        }
+        pose.lift = 0.12f * hop;
+        pose.headNod = -0.35f;
+        pose.headTilt = 0.2f * std::sin(age * 20.0f);
+        return;
+    }
+    const Float t = age - ROCKET_FUSE;
+    for (int s = 0; s < 2; ++s)
+    {
+        const Float side = s == 0 ? 1.0f : -1.0f;
+        pose.hand[s] = {0.12f * side, 2.25f, 0.04f};
+        pose.foot[s] = {0.07f * side, 0.02f + 0.04f * std::sin(t * 30.0f + static_cast<Float>(s) * math::PI), 0.0f};
+    }
+    pose.headNod = 0.25f;
+    pose.spin = t * (8.0f + 10.0f * t);
+}
+
 void Frozen(PlayerPose &pose)
 {
     // Caught mid-flinch: arms up in front of the face.
@@ -350,7 +381,12 @@ PlayerPose ComputePose(const Player &player)
     const FVec3 aim{0.0f, std::sin(pitch), std::cos(pitch)};
     pose.gun = FVec3{0.26f, 1.27f, 0.0f} + aim * 0.3f;
 
-    if (player.slipTimer > 0.0f)
+    if (player.rocketTimer > 0.0f)
+    {
+        pose.showGun = false;
+        Rocketing(pose, World::RocketAge(player));
+    }
+    else if (player.slipTimer > 0.0f)
     {
         // Feet out from under you: flat on your back, legs and arms flailing, spinning as you skid.
         pose.showGun = false;

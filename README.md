@@ -131,6 +131,11 @@ Sky-only guns (each shares a key with an ordinary gun; press the key again to to
   anyone nearby.
 - **Poultry Ray** (7, press again): turns the target into a chicken for seven seconds. A
   chicken can't shoot, throw, dodge or wall run, and dies to any hit at all.
+- **Rectifier** (0, press until it comes up): a probe with a glowing bulb and a pink tongue
+  lolling out of the tip. It only works at arm's length (three metres): get behind someone and
+  jab it in their behind. They clutch their backside and sizzle for half a second, then blast
+  off into the sky like a firework, spinning and trailing sparks, and burst into fireworks two
+  seconds after the jab. Nothing saves them. Out of reach it does nothing.
 
 Power-ups last 15 to 18 seconds and blink as they run out. The HUD shows a bar for the one you
 have. Most of them kill by touch, and monsters don't survive them either (the Maw just takes a

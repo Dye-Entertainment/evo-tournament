@@ -37,6 +37,11 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
     {
         const Bool frozen = target->freezeTimer > 0.0f;
         const Bool shrunk = target->shrinkTimer > 0.0f;
+        // Close enough to jab: nothing beats sending them up as a firework.
+        if (distance < RECTIFIER_RANGE - 0.4f && target->rocketTimer <= 0.0f && usable(WeaponId::RECTIFIER))
+        {
+            return WeaponId::RECTIFIER;
+        }
         // A chicken dies to anything: use the fastest-firing thing in hand.
         if (target->chickenTimer > 0.0f)
         {
@@ -258,6 +263,8 @@ Float PickupDesire(const Player &bot, const PickupKind kind)
         return weapon_desire(WeaponId::POLYMORPH) * 1.3f;
     case PickupKind::WEAPON_BOWLING:
         return weapon_desire(WeaponId::BOWLING) * 1.1f;
+    case PickupKind::WEAPON_RECTIFIER:
+        return weapon_desire(WeaponId::RECTIFIER) * 1.2f;
     case PickupKind::WEAPON_GAZE:
         return weapon_desire(WeaponId::GAZE) * 1.6f;
     case PickupKind::WEAPON_BUDDY:
@@ -417,8 +424,8 @@ void Perceive(World &world, const int player_id, Player &bot)
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
         const Player &other = world.players[i];
-        // Someone dancing to the Dubstep Gun is already done for.
-        if (i == player_id || !other.active || !other.alive || other.danceTimer > 0.0f ||
+        // Someone dancing to the Dubstep Gun (or rectified) is already done for.
+        if (i == player_id || !other.active || !other.alive || other.danceTimer > 0.0f || other.rocketTimer > 0.0f ||
             world.SameTeam(player_id, i))
         {
             continue;

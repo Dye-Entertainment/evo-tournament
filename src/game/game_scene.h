@@ -257,6 +257,10 @@ class GameScene final : public core::Scene
     Float realTime = 0.0f;
     Float shake = 0.0f;
     Float recoil = 0.0f;
+    // Rectifier jab in first person: runs from 1 down to 0.
+    Float jab = 0.0f;
+    // Cycles the colors of Rectifier victims' spark trails.
+    UInt32 trailColor = 0;
     Float landDip = 0.0f;
     Float bobPhase = 0.0f;
     Float hitMarker = 0.0f;

@@ -217,6 +217,46 @@ void Effects::AddExplosion(const FVec3 &position, const FVec3 &color, const Floa
     }
 }
 
+void Effects::AddFireworks(const FVec3 &position)
+{
+    static const FVec3 COLORS[] = {{1.0f, 0.25f, 0.3f}, {0.3f, 0.6f, 1.0f}, {0.35f, 1.0f, 0.45f},
+                                   {1.0f, 0.85f, 0.25f}, {0.85f, 0.35f, 1.0f}, {1.0f, 0.55f, 0.15f}};
+    constexpr int COLOR_COUNT = static_cast<int>(sizeof(COLORS) / sizeof(COLORS[0]));
+    AddBlast(Blast{position, {1.0f, 0.95f, 0.85f}, 3.0f, 0.25f, 0.25f, false});
+    const int first = random.NextInt(0, COLOR_COUNT - 1);
+    for (int shell = 0; shell < 4; ++shell)
+    {
+        // Each shell is one color, its stars flying out at nearly the same speed so it reads as a sphere.
+        const FVec3 color = COLORS[(first + shell * 2) % COLOR_COUNT];
+        const Float speed = 5.0f + 1.6f * static_cast<Float>(shell);
+        AddBlast(Blast{position, color, 2.0f + 0.6f * static_cast<Float>(shell), 0.6f, 0.6f, false});
+        for (int i = 0; i < 34; ++i)
+        {
+            Particle particle;
+            particle.position = position;
+            particle.velocity = RandomDirection(random) * (speed * random.NextRange(0.9f, 1.05f));
+            particle.color = color;
+            particle.size = random.NextRange(0.08f, 0.14f);
+            particle.life = particle.maxLife = random.NextRange(1.1f, 1.7f);
+            particle.gravity = 3.5f;
+            AddParticle(particle);
+        }
+    }
+    // Golden glitter that hangs in the air and drifts down.
+    for (int i = 0; i < 30; ++i)
+    {
+        Particle particle;
+        particle.position = position;
+        particle.velocity = RandomDirection(random) * random.NextRange(1.0f, 4.0f);
+        particle.color = {1.0f, 0.9f, 0.55f};
+        particle.size = random.NextRange(0.04f, 0.07f);
+        particle.life = particle.maxLife = random.NextRange(1.6f, 2.4f);
+        particle.gravity = 1.5f;
+        particle.spin = random.NextRange(-10.0f, 10.0f);
+        AddParticle(particle);
+    }
+}
+
 void Effects::AddSparks(const FVec3 &position, const FVec3 &normal, const FVec3 &color, const int count)
 {
     for (int i = 0; i < count; ++i)

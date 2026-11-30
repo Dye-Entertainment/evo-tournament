@@ -85,6 +85,9 @@ enum class Sound : UInt8
     VOMIT,
     GROAN,
     SCREAM,
+    PROBE,
+    ROCKET,
+    FIREWORKS,
     COUNT
 };
 

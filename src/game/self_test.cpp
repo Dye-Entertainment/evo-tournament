@@ -308,6 +308,7 @@ int ValidateMechanics()
         player.slowTimer = 0.0f;
         player.meleeCooldown = 0.0f;
         player.chickenTimer = 0.0f;
+        player.rocketTimer = 0.0f;
         player.power = PowerKind::NONE;
         player.powerTimer = 0.0f;
         player.laserTimer = 0.0f;
@@ -901,6 +902,29 @@ int ValidateMechanics()
         place(a, slider.move.position + FVec3{0.0f, 0.0f, -2.5f});
         tick(0.4f);
         check(world.players[a].slipTimer > 0.0f, "skidding into someone knocks them over too");
+    }
+
+    std::printf("== rectifier\n");
+    reset();
+    fire(WeaponId::RECTIFIER);
+    check(world.players[b].rocketTimer <= 0.0f && world.players[b].alive, "the rectifier only works up close");
+    reset();
+    {
+        place(b, spot + FVec3{0.0f, 0.0f, 1.8f});
+        const Float ground = world.players[b].move.position.y;
+        fire(WeaponId::RECTIFIER);
+        check(world.players[b].rocketTimer > 0.0f && world.players[b].alive && World::Helpless(world.players[b]),
+              "jabbed up close: lit like a firework");
+        tick(ROCKET_FUSE * 0.8f);
+        check(world.players[b].alive && world.players[b].move.position.y < ground + 0.6f, "sizzles on the spot first");
+        tick(0.6f);
+        const Float risen = world.players[b].move.position.y - ground;
+        check(!world.players[b].alive || risen > 3.0f, "then blasts off into the sky");
+        tick(ROCKET_SECONDS);
+        check(!world.players[b].alive && killed_by(DamageSource::RECTIFIER) && world.players[a].frags == 1,
+              "and bursts into fireworks: a frag");
+        world.HostRespawn(b);
+        check(world.players[b].rocketTimer <= 0.0f && !World::Helpless(world.players[b]), "respawns grounded");
     }
 
     std::printf("== dubstep beam\n");

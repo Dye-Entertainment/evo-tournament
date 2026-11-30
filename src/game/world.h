@@ -53,6 +53,12 @@ constexpr Float MELEE_SWING = 0.42f;
 constexpr Float MELEE_LUNGE = 7.0f;
 // Poultry Ray: how long a victim stays a chicken. A chicken can't fight back and dies to any hit.
 constexpr Float CHICKEN_SECONDS = 7.0f;
+// Rectifier: a probe that has to be jabbed into someone up close. The victim sizzles on the spot for
+// ROCKET_FUSE seconds, then blasts off skywards and bursts into fireworks when ROCKET_SECONDS run out.
+constexpr Float RECTIFIER_RANGE = 3.0f;
+constexpr Float ROCKET_SECONDS = 2.2f;
+constexpr Float ROCKET_FUSE = 0.5f;
+constexpr Float ROCKET_RISE = 26.0f;
 // Titan power-up: how big the titan grows.
 constexpr Float TITAN_SCALE = 2.2f;
 // Glutton power-up: how far it pulls people in, and how close they get swallowed.
@@ -87,6 +93,8 @@ enum class WeaponId : UInt8
     ANVIL,
     POLYMORPH,
     BOWLING,
+    // Rectifier: jab it into someone up close and they rocket off and burst into fireworks.
+    RECTIFIER,
     // Monster guns, dropped by the monster they're made from.
     // Gazer Eye: charges up, then a ray that goes through everyone in a line.
     GAZE,
@@ -191,6 +199,7 @@ enum class DamageSource : UInt8
     ANVIL,
     POLYMORPH,
     BOWLING,
+    RECTIFIER,
     GAZE,
     BUDDY,
     JELLY,
@@ -393,6 +402,9 @@ struct Player
     Float coreTick = 0.0f;
     // Poultry Ray: a harmless chicken until this runs out.
     Float chickenTimer = 0.0f;
+    // Rectifier: a firework until this runs out, then the fireworks go off. Host: who lit the fuse.
+    Float rocketTimer = 0.0f;
+    Int8 rocketBy = -1;
     // Reloading `reloadWeapon`: seconds left (switching weapons cancels it).
     Float reloadTimer = 0.0f;
     WeaponId reloadWeapon = WeaponId::RIFLE;
@@ -514,7 +526,9 @@ enum class StatusKind : UInt8
     SHRINK,
     FREEZE,
     SLAM,
-    CHICKEN
+    CHICKEN,
+    // Rectified: about to blast off like a firework.
+    ROCKET
 };
 
 enum class MonsterKind : UInt8
@@ -770,9 +784,21 @@ class World final
     Bool CanMelee(const Player &player) const;
     // Swings the melee blade: kills the first player in reach. True if it swung.
     Bool HostMelee(int player_id, const FVec3 &origin, const FVec3 &direction);
-    // The player in melee reach of `origin` along `direction`, or -1.
+    // The player in melee reach of `origin` along `direction` (within `range`), or -1.
     [[nodiscard]]
-    int MeleeTarget(int attacker, const FVec3 &origin, const FVec3 &direction) const;
+    int MeleeTarget(int attacker, const FVec3 &origin, const FVec3 &direction, Float range = MELEE_RANGE) const;
+    // Seconds since a Rectifier victim was probed (only meaningful while `rocketTimer` runs).
+    [[nodiscard]]
+    static Float RocketAge(const Player &player)
+    {
+        return ROCKET_SECONDS - player.rocketTimer;
+    }
+    // Past the fuse and flying.
+    [[nodiscard]]
+    static Bool RocketFlying(const Player &player)
+    {
+        return player.rocketTimer > 0.0f && RocketAge(player) >= ROCKET_FUSE;
+    }
     // Can't move, fire or act: dancing or frozen.
     [[nodiscard]]
     static Bool Helpless(const Player &player);
@@ -953,6 +979,8 @@ class World final
     void StartDance(int victim, int attacker);
     // The dance is over: the dancer goes off like a bomb.
     void FinishDance(int dancer);
+    // A Rectifier victim's fuse runs out: they burst into fireworks.
+    void FinishRocket(int victim);
     UInt16 SpawnProjectile(int owner, ProjectileKind kind, const FVec3 &position, const FVec3 &velocity, Float life);
     void ApplyImpulse(int player_id, const FVec3 &impulse);
     [[nodiscard]]

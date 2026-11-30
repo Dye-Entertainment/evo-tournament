@@ -39,7 +39,8 @@ const SoundInfo SOUND_INFO[static_cast<size_t>(Sound::COUNT)] = {
     {"poof", 4},          {"charge", 4},        {"zap", 4},          {"hiss", 4},
     {"thump", 4},         {"boing", 4},         {"thunder", 3},      {"powerup", 3},
     {"gulp", 3},          {"crate", 4},         {"peel_fire", 4},    {"slip", 4},
-    {"vomit", 4},         {"groan", 4},         {"scream", 2},
+    {"vomit", 4},         {"groan", 4},         {"scream", 2},       {"probe", 4},
+    {"rocket", 4},        {"fireworks", 4},
 };
 
 audio::AudioManager *GetAudio()

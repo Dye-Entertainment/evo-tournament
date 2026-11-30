@@ -60,6 +60,10 @@ const WeaponDef WEAPON_DEFS[WEAPON_COUNT] = {
     // Rolls a bowling ball that flattens everyone in its way.
     {"Strike Cannon", 1.1f, 0, 10, 0, 5, false, 0.0f, 24.0f, 0.0f, 0, 0.0f, 1.0f,
      FVec3{0.3f, 0.5f, 1.0f}, 1, 0.0f, ProjectileKind::BOWLING},
+    // A probe with a tongue on the tip: jab it into someone up close and they shoot off into the sky
+    // like a firework and burst. Out of reach it does nothing at all.
+    {"Rectifier", 0.7f, 0, 6, 0, 3, true, 0.0f, 0.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{1.0f, 0.35f, 0.75f}},
     // Monster guns. Gazer Eye: a charged ray that kills everyone it passes through.
     {"Gazer Eye", 1.6f, 0, 8, 0, 4, true, 0.0f, 0.0f, 0.0f, 0, 0.0f, 1.0f,
      FVec3{1.0f, 0.25f, 0.3f}},
@@ -99,9 +103,9 @@ const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
 };
 
 // Magazine size and reload time per weapon (in WeaponId order): the stronger, the slower.
-constexpr Int16 MAGAZINES[WEAPON_COUNT] = {30, 4, 3, 6, 40, 6, 2, 3, 5, 3, 1, 4, 4, 4, 2, 3, 2, 1, 2, 2};
+constexpr Int16 MAGAZINES[WEAPON_COUNT] = {30, 4, 3, 6, 40, 6, 2, 3, 5, 3, 1, 4, 4, 4, 2, 3, 2, 2, 1, 2, 2};
 constexpr Float RELOAD_TIMES[WEAPON_COUNT] = {1.2f, 2.0f, 2.6f, 2.0f, 2.4f, 1.8f, 2.2f, 2.4f, 1.8f, 2.2f, 4.0f,
-                                              2.2f, 2.4f, 2.4f, 3.2f, 3.0f, 3.0f, 4.5f, 3.5f, 3.8f};
+                                              2.2f, 2.4f, 2.4f, 3.2f, 3.0f, 3.0f, 2.8f, 4.5f, 3.5f, 3.8f};
 
 constexpr Float GAZE_CHARGE = 0.7f;
 constexpr Float BUDDY_SPEED = 7.5f;
@@ -240,6 +244,8 @@ const Char *DamageSourceName(const DamageSource source)
         return "CLUCKED";
     case DamageSource::BOWLING:
         return "STRIKE";
+    case DamageSource::RECTIFIER:
+        return "RECTIFIED";
     case DamageSource::GAZE:
         return "GAZER EYE";
     case DamageSource::BUDDY:
@@ -451,6 +457,8 @@ const Char *PickupName(const PickupKind kind)
         return "Poultry Ray";
     case PickupKind::WEAPON_BOWLING:
         return "Strike Cannon";
+    case PickupKind::WEAPON_RECTIFIER:
+        return "Rectifier";
     case PickupKind::WEAPON_GAZE:
         return "Gazer Eye";
     case PickupKind::WEAPON_BUDDY:
@@ -811,6 +819,36 @@ void World::HostFire(
         return;
     }
 
+    if (shooter.weapon == WeaponId::RECTIFIER)
+    {
+        // A jab, not a shot: only someone within arm's reach (plus the probe) gets rectified.
+        // b carries the victim (plus one) so everyone sees the probe go in.
+        const int target = MeleeTarget(player_id, origin, direction, RECTIFIER_RANGE);
+        if (target >= 0)
+        {
+            shot.p1 = players[target].move.position + FVec3{0.0f, 0.9f, 0.0f};
+            shot.b = static_cast<UInt8>(target + 1);
+        }
+        else
+        {
+            shot.p1 = Trace(origin, direction, RECTIFIER_RANGE, player_id).end;
+        }
+        EmitEvent(shot);
+        if (target >= 0 && !SameTeam(player_id, target) && players[target].rocketTimer <= 0.0f)
+        {
+            StartStatus(target, player_id, StatusKind::ROCKET);
+        }
+        else if (target < 0)
+        {
+            const TraceResult jab = Trace(origin, direction, RECTIFIER_RANGE, player_id);
+            if (jab.hitMonster >= 0)
+            {
+                DamageMonster(static_cast<size_t>(jab.hitMonster), player_id, jab.hitMonster >= MAW_TARGET ? 150 : 250);
+            }
+        }
+        return;
+    }
+
     if (shooter.weapon == WeaponId::ANVIL)
     {
         // Mark where the shot lands; the anvil appears high above it (under any ceiling) and drops.
@@ -1164,6 +1202,8 @@ void World::HostRespawn(const int player_id)
     player.meleeCooldown = 0.0f;
     player.meleeTime = 10.0f;
     player.chickenTimer = 0.0f;
+    player.rocketTimer = 0.0f;
+    player.rocketBy = -1;
     player.chargeTimer = 0.0f;
     player.power = PowerKind::NONE;
     player.powerTimer = 0.0f;
@@ -1402,7 +1442,8 @@ Bool World::CanEmote(const Player &player) const
 
 Bool World::Helpless(const Player &player)
 {
-    return player.danceTimer > 0.0f || player.freezeTimer > 0.0f || player.slipTimer > 0.0f;
+    return player.danceTimer > 0.0f || player.freezeTimer > 0.0f || player.slipTimer > 0.0f ||
+           player.rocketTimer > 0.0f;
 }
 
 FVec3 World::PlayerEye(const Player &player)
@@ -1556,6 +1597,16 @@ MoveInput World::StatusMove(const Player &player, const MoveInput &input) const
         result.gravityScale = -0.3f;
         result.maxRise = FLOAT_RISE;
     }
+    if (RocketFlying(player))
+    {
+        // Blasting off: straight up and faster all the time, corkscrewing a little like a real rocket.
+        const Float t = RocketAge(player) - ROCKET_FUSE;
+        result.allowWallRun = false;
+        result.gravityScale = -2.5f;
+        result.maxRise = ROCKET_RISE;
+        result.friction = 0.0f;
+        result.push = result.push + FVec3{std::sin(t * 11.0f), 0.0f, std::cos(t * 11.0f)} * 9.0f;
+    }
     // Black holes pull everyone in reach towards their core, lifting them off their feet.
     const FVec3 center = player.move.position + FVec3{0.0f, 0.9f, 0.0f};
     for (const Projectile &projectile : projectiles)
@@ -1660,6 +1711,16 @@ void World::StartStatus(const int victim, const int attacker, const StatusKind k
         player.emote = Emote::NONE;
         player.lockTarget = -1;
         break;
+    case StatusKind::ROCKET:
+        // Nothing else matters now: whatever was going on, they're a firework.
+        player.rocketTimer = ROCKET_SECONDS;
+        player.rocketBy = static_cast<Int8>(attacker);
+        player.emote = Emote::NONE;
+        player.lockTarget = -1;
+        player.floatTimer = 0.0f;
+        player.slamming = false;
+        player.chickenTimer = 0.0f;
+        break;
     }
     if (attacker >= 0 && attacker != victim)
     {
@@ -1691,6 +1752,22 @@ void World::StepStatus(const int player_id, const Float delta_seconds)
 {
     Player &player = players[player_id];
     StepStatusTimers(player, delta_seconds);
+
+    // Rectified: the fuse burns down, they fly, and then they burst. Hitting a ceiling sets them off early.
+    if (player.rocketTimer > 0.0f)
+    {
+        player.rocketTimer -= delta_seconds;
+        RayHit ceiling;
+        const Bool blocked =
+            RocketAge(player) > ROCKET_FUSE + 0.25f &&
+            arena.RayCast(player.move.position + FVec3{0.0f, PLAYER_HEIGHT - 0.1f, 0.0f}, {0.0f, 1.0f, 0.0f}, 0.5f,
+                          ceiling);
+        if (player.rocketTimer <= 0.0f || blocked)
+        {
+            FinishRocket(player_id);
+            return;
+        }
+    }
 
     // Skidding on a peel bowls over whoever you slide into: dominoes.
     if (player.slipTimer > 0.3f && LengthXZ(player.move.velocity) > 5.0f)
@@ -1807,10 +1884,10 @@ Bool World::CanMelee(const Player &player) const
            match.phase == MatchPhase::PLAYING;
 }
 
-int World::MeleeTarget(const int attacker, const FVec3 &origin, const FVec3 &direction) const
+int World::MeleeTarget(const int attacker, const FVec3 &origin, const FVec3 &direction, const Float range) const
 {
     int best = -1;
-    Float best_distance = MELEE_RANGE;
+    Float best_distance = range;
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
         const Player &player = players[i];
@@ -2047,6 +2124,20 @@ void World::FinishDance(const int dancer)
     blast.kind = ProjectileKind::BASS;
     blast.id = 0;
     Explode(blast, position);
+}
+
+void World::FinishRocket(const int victim)
+{
+    Player &player = players[victim];
+    int attacker = player.rocketBy;
+    if (attacker < 0 || attacker >= MAX_PLAYERS || !players[attacker].active)
+    {
+        attacker = victim;
+    }
+    player.rocketTimer = 0.0f;
+    player.rocketBy = -1;
+    // Clients burst the fireworks when they see the kill (DamageSource::RECTIFIER).
+    Kill(victim, attacker, DamageSource::RECTIFIER, false);
 }
 
 void World::StepProjectiles(const Float delta_seconds)
@@ -3025,6 +3116,7 @@ void World::Kill(const int victim, int attacker, const DamageSource source, cons
     player.floatTimer = 0.0f;
     player.slamming = false;
     player.chickenTimer = 0.0f;
+    player.rocketTimer = 0.0f;
     player.chargeTimer = 0.0f;
     if (player.power == PowerKind::MAW)
     {
@@ -3219,6 +3311,8 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
         return give_weapon(WeaponId::POLYMORPH);
     case PickupKind::WEAPON_BOWLING:
         return give_weapon(WeaponId::BOWLING);
+    case PickupKind::WEAPON_RECTIFIER:
+        return give_weapon(WeaponId::RECTIFIER);
     case PickupKind::WEAPON_GAZE:
         return give_weapon(WeaponId::GAZE);
     case PickupKind::WEAPON_BUDDY:
