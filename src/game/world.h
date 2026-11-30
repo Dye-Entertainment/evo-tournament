@@ -182,7 +182,7 @@ enum class DamageSource : UInt8
     // Power-ups.
     STOMP,
     RAMPAGE,
-    LIGHTNING,
+    LASER,
     DEVOUR,
     METEOR,
     COUNT
@@ -236,8 +236,8 @@ enum class PowerKind : UInt8
     RAMPAGE,
     // Every hit you deal does ten times the damage.
     OVERKILL,
-    // A thundercloud over your head strikes the nearest enemy dead every second.
-    STORM,
+    // Deadly beams shoot from your eyes along your aim, about once a second.
+    LASER,
     // Pull everyone nearby in and swallow them whole.
     GLUTTON,
     // Moon jumps; every hard landing blows a crater that kills everyone around.
@@ -354,9 +354,9 @@ struct Player
     // The power-up running, and how long it has left.
     PowerKind power = PowerKind::NONE;
     Float powerTimer = 0.0f;
-    // Host only: Storm strikes, Meteor landings (how fast the player was falling at most since
+    // Host only: Laser Eyes reloading, Meteor landings (how fast the player was falling at most since
     // leaving the ground) and contact kills.
-    Float stormTimer = 0.0f;
+    Float laserTimer = 0.0f;
     Float fallPeak = 0.0f;
     // Melee: cooldown, and time since the last swing started (for the animation).
     Float meleeCooldown = 0.0f;
@@ -431,8 +431,8 @@ enum class EventType : UInt8
     // a = monster id (or hazard index for the Maw), b = MonsterAction, c = MonsterKind;
     // p0 = where, p1 = a second point (a ray's end)
     MONSTER,
-    // a = caster, b = victim (255 for a monster), p0 = cloud, p1 = where it struck
-    LIGHTNING,
+    // Laser Eyes fired: a = shooter, b = victim (255 for none or a monster), p0 = eyes, p1 = where it hit
+    LASER,
     // a = player, b = PowerKind: a power-up started
     POWER,
     // b = PickupKind, c = DropAction, p0 = where the crate lands
@@ -788,7 +788,7 @@ class World final
     // A random waypoint at least `clearance` from every living player (ground floor only if asked).
     [[nodiscard]]
     Bool RandomSpot(Float clearance, Bool ground_only, FVec3 &spot);
-    // Kills by touch (Titan, Rampage, Glutton), Storm strikes and Meteor landings.
+    // Kills by touch (Titan, Rampage, Glutton), Laser Eyes and Meteor landings.
     void ContactKill(int victim, int attacker, DamageSource source, UInt8 style);
     void StartStatus(int victim, int attacker, StatusKind kind);
     // Moves a player somewhere else (Switcheroo), keeping their client in step.

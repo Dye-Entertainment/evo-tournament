@@ -23,10 +23,9 @@ constexpr Float THUMPER_CROUCH = 0.45f;
 constexpr Float THUMPER_CRUSH = 2.4f;
 constexpr Float THUMPER_SHOCK = 7.0f;
 constexpr Float THUMPER_HALF = 1.1f;
-// Storm power-up: how often and how far the lightning reaches.
-constexpr Float STORM_INTERVAL = 0.5f;
-constexpr Float STORM_RANGE = 45.0f;
-constexpr Float STORM_CLOUD_HEIGHT = 3.4f;
+// Laser Eyes: how often the beam fires and how far it reaches.
+constexpr Float LASER_INTERVAL = 1.1f;
+constexpr Float LASER_RANGE = 60.0f;
 // A Meteor landing needs at least this much falling speed.
 constexpr Float METEOR_MIN_FALL = 7.0f;
 // A Titan landing from a jump shakes the ground: everyone this close is flattened.
@@ -53,7 +52,7 @@ Float PowerSeconds(const PowerKind kind)
         return 18.0f;
     case PowerKind::RAMPAGE:
     case PowerKind::OVERKILL:
-    case PowerKind::STORM:
+    case PowerKind::LASER:
     case PowerKind::GLUTTON:
         return 15.0f;
     default:
@@ -71,8 +70,8 @@ const Char *PowerName(const PowerKind kind)
         return "RAMPAGE";
     case PowerKind::OVERKILL:
         return "OVERKILL";
-    case PowerKind::STORM:
-        return "STORMCALLER";
+    case PowerKind::LASER:
+        return "LASER EYES";
     case PowerKind::GLUTTON:
         return "GLUTTON";
     case PowerKind::METEOR:
@@ -92,8 +91,8 @@ const Char *PowerHint(const PowerKind kind)
         return "Run into people to splatter them";
     case PowerKind::OVERKILL:
         return "Every single hit is a kill shot";
-    case PowerKind::STORM:
-        return "Lightning strikes your nearest enemy twice a second";
+    case PowerKind::LASER:
+        return "A deadly beam fires from your eyes every second. Look at people";
     case PowerKind::GLUTTON:
         return "Everyone nearby gets pulled in and swallowed. Every meal heals";
     case PowerKind::METEOR:
@@ -113,8 +112,8 @@ FVec3 PowerColor(const PowerKind kind)
         return {1.0f, 0.18f, 0.12f};
     case PowerKind::OVERKILL:
         return {1.0f, 0.3f, 0.75f};
-    case PowerKind::STORM:
-        return {0.55f, 0.75f, 1.0f};
+    case PowerKind::LASER:
+        return {0.45f, 1.0f, 0.2f};
     case PowerKind::GLUTTON:
         return {0.65f, 0.25f, 1.0f};
     case PowerKind::METEOR:
@@ -1068,74 +1067,33 @@ void World::StepPower(const int player_id, const Float delta_seconds)
     }
     const FVec3 me = player.move.position;
 
-    if (player.power == PowerKind::STORM)
+    if (player.power == PowerKind::LASER)
     {
-        player.stormTimer -= delta_seconds;
-        if (player.stormTimer > 0.0f)
+        // Fires on its own along wherever you look: aiming is up to you.
+        player.laserTimer -= delta_seconds;
+        if (player.laserTimer > 0.0f || player.chickenTimer > 0.0f)
         {
             return;
         }
-        const FVec3 cloud = me + FVec3{0.0f, STORM_CLOUD_HEIGHT, 0.0f};
-        int victim = -1;
-        Float best = STORM_RANGE;
-        for (int i = 0; i < MAX_PLAYERS; ++i)
-        {
-            const Player &other = players[i];
-            const FVec3 chest = other.move.position + FVec3{0.0f, 1.0f, 0.0f};
-            if (i == player_id || !other.active || !other.alive || math::GetLength(chest - me) >= best ||
-                !arena.HasLineOfSight(cloud, chest))
-            {
-                continue;
-            }
-            victim = i;
-            best = math::GetLength(chest - me);
-        }
+        player.laserTimer = LASER_INTERVAL;
+        const FVec3 eye = PlayerEye(player);
+        const FVec3 aim = math::GetDirectionFromYawPitch(player.yaw, player.pitch);
+        const TraceResult trace = Trace(eye, aim, LASER_RANGE, player_id);
         GameEvent event;
-        event.type = EventType::LIGHTNING;
+        event.type = EventType::LASER;
         event.a = static_cast<UInt8>(player_id);
-        event.p0 = cloud;
-        if (victim >= 0)
+        event.b = trace.hitPlayer >= 0 ? static_cast<UInt8>(trace.hitPlayer) : NO_PLAYER;
+        event.p0 = eye;
+        event.p1 = trace.end;
+        EmitEvent(event);
+        if (trace.hitPlayer >= 0)
         {
-            player.stormTimer = STORM_INTERVAL;
-            event.b = static_cast<UInt8>(victim);
-            event.p1 = players[victim].move.position + FVec3{0.0f, 1.0f, 0.0f};
-            EmitEvent(event);
-            Kill(victim, player_id, DamageSource::LIGHTNING, false);
-            return;
+            Kill(trace.hitPlayer, player_id, DamageSource::LASER, trace.headshot);
         }
-        for (size_t m = 0; m < monsters.size(); ++m)
+        else if (trace.hitMonster >= 0)
         {
-            const FVec3 center = (MonsterBounds(monsters[m]).min + MonsterBounds(monsters[m]).max) * 0.5f;
-            if (MonsterPresence(monsters[m]) > 0.5f && math::GetLength(center - me) < STORM_RANGE &&
-                arena.HasLineOfSight(cloud, center))
-            {
-                player.stormTimer = STORM_INTERVAL;
-                event.b = NO_PLAYER;
-                event.p1 = center;
-                EmitEvent(event);
-                DamageMonster(m, player_id, 300);
-                return;
-            }
+            DamageMonster(static_cast<size_t>(trace.hitMonster), player_id, trace.hitMonster >= MAW_TARGET ? 150 : 300);
         }
-        for (size_t h = 0; h < hazardStates.size() && h < arena.hazards.size(); ++h)
-        {
-            if (arena.hazards[h].kind != HazardKind::MAW || !MawShootable(hazardStates[h]))
-            {
-                continue;
-            }
-            const primitive::AxisAlignedBox box = MawBounds(hazardStates[h]);
-            const FVec3 center = (box.min + box.max) * 0.5f;
-            if (math::GetLength(center - me) < STORM_RANGE && arena.HasLineOfSight(cloud, center))
-            {
-                player.stormTimer = STORM_INTERVAL;
-                event.b = NO_PLAYER;
-                event.p1 = center;
-                EmitEvent(event);
-                DamageMaw(h, player_id, 150);
-                return;
-            }
-        }
-        player.stormTimer = 0.25f;
         return;
     }
 

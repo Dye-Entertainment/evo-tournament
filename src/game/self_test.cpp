@@ -308,7 +308,7 @@ int ValidateMechanics()
         player.chickenTimer = 0.0f;
         player.power = PowerKind::NONE;
         player.powerTimer = 0.0f;
-        player.stormTimer = 0.0f;
+        player.laserTimer = 0.0f;
         player.fallPeak = 0.0f;
     };
     const auto reset = [&]()
@@ -476,9 +476,20 @@ int ValidateMechanics()
     check(!world.players[b].alive && killed_by(DamageSource::RAMPAGE), "rampage runs people over");
 
     reset();
-    empower(PowerKind::STORM);
+    empower(PowerKind::LASER);
+    {
+        const FVec3 eye = World::PlayerEye(world.players[a]);
+        const primitive::AxisAlignedBox box = World::HitBounds(world.players[b]);
+        math::GetYawPitchFromDirection((box.min + box.max) * 0.5f - eye, world.players[a].yaw, world.players[a].pitch);
+    }
     tick(0.1f);
-    check(!world.players[b].alive && killed_by(DamageSource::LIGHTNING), "storm calls lightning");
+    check(!world.players[b].alive && killed_by(DamageSource::LASER), "laser eyes kill what you look at");
+    reset();
+    empower(PowerKind::LASER);
+    world.players[a].yaw = math::PI;
+    world.players[a].pitch = 0.0f;
+    tick(1.5f);
+    check(world.players[b].alive, "laser eyes miss when looking away");
 
     reset();
     empower(PowerKind::OVERKILL);

@@ -207,8 +207,8 @@ const Char *DamageSourceName(const DamageSource source)
         return "STOMP";
     case DamageSource::RAMPAGE:
         return "RAMPAGE";
-    case DamageSource::LIGHTNING:
-        return "LIGHTNING";
+    case DamageSource::LASER:
+        return "LASER EYES";
     case DamageSource::DEVOUR:
         return "DEVOURED";
     case DamageSource::METEOR:
@@ -273,8 +273,8 @@ FVec3 DamageSourceColor(const DamageSource source)
         return PowerColor(PowerKind::TITAN);
     case DamageSource::RAMPAGE:
         return PowerColor(PowerKind::RAMPAGE);
-    case DamageSource::LIGHTNING:
-        return PowerColor(PowerKind::STORM);
+    case DamageSource::LASER:
+        return PowerColor(PowerKind::LASER);
     case DamageSource::DEVOUR:
         return PowerColor(PowerKind::GLUTTON);
     case DamageSource::METEOR:
@@ -404,7 +404,7 @@ const Char *PickupName(const PickupKind kind)
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
     case PickupKind::POWER_OVERKILL:
-    case PickupKind::POWER_STORM:
+    case PickupKind::POWER_LASER:
     case PickupKind::POWER_GLUTTON:
     case PickupKind::POWER_METEOR:
         return PowerName(PowerOf(kind));
@@ -2658,7 +2658,7 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
     case PickupKind::POWER_OVERKILL:
-    case PickupKind::POWER_STORM:
+    case PickupKind::POWER_LASER:
     case PickupKind::POWER_GLUTTON:
     case PickupKind::POWER_METEOR:
     {
@@ -2668,7 +2668,7 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
         }
         player.power = PowerOf(kind);
         player.powerTimer = PowerSeconds(player.power);
-        player.stormTimer = 0.5f;
+        player.laserTimer = 0.5f;
         player.fallPeak = 0.0f;
         GameEvent event;
         event.type = EventType::POWER;

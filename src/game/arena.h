@@ -42,7 +42,7 @@ enum class PickupKind : UInt8
     POWER_TITAN,
     POWER_RAMPAGE,
     POWER_OVERKILL,
-    POWER_STORM,
+    POWER_LASER,
     POWER_GLUTTON,
     POWER_METEOR,
     COUNT

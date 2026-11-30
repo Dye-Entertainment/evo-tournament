@@ -117,8 +117,9 @@ beating):
 - **Rampage**: you run twice as fast, take half damage, and splatter anyone you run into, as
   long as you're moving.
 - **Overkill**: every hit from any weapon is a kill shot.
-- **Storm**: a thundercloud follows you and strikes your nearest visible enemy within 45 metres
-  twice a second.
+- **Laser Eyes**: your eyes glow green and a deadly beam shoots from them along wherever
+  you're looking, about once a second. It kills the first person it hits; a faint sight line
+  shows everyone where you're staring.
 - **Glutton**: everyone within 14 metres is dragged towards you and swallowed whole. Every
   meal heals you by 50.
 - **Meteor Boots**: moon jumps, and any landing from a real jump makes a huge burning crater

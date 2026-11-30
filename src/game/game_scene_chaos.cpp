@@ -219,29 +219,31 @@ void GameScene::HandleChaosEvent(const GameEvent &event)
         }
         break;
     }
-    case EventType::LIGHTNING:
+    case EventType::LASER:
     {
-        // A jagged bolt from the cloud down to whatever it struck.
-        const FVec3 bolt = event.p1 - event.p0;
-        const FVec3 side = math::GetNormalized(math::GetCrossProduct(bolt, FVec3{0.0f, 1.0f, 0.0f}) + FVec3{0.001f, 0.0f, 0.0f});
-        FVec3 previous = event.p0;
-        constexpr int PIECES = 9;
-        for (int k = 1; k <= PIECES; ++k)
+        // Twin beams from the eyes to whatever they hit.
+        const FVec3 color = PowerColor(PowerKind::LASER);
+        FVec3 start = event.p0;
+        if (IsLocal(event.a) && thirdPerson < 0.05f)
         {
-            const Float t = static_cast<Float>(k) / static_cast<Float>(PIECES);
-            const Float jag = k == PIECES ? 0.0f : world.random.NextRange(-0.6f, 0.6f);
-            const FVec3 point = event.p0 + bolt * t + side * jag + FVec3{0.0f, world.random.NextRange(-0.2f, 0.2f), 0.0f};
-            effects.AddBeam(previous, point, {0.7f, 0.85f, 1.0f}, 0.16f, 0.3f);
-            effects.AddBeam(previous, point, {1.0f, 1.0f, 1.0f}, 0.05f, 0.25f);
-            previous = point;
+            // From your own eyes it would be a dot: start it just under the view.
+            start = start + FVec3{0.0f, -0.25f, 0.0f};
         }
-        effects.AddExplosion(event.p1, {0.6f, 0.8f, 1.0f}, 0.5f);
-        effects.AddSparks(event.p1, {0.0f, 1.0f, 0.0f}, {0.8f, 0.9f, 1.0f}, 20);
+        const FVec3 along = event.p1 - start;
+        const FVec3 side =
+            math::GetNormalized(math::GetCrossProduct(along, FVec3{0.0f, 1.0f, 0.0f}) + FVec3{0.001f, 0.0f, 0.0f}) * 0.07f;
+        effects.AddBeam(start + side, event.p1, color, 0.12f, 0.35f);
+        effects.AddBeam(start - side, event.p1, color, 0.12f, 0.35f);
+        effects.AddBeam(start, event.p1, {1.0f, 1.0f, 1.0f}, 0.04f, 0.25f);
+        effects.AddSparks(event.p1, math::GetNormalized(start - event.p1 + FVec3{0.0f, 0.001f, 0.0f}), color, 16);
+        effects.AddExplosion(event.p1, color, 0.3f);
         if (!demo)
         {
-            sfx.PlayAt(Sound::THUNDER, event.p1, 1.0f);
-            const Float distance = math::GetLength(event.p1 - cameraEye);
-            shake = std::max(shake, math::Clamp(1.0f - distance / 20.0f, 0.0f, 1.0f) * 0.35f);
+            sfx.PlayAt(Sound::ZAP, event.p0, 1.0f);
+            if (event.b != 255)
+            {
+                sfx.PlayAt(Sound::RAIL, event.p1, 0.6f);
+            }
         }
         break;
     }
@@ -717,14 +719,15 @@ void GameScene::DrawDrops()
             renderer.DrawShape(MeshShape::CUBE, icon, {0.12f, 0.6f, 0.12f}, color, 1.0f, turn, 0.0f, 0.785f);
             renderer.DrawShape(MeshShape::CUBE, icon, {0.12f, 0.6f, 0.12f}, color, 1.0f, turn, 0.0f, -0.785f);
             break;
-        case PickupKind::POWER_STORM:
-            for (int k = 0; k < 3; ++k)
+        case PickupKind::POWER_LASER:
+            // A pair of glaring eyes shooting beams.
+            for (int side = -1; side <= 1; side += 2)
             {
-                const Float angle = turn + static_cast<Float>(k) * 2.094f;
-                renderer.DrawShape(MeshShape::SPHERE, icon + FVec3{std::sin(angle) * 0.2f, 0.1f, std::cos(angle) * 0.2f},
-                                   {0.4f, 0.32f, 0.4f}, {0.45f, 0.5f, 0.6f}, 0.2f);
+                const FVec3 eye = icon + RightXZ(turn) * (0.2f * static_cast<Float>(side));
+                renderer.DrawShape(MeshShape::SPHERE, eye, {0.3f, 0.3f, 0.3f}, {1.0f, 1.0f, 1.0f}, 0.6f, turn);
+                renderer.DrawShape(MeshShape::SPHERE, eye + ForwardXZ(turn) * 0.13f, {0.14f, 0.14f, 0.08f}, color, 1.0f, turn);
+                renderer.DrawBeam(eye + ForwardXZ(turn) * 0.15f, eye + ForwardXZ(turn) * 0.9f, 0.04f, color, 1.0f);
             }
-            renderer.DrawBeam(icon, icon + FVec3{0.15f, -0.6f, 0.0f}, 0.06f, color, 1.0f);
             break;
         case PickupKind::POWER_GLUTTON:
             renderer.DrawShape(MeshShape::SPHERE, icon, {0.6f, 0.6f, 0.6f}, color, 0.6f, turn);
@@ -855,18 +858,20 @@ void GameScene::DrawPowerEffects(const Player &player)
         renderer.DrawGlow(chest, 1.8f, color, 0.18f + 0.12f * pulse);
         break;
     }
-    case PowerKind::STORM:
+    case PowerKind::LASER:
     {
-        // A thundercloud overhead, flickering.
-        const FVec3 cloud = base + FVec3{0.0f, 3.4f, 0.0f};
-        for (int n = 0; n < 6; ++n)
+        // Glowing eyes and a faint sight line showing where the next beam will go.
+        const FVec3 eye = World::PlayerEye(player);
+        const FVec3 aim = math::GetDirectionFromYawPitch(player.renderYaw, player.pitch);
+        const FVec3 right = RightXZ(player.renderYaw);
+        const Bool flicker = std::sin(realTime * 31.0f) > 0.0f;
+        for (int side = -1; side <= 1; side += 2)
         {
-            const Float angle = static_cast<Float>(n) * 1.047f + realTime * 0.3f;
-            const FVec3 puff = cloud + FVec3{std::sin(angle) * 0.6f, 0.15f * std::sin(static_cast<Float>(n) * 2.0f), std::cos(angle) * 0.45f};
-            renderer.DrawShape(MeshShape::SPHERE, puff, {0.8f, 0.6f, 0.8f}, {0.3f, 0.32f, 0.38f}, 0.05f);
+            const FVec3 socket = eye + right * (0.09f * static_cast<Float>(side)) + aim * 0.2f;
+            renderer.DrawShape(MeshShape::SPHERE, socket, {0.1f, 0.1f, 0.1f}, color, 1.0f);
+            renderer.DrawGlow(socket, flicker ? 0.35f : 0.25f, color, 0.6f);
         }
-        const Bool flicker = std::sin(realTime * 31.0f) > 0.7f;
-        renderer.DrawGlow(cloud, 1.6f, color, flicker ? 0.5f : 0.15f);
+        renderer.DrawBeam(eye + aim * 0.3f, eye + aim * 14.0f, 0.012f, color, 1.0f);
         break;
     }
     case PowerKind::GLUTTON:

@@ -115,7 +115,7 @@ Sound PickupSound(const PickupKind kind)
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
     case PickupKind::POWER_OVERKILL:
-    case PickupKind::POWER_STORM:
+    case PickupKind::POWER_LASER:
     case PickupKind::POWER_GLUTTON:
     case PickupKind::POWER_METEOR:
         return Sound::POWERUP;
@@ -177,7 +177,7 @@ FVec3 PickupColor(const PickupKind kind)
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
     case PickupKind::POWER_OVERKILL:
-    case PickupKind::POWER_STORM:
+    case PickupKind::POWER_LASER:
     case PickupKind::POWER_GLUTTON:
     case PickupKind::POWER_METEOR:
         return PowerColor(PowerOf(kind));
@@ -1736,7 +1736,7 @@ void GameScene::HandleEvent(const GameEvent &event)
             effects.AddGibs(event.p0, event.p1, color, headshot,
                             IsExplosive(weapon) || weapon == DamageSource::SCATTER || weapon == DamageSource::MAW ||
                                 weapon == DamageSource::SPIKES || weapon == DamageSource::SQUASH ||
-                                weapon == DamageSource::GAZER || weapon == DamageSource::LIGHTNING ||
+                                weapon == DamageSource::GAZER || weapon == DamageSource::LASER ||
                                 weapon == DamageSource::POLYMORPH);
             if (weapon == DamageSource::POLYMORPH)
             {
@@ -1837,9 +1837,9 @@ void GameScene::HandleEvent(const GameEvent &event)
             {
                 by = PlayerName(killer) + " ate you whole";
             }
-            else if (weapon == DamageSource::LIGHTNING)
+            else if (weapon == DamageSource::LASER)
             {
-                by = PlayerName(killer) + " called down the lightning";
+                by = PlayerName(killer) + " lasered you with their eyes";
             }
             else if (weapon == DamageSource::ANVIL)
             {
@@ -1960,7 +1960,7 @@ void GameScene::HandleEvent(const GameEvent &event)
         break;
     }
     case EventType::MONSTER:
-    case EventType::LIGHTNING:
+    case EventType::LASER:
     case EventType::POWER:
     case EventType::DROP:
     case EventType::CONTACT:

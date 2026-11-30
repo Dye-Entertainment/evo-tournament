@@ -239,7 +239,7 @@ Float PickupDesire(const Player &bot, const PickupKind kind)
     case PickupKind::POWER_TITAN:
     case PickupKind::POWER_RAMPAGE:
     case PickupKind::POWER_OVERKILL:
-    case PickupKind::POWER_STORM:
+    case PickupKind::POWER_LASER:
     case PickupKind::POWER_GLUTTON:
     case PickupKind::POWER_METEOR:
         return bot.power == PowerKind::NONE && bot.chickenTimer <= 0.0f ? 4.0f : 0.0f;
