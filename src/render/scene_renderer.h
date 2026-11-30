@@ -75,6 +75,9 @@ class SceneRenderer final
                    const SurfaceStyle &style = SurfaceStyle{});
     void DrawRotated(MeshShape shape, const FVec3 &center, const FVec3 &size, const Quat &rotation,
                      const FVec3 &color, Float emissive, const SurfaceStyle &style = SurfaceStyle{});
+    // A box or ball stretched from `from` to `to` (a limb), `thickness` wide, turned `twist` about its length.
+    void DrawLimb(MeshShape shape, const FVec3 &from, const FVec3 &to, const FVec2 &thickness, Float twist,
+                  const FVec3 &color, Float emissive, const SurfaceStyle &style = SurfaceStyle{});
     // A flat shape lying on a surface with the given (axis-aligned) normal.
     void DrawDecal(MeshShape shape, const FVec3 &position, const FVec3 &normal, Float size, Float spin,
                    const FVec3 &color, Float gloss);

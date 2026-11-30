@@ -31,7 +31,7 @@ enum class Sound : UInt8
     EMPTY,
     SWITCH,
     SCATTER,
-    FRAG_FIRE,
+    DUBSTEP_FIRE,
     RIPPER,
     BOUNCE,
     THROW,
@@ -41,6 +41,15 @@ enum class Sound : UInt8
     CHOMP,
     SPIKES,
     SIZZLE,
+    WUB,
+    DROP,
+    DISCO,
+    CLUCK,
+    AIRHORN,
+    LAUGH,
+    WHISTLE,
+    TROMBONE,
+    CRICKET,
     COUNT
 };
 

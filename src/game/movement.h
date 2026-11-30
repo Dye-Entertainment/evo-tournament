@@ -8,6 +8,7 @@ constexpr Float PLAYER_HALF_WIDTH = 0.4f;
 constexpr Float PLAYER_HEIGHT = 1.8f;
 constexpr Float PLAYER_EYE_HEIGHT = 1.6f;
 constexpr Float PLAYER_HEAD_LINE = 1.42f;
+constexpr Float PLAYER_GRAVITY = 24.0f;
 
 enum class DodgeDirection : UInt8
 {

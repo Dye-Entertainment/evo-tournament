@@ -142,6 +142,8 @@ Bool EvoUi::Initialize(const std::string &ui_dir)
     display("armor", &s.armor);
     display("healthLow", &s.healthLow);
     display("healthAlpha", &s.healthAlpha);
+    display("lock", &s.lock);
+    display("lockedOn", &s.lockedOn);
     display("weaponName", &s.weaponName);
     display("weaponColor", &s.weaponColor);
     display("ammo", &s.ammo);

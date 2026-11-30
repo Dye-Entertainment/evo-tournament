@@ -719,6 +719,34 @@ void SceneRenderer::DrawRotated(
     );
 }
 
+void SceneRenderer::DrawLimb(
+    const MeshShape shape, const FVec3 &from, const FVec3 &to, const FVec2 &thickness, const Float twist,
+    const FVec3 &color, const Float emissive, const SurfaceStyle &style
+)
+{
+    const FVec3 delta = to - from;
+    const Float length = math::GetLength(delta);
+    if (length < 0.0001f)
+    {
+        return;
+    }
+    const FVec3 direction = delta * (1.0f / length);
+    // Shortest rotation that turns +y onto the limb, after twisting about +y.
+    const FVec3 axis{direction.z, 0.0f, -direction.x};
+    const Float axis_length = math::GetLength(axis);
+    Quat align = Quat::GetIdentity();
+    if (axis_length > 0.0001f)
+    {
+        align = math::GetAngleAxis(std::acos(math::Clamp(direction.y, -1.0f, 1.0f)), axis * (1.0f / axis_length));
+    }
+    else if (direction.y < 0.0f)
+    {
+        align = math::GetAngleAxis(math::PI, FVec3{1.0f, 0.0f, 0.0f});
+    }
+    const Quat rotation = align * math::GetAngleAxis(twist, FVec3{0.0f, 1.0f, 0.0f});
+    DrawRotated(shape, (from + to) * 0.5f, {thickness.x, length, thickness.y}, rotation, color, emissive, style);
+}
+
 void SceneRenderer::DrawDecal(
     const MeshShape shape, const FVec3 &position, const FVec3 &normal, const Float size, const Float spin,
     const FVec3 &color, const Float gloss

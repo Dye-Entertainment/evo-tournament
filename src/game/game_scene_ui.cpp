@@ -39,10 +39,12 @@ const Char *CrosshairName(const WeaponId weapon)
         return "rail";
     case WeaponId::SCATTER:
         return "scatter";
-    case WeaponId::FRAG:
-        return "frag";
+    case WeaponId::DUBSTEP:
+        return "dubstep";
     case WeaponId::RIPPER:
         return "ripper";
+    case WeaponId::CRICKET:
+        return "cricket";
     default:
         return "rifle";
     }
@@ -348,7 +350,7 @@ void GameScene::FillHud()
             slot.owned = player->hasWeapon[w];
             slot.selected = w == weapon;
             slot.label = std::to_string(w + 1) + " " + DamageSourceName(SourceOf(id));
-            // Two rows of three, the first row on top.
+            // Rows of three, the first row on top.
             slot.x = (w % 3) * 78;
             slot.y = (w / 3) * 40;
             slot.color = slot.owned ? Hex(GetWeaponDef(id).color) : "#6e6e78";
@@ -356,6 +358,10 @@ void GameScene::FillHud()
         }
         s.grenades = player->grenades;
         s.mines = player->mines;
+        const Bool locking = player->weapon == WeaponId::DUBSTEP && player->lockTarget >= 0 &&
+                             world.time - player->lockLast < DUBSTEP_LOCK_GAP;
+        s.lock = locking ? math::Clamp(player->lockTime / DUBSTEP_LOCK_SECONDS, 0.0f, 1.0f) : 0.0f;
+        s.lockedOn = realTime < lockWarningUntil ? lockWarning : 0.0f;
     }
 
     const int seconds = static_cast<int>(std::ceil(world.match.timeRemaining));

@@ -54,6 +54,8 @@ struct InputFrame
     Bool lastWeapon = false;
     Bool scoreboard = false;
     Bool escape = false;
+    // An emote to start (Emote::NONE for none).
+    Emote emote = Emote::NONE;
 };
 
 class GameScene final : public core::Scene
@@ -107,6 +109,8 @@ class GameScene final : public core::Scene
     void ProcessEvents();
     void HandleEvent(const GameEvent &event);
     void DrawHazards();
+    // Smooths each maw's head and records the trail its body follows.
+    void UpdateMaws(Float delta_seconds);
     void DrawMaw(const Hazard &hazard, const HazardState &state);
     void DrawGrenade(const FVec3 &center, Float spin, const FVec3 &light, Float blink);
     void DrawMine(const FVec3 &center, Float spin, const FVec3 &light, Float blink);
@@ -175,12 +179,20 @@ class GameScene final : public core::Scene
     Float landDip = 0.0f;
     Float bobPhase = 0.0f;
     Float hitMarker = 0.0f;
+    // Someone's Dubstep beam is locking onto the local player: until when, and how far along.
+    Float lockWarningUntil = 0.0f;
+    Float lockWarning = 0.0f;
+    // When each player's beam last made its wub, so a held beam pulses instead of droning.
+    std::array<Float, MAX_PLAYERS> beamSoundAt{};
     Float damageFlash = 0.0f;
     // Hurt feedback: how strongly each screen edge flashes (front, back, left, right), and a
     // short view punch that rolls away from the hit and kicks the view up.
     std::array<Float, 4> hurtEdges{};
     Float hurtRoll = 0.0f;
     Float hurtPitch = 0.0f;
+    // 0 = first person, 1 = the camera has swung out in front to watch an emote or a dance.
+    Float thirdPerson = 0.0f;
+    Float orbitAngle = 0.0f;
     Float respawnRequestTimer = 0.0f;
     WeaponId previousWeapon = WeaponId::RIFLE;
     FVec3 cameraEye;

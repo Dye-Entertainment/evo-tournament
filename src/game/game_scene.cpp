@@ -41,6 +41,7 @@ enum KeySlot
     KEY_4,
     KEY_5,
     KEY_6,
+    KEY_7,
     KEY_G,
     KEY_F,
     KEY_Q,
@@ -50,6 +51,13 @@ enum KeySlot
     KEY_DOWN,
     KEY_LEFT,
     KEY_RIGHT,
+    KEY_Z,
+    KEY_X,
+    KEY_C,
+    KEY_V,
+    KEY_B,
+    KEY_N,
+    KEY_E,
     KEY_COUNT
 };
 
@@ -57,10 +65,12 @@ const input::KeyboardKey KEY_MAP[KEY_COUNT] = {
     input::KeyboardKey::W,     input::KeyboardKey::A,      input::KeyboardKey::S,
     input::KeyboardKey::D,     input::KeyboardKey::Space,  input::KeyboardKey::LShift,
     input::KeyboardKey::Num1,  input::KeyboardKey::Num2,   input::KeyboardKey::Num3,
-    input::KeyboardKey::Num4,  input::KeyboardKey::Num5,   input::KeyboardKey::Num6,
+    input::KeyboardKey::Num4,  input::KeyboardKey::Num5,   input::KeyboardKey::Num6,  input::KeyboardKey::Num7,
     input::KeyboardKey::G,     input::KeyboardKey::F,      input::KeyboardKey::Q,     input::KeyboardKey::Tab,    input::KeyboardKey::Escape,
     input::KeyboardKey::Up,    input::KeyboardKey::Down,   input::KeyboardKey::Left,
-    input::KeyboardKey::Right,
+    input::KeyboardKey::Right, input::KeyboardKey::Z,     input::KeyboardKey::X,
+    input::KeyboardKey::C,     input::KeyboardKey::V,      input::KeyboardKey::B,
+    input::KeyboardKey::N,     input::KeyboardKey::E,
 };
 
 Float *globalWheel = nullptr;
@@ -83,8 +93,9 @@ Sound PickupSound(const PickupKind kind)
     case PickupKind::WEAPON_NOVA:
     case PickupKind::WEAPON_RAIL:
     case PickupKind::WEAPON_SCATTER:
-    case PickupKind::WEAPON_FRAG:
+    case PickupKind::WEAPON_DUBSTEP:
     case PickupKind::WEAPON_RIPPER:
+    case PickupKind::WEAPON_CRICKET:
         return Sound::PICKUP_WEAPON;
     default:
         return Sound::PICKUP_AMMO;
@@ -112,12 +123,15 @@ FVec3 PickupColor(const PickupKind kind)
     case PickupKind::WEAPON_SCATTER:
     case PickupKind::AMMO_SCATTER:
         return GetWeaponDef(WeaponId::SCATTER).color;
-    case PickupKind::WEAPON_FRAG:
-    case PickupKind::AMMO_FRAG:
-        return GetWeaponDef(WeaponId::FRAG).color;
+    case PickupKind::WEAPON_DUBSTEP:
+    case PickupKind::AMMO_DUBSTEP:
+        return GetWeaponDef(WeaponId::DUBSTEP).color;
     case PickupKind::WEAPON_RIPPER:
     case PickupKind::AMMO_RIPPER:
         return GetWeaponDef(WeaponId::RIPPER).color;
+    case PickupKind::WEAPON_CRICKET:
+    case PickupKind::AMMO_CRICKET:
+        return GetWeaponDef(WeaponId::CRICKET).color;
     case PickupKind::GRENADES:
         return DamageSourceColor(DamageSource::GRENADE);
     case PickupKind::MINES:
@@ -249,7 +263,7 @@ InputFrame GameScene::ReadInput(const Float delta_seconds)
     frame.scoreboard = keys[KEY_TAB];
     frame.escape = pressed(KEY_ESCAPE);
     frame.lastWeapon = pressed(KEY_Q);
-    const int weapon_keys[] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6};
+    const int weapon_keys[] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7};
     static_assert(sizeof(weapon_keys) / sizeof(weapon_keys[0]) == WEAPON_COUNT);
     for (int w = 0; w < WEAPON_COUNT; ++w)
     {
@@ -261,6 +275,20 @@ InputFrame GameScene::ReadInput(const Float delta_seconds)
     }
     frame.throwGrenade = pressed(KEY_G) || (alt_fire && !previousAltFire);
     frame.placeMine = pressed(KEY_F) && !frame.throwGrenade;
+    // Z X C V B N pick an emote; E plays a random one.
+    const int emote_keys[] = {KEY_Z, KEY_X, KEY_C, KEY_V, KEY_B, KEY_N};
+    static_assert(sizeof(emote_keys) / sizeof(emote_keys[0]) == EMOTE_COUNT - 1);
+    for (int e = 0; e < EMOTE_COUNT - 1; ++e)
+    {
+        if (pressed(emote_keys[e]))
+        {
+            frame.emote = static_cast<Emote>(e + 1);
+        }
+    }
+    if (pressed(KEY_E))
+    {
+        frame.emote = static_cast<Emote>(1 + static_cast<int>(realTime * 997.0f) % (EMOTE_COUNT - 1));
+    }
     if (wheel >= 1.0f || wheel <= -1.0f)
     {
         frame.cycleWeapon = wheel > 0.0f ? -1 : 1;
@@ -606,8 +634,8 @@ Bool GameScene::AutoSwitchIfEmpty(Player &player)
     {
         return false;
     }
-    const WeaponId order[] = {WeaponId::RAIL,  WeaponId::FRAG,    WeaponId::SCATTER,
-                              WeaponId::NOVA,  WeaponId::RIPPER,  WeaponId::RIFLE};
+    const WeaponId order[] = {WeaponId::RAIL, WeaponId::DUBSTEP, WeaponId::SCATTER, WeaponId::NOVA,
+                              WeaponId::RIPPER, WeaponId::CRICKET, WeaponId::RIFLE};
     for (const WeaponId weapon : order)
     {
         const int index = static_cast<int>(weapon);
@@ -693,6 +721,10 @@ void GameScene::UpdateLocalPlayerHost(const Float delta_seconds, const InputFram
         {
             player.wantsRespawn = true;
         }
+        if (!menuOpen && input.emote != Emote::NONE)
+        {
+            world.HostEmote(session.localPlayer, input.emote);
+        }
     }
     world.localMoveEvents = MoveEvents{};
     world.HostTick(delta_seconds, move, fire);
@@ -710,6 +742,19 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
             state.maw = MawState::IDLE;
         }
     }
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        Player &other = world.players[i];
+        if (i == session.localPlayer || !other.active)
+        {
+            continue;
+        }
+        other.danceTimer = std::max(0.0f, other.danceTimer - delta_seconds);
+        if (other.emote != Emote::NONE)
+        {
+            other.emoteTime += delta_seconds;
+        }
+    }
     for (Projectile &projectile : world.projectiles)
     {
         // Rough local motion between snapshots; the host corrects it 20 times a second.
@@ -718,8 +763,7 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
         {
             continue;
         }
-        if (projectile.kind == ProjectileKind::FRAG || projectile.kind == ProjectileKind::GRENADE ||
-            projectile.kind == ProjectileKind::MINE)
+        if (projectile.kind == ProjectileKind::GRENADE || projectile.kind == ProjectileKind::MINE)
         {
             projectile.velocity.y -= 18.0f * delta_seconds;
         }
@@ -758,13 +802,31 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
     }
     MoveInput move;
     move.yaw = player.yaw;
-    if (!menuOpen)
+    const Bool dancing = player.danceTimer > 0.0f;
+    player.danceTimer = std::max(0.0f, player.danceTimer - delta_seconds);
+    if (!menuOpen && !dancing)
     {
         move.forward = input.forward;
         move.right = input.right;
         move.jump = input.jump;
         move.dodge = input.dodge;
         move.allowWallRun = true;
+    }
+    // Emotes run locally and reach the host with the next state update.
+    if (player.emote != Emote::NONE)
+    {
+        player.emoteTime += delta_seconds;
+        if (player.emoteTime >= EmoteDuration(player.emote) || move.forward != 0.0f || move.right != 0.0f ||
+            move.jump || move.dodge != DodgeDirection::NONE || (input.fireHeld && fireArmed && !menuOpen) ||
+            input.throwGrenade || input.placeMine)
+        {
+            player.emote = Emote::NONE;
+        }
+    }
+    if (!menuOpen && input.emote != Emote::NONE && world.CanEmote(player))
+    {
+        player.emote = input.emote;
+        player.emoteTime = 0.0f;
     }
     MoveEvents events;
     StepMovement(player.move, move, delta_seconds, world.arena, events);
@@ -780,7 +842,19 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
         const auto seed = static_cast<UInt8>(world.random.Next());
         session.SendFire(player.weapon, origin, direction, seed);
         const WeaponDef &def = GetWeaponDef(player.weapon);
-        if (def.hitscan && def.pellets <= 1)
+        if (player.weapon == WeaponId::DUBSTEP)
+        {
+            // Run the lock here too so the meter fills without waiting for the host, which decides.
+            const int target = world.DubstepTarget(session.localPlayer, origin, direction);
+            if (world.AdvanceLock(player, target))
+            {
+                player.fireCooldown = DUBSTEP_RECHARGE;
+            }
+            const FVec3 end = target >= 0 ? world.players[target].move.position + FVec3{0.0f, 1.1f, 0.0f}
+                                          : world.Trace(origin, direction, DUBSTEP_RANGE, session.localPlayer).end;
+            HandleShot(session.localPlayer, player.weapon, origin, end, seed);
+        }
+        else if (def.hitscan && def.pellets <= 1)
         {
             const World::TraceResult trace = world.Trace(origin, direction, 250.0f, session.localPlayer);
             HandleShot(session.localPlayer, player.weapon, origin, trace.end, seed);
@@ -788,6 +862,13 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
         else
         {
             HandleShot(session.localPlayer, player.weapon, origin, origin + direction * 10.0f, seed);
+        }
+        if (player.weapon == WeaponId::CRICKET)
+        {
+            // The kick is ours to apply: the host leaves a remote shooter's recoil to them.
+            const FVec3 push = CricketRecoil(direction);
+            player.move.velocity = player.move.velocity + push;
+            player.move.onGround = false;
         }
     }
     if (!menuOpen && (input.throwGrenade || input.placeMine))
@@ -866,9 +947,16 @@ void GameScene::HandleShot(
     if (local)
     {
         muzzle = ViewmodelMuzzle();
-        recoil = weapon == WeaponId::RIFLE ? 0.25f : weapon == WeaponId::RIPPER ? 0.45f
-                 : weapon == WeaponId::SCATTER                                ? 1.4f
-                                                                              : 1.0f;
+        recoil = weapon == WeaponId::RIFLE     ? 0.25f
+                 : weapon == WeaponId::RIPPER  ? 0.45f
+                 : weapon == WeaponId::DUBSTEP ? 0.08f
+                 : weapon == WeaponId::SCATTER ? 1.4f
+                 : weapon == WeaponId::CRICKET ? 3.0f
+                                               : 1.0f;
+        if (weapon == WeaponId::CRICKET)
+        {
+            shake = std::max(shake, 0.5f);
+        }
     }
     else if (shooter >= 0 && shooter < MAX_PLAYERS)
     {
@@ -912,9 +1000,40 @@ void GameScene::HandleShot(
             shake = std::max(shake, 0.18f);
         }
     }
-    else if (weapon == WeaponId::FRAG)
+    else if (weapon == WeaponId::DUBSTEP)
     {
-        sound = Sound::FRAG_FIRE;
+        // A wobbling beam that snaps onto its target; the wub pulses rather than playing every tick.
+        const FVec3 axis = end - muzzle;
+        const Float length = math::GetLength(axis);
+        const FVec3 direction = axis * (length > 0.0f ? 1.0f / length : 0.0f);
+        const FVec3 side = math::GetNormalized(math::GetCrossProduct(direction, FVec3{0.0f, 1.0f, 0.0f}) + FVec3{0.0f, 0.001f, 0.0f});
+        const FVec3 colors[] = {def.color, {1.0f, 0.25f, 0.85f}};
+        for (int strand = 0; strand < 2; ++strand)
+        {
+            FVec3 previous = muzzle;
+            constexpr int PIECES = 8;
+            for (int k = 1; k <= PIECES; ++k)
+            {
+                const Float t = static_cast<Float>(k) / static_cast<Float>(PIECES);
+                const Float wave = std::sin(t * 9.0f + realTime * 25.0f + static_cast<Float>(strand) * math::PI) *
+                                   0.18f * std::sin(t * math::PI);
+                const FVec3 point = muzzle + axis * t + side * wave + FVec3{0.0f, wave * 0.5f, 0.0f};
+                effects.AddBeam(previous, point, colors[strand], 0.045f, 0.11f);
+                previous = point;
+            }
+        }
+        effects.AddSparks(end, -direction, colors[static_cast<int>(realTime * 8.0f) % 2], 1);
+        const int slot = shooter >= 0 && shooter < MAX_PLAYERS ? shooter : 0;
+        if (realTime - beamSoundAt[static_cast<size_t>(slot)] < 0.42f)
+        {
+            return;
+        }
+        beamSoundAt[static_cast<size_t>(slot)] = realTime;
+        sound = Sound::DUBSTEP_FIRE;
+    }
+    else if (weapon == WeaponId::CRICKET)
+    {
+        sound = Sound::CRICKET;
     }
     else if (weapon == WeaponId::RIPPER)
     {
@@ -946,17 +1065,50 @@ void GameScene::HandleEvent(const GameEvent &event)
     switch (event.type)
     {
     case EventType::SHOT:
-        HandleShot(event.a, static_cast<WeaponId>(event.c % WEAPON_COUNT), event.p0, event.p1, event.b);
+    {
+        const auto weapon = static_cast<WeaponId>((event.c & 0x0F) % WEAPON_COUNT);
+        // Dubstep beams carry their target (plus one) in the top bits of c and the lock in b.
+        const int target = (event.c >> 4) - 1;
+        if (weapon == WeaponId::DUBSTEP && target >= 0 && target == local && !demo)
+        {
+            lockWarningUntil = realTime + 0.25f;
+            lockWarning = static_cast<Float>(event.b) / 255.0f;
+        }
+        HandleShot(event.a, weapon, event.p0, event.p1, weapon == WeaponId::DUBSTEP ? 0 : event.b);
         break;
+    }
     case EventType::EXPLOSION:
     {
         const auto kind = static_cast<ProjectileKind>(event.b % static_cast<int>(ProjectileKind::COUNT));
         const BlastDef &blast = GetBlastDef(kind);
+        const Bool drop = kind == ProjectileKind::BASS;
         const Float scale = blast.radius / GetBlastDef(ProjectileKind::NOVA).radius;
         FVec3 color{1.0f, 0.55f, 0.15f};
-        if (kind == ProjectileKind::FRAG)
+        if (kind == ProjectileKind::BASS)
         {
-            color = {0.6f, 1.0f, 0.3f};
+            color = {0.35f, 1.0f, 0.55f};
+        }
+        else if (kind == ProjectileKind::CRICKET)
+        {
+            // A white-blue shockwave much bigger than the pellet that made it.
+            color = {0.7f, 0.85f, 1.0f};
+            effects.AddExplosion(event.p0, {1.0f, 1.0f, 1.0f}, scale * 0.5f);
+        }
+        if (drop)
+        {
+            // The bass drops: a rainbow burst of light and confetti sparks.
+            const FVec3 colors[] = {{1.0f, 0.2f, 0.8f}, {0.2f, 0.9f, 1.0f}, {0.6f, 1.0f, 0.2f}, {1.0f, 0.8f, 0.1f}};
+            for (int k = 0; k < 4; ++k)
+            {
+                const Float angle = static_cast<Float>(k) * math::PI * 0.5f;
+                effects.AddExplosion(event.p0 + FVec3{std::sin(angle) * 0.6f, 0.3f * static_cast<Float>(k % 2), std::cos(angle) * 0.6f},
+                                     colors[k], scale * 0.7f);
+                effects.AddSparks(event.p0, {std::sin(angle), 0.7f, std::cos(angle)}, colors[k], 14);
+            }
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::DROP, event.p0, 1.0f);
+            }
         }
         else if (kind == ProjectileKind::MINE)
         {
@@ -1017,12 +1169,12 @@ void GameScene::HandleEvent(const GameEvent &event)
         if (client && event.c < world.hazardStates.size())
         {
             HazardState &state = world.hazardStates[event.c];
-            if (action == HazardAction::MAW_WINDUP)
+            if (action == HazardAction::MAW_WINDUP && state.maw != MawState::WINDUP)
             {
                 state.maw = MawState::WINDUP;
                 state.timer = 0.0f;
             }
-            else if (action == HazardAction::MAW_BITE)
+            else if (action == HazardAction::MAW_BITE && state.maw != MawState::COOLDOWN)
             {
                 state.maw = MawState::COOLDOWN;
                 state.timer = 0.0f;
@@ -1054,6 +1206,52 @@ void GameScene::HandleEvent(const GameEvent &event)
         case HazardAction::LAVA_BURN:
             sfx.PlayAt(Sound::SIZZLE, event.p0, event.a == local ? 0.7f : 0.4f);
             break;
+        }
+        break;
+    }
+    case EventType::EMOTE:
+    {
+        static constexpr Sound EMOTE_SOUNDS[EMOTE_COUNT] = {Sound::EMPTY,   Sound::DISCO,   Sound::CLUCK, Sound::AIRHORN,
+                                                            Sound::LAUGH,   Sound::WHISTLE, Sound::TROMBONE};
+        const int emote = event.b % EMOTE_COUNT;
+        if (demo || emote == 0 || event.a >= MAX_PLAYERS)
+        {
+            break;
+        }
+        if (event.a == local)
+        {
+            sfx.Play(EMOTE_SOUNDS[emote], 0.8f);
+        }
+        else
+        {
+            sfx.PlayAt(EMOTE_SOUNDS[emote], world.players[event.a].move.position, 0.9f);
+        }
+        break;
+    }
+    case EventType::DANCE:
+    {
+        const int victim = event.a % MAX_PLAYERS;
+        const int attacker = event.b == 255 ? -1 : event.b;
+        // Clients learn about the dance here before the next snapshot confirms it.
+        world.players[victim].danceTimer = std::max(world.players[victim].danceTimer, DANCE_SECONDS - 0.1f);
+        world.players[victim].emote = Emote::NONE;
+        if (demo)
+        {
+            break;
+        }
+        if (victim == local)
+        {
+            sfx.Play(Sound::WUB, 0.9f);
+            banner = Banner{"YOU'VE BEEN WUBBED", "Dance! ...the drop is coming", {0.4f, 1.0f, 0.6f}, realTime + DANCE_SECONDS};
+        }
+        else
+        {
+            sfx.PlayAt(Sound::WUB, event.p0, 1.0f);
+            if (attacker == local && local >= 0)
+            {
+                banner = Banner{"WUBBED " + PlayerName(victim), "Wait for the drop...", {0.4f, 1.0f, 0.6f},
+                                realTime + DANCE_SECONDS};
+            }
         }
         break;
     }
@@ -1122,13 +1320,25 @@ void GameScene::HandleEvent(const GameEvent &event)
                 by = PlayerName(killer) + " fed you to the " +
                      (weapon == DamageSource::MAW ? "Maw" : weapon == DamageSource::LAVA ? "lava" : "spikes");
             }
+            else if (weapon == DamageSource::DUBSTEP)
+            {
+                by = killer == victim ? "You dropped the bass on yourself" : PlayerName(killer) + " dropped the bass on you";
+            }
             banner = Banner{by, "", {1.0f, 0.3f, 0.25f}, realTime + 3.0f};
         }
         else if (killer == local && local >= 0)
         {
             sfx.Play(Sound::FRAG, 0.7f);
-            banner = Banner{"You fragged " + PlayerName(victim), headshot ? "HEADSHOT" : "",
-                            {1.0f, 0.85f, 0.3f}, realTime + 2.0f};
+            if (weapon == DamageSource::DUBSTEP)
+            {
+                banner = Banner{"You dropped the bass on " + PlayerName(victim), "WUB WUB WUB", {0.4f, 1.0f, 0.6f},
+                                realTime + 2.0f};
+            }
+            else
+            {
+                banner = Banner{"You fragged " + PlayerName(victim), headshot ? "HEADSHOT" : "",
+                                {1.0f, 0.85f, 0.3f}, realTime + 2.0f};
+            }
         }
         break;
     }
@@ -1233,8 +1443,45 @@ void GameScene::HandleEvent(const GameEvent &event)
     }
 }
 
+void GameScene::UpdateMaws(const Float delta_seconds)
+{
+    const Float blend = std::min(1.0f, delta_seconds * 12.0f);
+    for (size_t h = 0; h < world.hazardStates.size() && h < world.arena.hazards.size(); ++h)
+    {
+        if (world.arena.hazards[h].kind != HazardKind::MAW)
+        {
+            continue;
+        }
+        HazardState &maw = world.hazardStates[h];
+        if (math::GetLength(maw.position - maw.renderPosition) > 6.0f || maw.trail.empty())
+        {
+            maw.renderPosition = maw.position;
+            maw.renderYaw = maw.yaw;
+            // Start with the body stretched out straight behind the head.
+            maw.trail.clear();
+            const FVec3 back{-std::sin(maw.yaw), 0.0f, -std::cos(maw.yaw)};
+            for (int i = 0; i < 80; ++i)
+            {
+                maw.trail.push_back(maw.position + back * (0.2f * static_cast<Float>(i)));
+            }
+        }
+        maw.renderPosition = math::GetLerp(maw.renderPosition, maw.position, blend);
+        maw.renderYaw = math::GetWrappedAngle(maw.renderYaw + math::GetWrappedAngle(maw.yaw - maw.renderYaw) * blend);
+        if (math::GetLength(maw.renderPosition - maw.trail.front()) > 0.2f)
+        {
+            maw.trail.insert(maw.trail.begin(), maw.renderPosition);
+            const size_t keep = static_cast<size_t>(MAW_SEGMENTS * MAW_SEGMENT_SPACING / 0.2f) + 12;
+            if (maw.trail.size() > keep)
+            {
+                maw.trail.resize(keep);
+            }
+        }
+    }
+}
+
 void GameScene::UpdateRenderState(const Float delta_seconds)
 {
+    UpdateMaws(delta_seconds);
     const Bool client = session.mode == net::SessionMode::CLIENT;
     const Float blend = std::min(1.0f, delta_seconds * 16.0f);
     for (int i = 0; i < MAX_PLAYERS; ++i)
@@ -1294,8 +1541,8 @@ void GameScene::UpdateRenderState(const Float delta_seconds)
         FVec3 color = GetWeaponDef(WeaponId::NOVA).color;
         switch (projectile.kind)
         {
-        case ProjectileKind::FRAG:
-            color = GetWeaponDef(WeaponId::FRAG).color;
+        case ProjectileKind::CRICKET:
+            color = GetWeaponDef(WeaponId::CRICKET).color;
             break;
         case ProjectileKind::DISC:
             color = GetWeaponDef(WeaponId::RIPPER).color;
@@ -1357,6 +1604,36 @@ void GameScene::UpdateCamera(const Float delta_seconds)
         cameraTilt = cameraTilt + (tilt_target - cameraTilt) * std::min(1.0f, delta_seconds * 8.0f);
         cameraYaw = player->yaw;
         cameraPitch = math::Clamp(player->pitch + hurtPitch, -1.5f, 1.5f);
+
+        // Emoting or dancing: swing the camera out in front to watch.
+        const Bool show = player->emote != Emote::NONE || player->danceTimer > 0.0f;
+        thirdPerson += ((show ? 1.0f : 0.0f) - thirdPerson) * std::min(1.0f, delta_seconds * (show ? 4.0f : 8.0f));
+        if (!show && thirdPerson < 0.01f)
+        {
+            thirdPerson = 0.0f;
+            orbitAngle = player->yaw + math::PI;
+        }
+        if (thirdPerson > 0.0f)
+        {
+            orbitAngle = math::GetWrappedAngle(orbitAngle + delta_seconds * 0.35f);
+            const FVec3 focus = player->renderPosition + FVec3{0.0f, 1.2f, 0.0f};
+            const FVec3 out = math::GetNormalized(FVec3{std::sin(orbitAngle), 0.35f, std::cos(orbitAngle)});
+            Float distance = 3.6f;
+            RayHit wall;
+            if (world.arena.RayCast(focus, out, distance, wall))
+            {
+                distance = std::max(0.6f, wall.distance - 0.3f);
+            }
+            const FVec3 orbit_eye = focus + out * distance;
+            Float orbit_yaw = 0.0f;
+            Float orbit_pitch = 0.0f;
+            math::GetYawPitchFromDirection(focus - orbit_eye, orbit_yaw, orbit_pitch);
+            const Float s = thirdPerson * thirdPerson * (3.0f - 2.0f * thirdPerson);
+            cameraEye = cameraEye + (orbit_eye - cameraEye) * s;
+            cameraYaw = math::GetWrappedAngle(cameraYaw + math::GetWrappedAngle(orbit_yaw - cameraYaw) * s);
+            cameraPitch = cameraPitch + (orbit_pitch - cameraPitch) * s;
+            cameraTilt = cameraTilt * (1.0f - s);
+        }
     }
     else
     {

@@ -110,12 +110,16 @@ struct UiState
     Float hurtRight = 0.0f;
     Float lowHealth = 0.0f;
     Bool alive = false;
-    std::string crosshair; // rifle, nova, rail, scatter, frag or ripper
+    std::string crosshair; // rifle, nova, rail, scatter, dubstep, ripper or cricket
     Float hit = 0.0f;
     Int32 health = 0;
     Int32 armor = 0;
     Bool healthLow = false;
     Float healthAlpha = 1.0f;
+    // Dubstep Gun: how far the local player's lock has come (0 to 1), and how far someone's lock
+    // on the local player has come.
+    Float lock = 0.0f;
+    Float lockedOn = 0.0f;
     std::string weaponName;
     std::string weaponColor = "#ffffff";
     Int32 ammo = 0;

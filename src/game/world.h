@@ -1,5 +1,6 @@
 #pragma once
 #include "game/arena.h"
+#include "game/emotes.h"
 #include "game/movement.h"
 
 #include "compiled/warning_off.h"
@@ -21,6 +22,15 @@ constexpr Int16 MAX_GRENADES = 4;
 constexpr Int16 MAX_MINES = 3;
 // How many of a player's mines can be in the arena at once; placing another removes the oldest.
 constexpr int MAX_ACTIVE_MINES = 3;
+// Dubstep Gun: hold the beam on someone this long without a break and they start dancing.
+constexpr Float DUBSTEP_LOCK_SECONDS = 1.1f;
+// A gap longer than this between beam ticks breaks the lock.
+constexpr Float DUBSTEP_LOCK_GAP = 0.3f;
+constexpr Float DUBSTEP_RANGE = 45.0f;
+// Pause after a completed lock before the gun can lock again.
+constexpr Float DUBSTEP_RECHARGE = 1.0f;
+// Cricket: the shooter is thrown back this hard.
+constexpr Float CRICKET_RECOIL = 14.0f;
 
 enum class WeaponId : UInt8
 {
@@ -28,8 +38,9 @@ enum class WeaponId : UInt8
     NOVA,
     RAIL,
     SCATTER,
-    FRAG,
+    DUBSTEP,
     RIPPER,
+    CRICKET,
     COUNT
 };
 
@@ -39,13 +50,15 @@ constexpr int WEAPON_COUNT = static_cast<int>(WeaponId::COUNT);
 enum class ProjectileKind : UInt8
 {
     NOVA,
-    // Fired by the Frag Launcher: bounces, bursts on a direct hit or when its fuse runs out.
-    FRAG,
+    // Never in flight: the blast of a Dubstep Gun victim going off when the bass drops.
+    BASS,
     // Thrown by hand: bounces, bursts when its fuse runs out.
     GRENADE,
     MINE,
     // Ripper disc: ricochets off walls.
     DISC,
+    // Cricket pellet: tiny, fast, and bursts with enormous knockback.
+    CRICKET,
     COUNT
 };
 
@@ -80,8 +93,9 @@ enum class DamageSource : UInt8
     NOVA,
     RAIL,
     SCATTER,
-    FRAG,
+    DUBSTEP,
     RIPPER,
+    CRICKET,
     GRENADE,
     MINE,
     LAVA,
@@ -123,6 +137,10 @@ struct BlastDef
 [[nodiscard]]
 const BlastDef &GetBlastDef(ProjectileKind kind);
 
+// The kick a Cricket shot gives its shooter, firing along `direction`.
+[[nodiscard]]
+FVec3 CricketRecoil(const FVec3 &direction);
+
 enum class PlayerControl : UInt8
 {
     NONE,
@@ -153,6 +171,13 @@ struct BotBrain
     Float burstTimer = -1.0f;
     Float burstPause = 0.0f;
     Float throwTimer = 4.0f;
+    // Stuck somewhere the routes don't reach: run this way for a moment to get out.
+    Float escapeTimer = 0.0f;
+    FVec3 escapeDirection;
+    // Riding a jump pad's arc: hands off the controls until landing.
+    Bool padFlight = false;
+    // Counts down to a victory emote after a kill.
+    Float tauntTimer = 0.0f;
     Float mineTimer = 10.0f;
     Float skill = 0.5f;
 };
@@ -188,6 +213,19 @@ struct Player
     Float lastDamageTime = -100.0f;
     // Time until the lava burns again while standing in it.
     Float lavaTimer = 0.0f;
+    // Hit by the Dubstep Gun: dances helplessly until this runs out, then explodes.
+    Float danceTimer = 0.0f;
+    Int16 danceBy = -1;
+    // Dubstep Gun: who the beam is locked onto, for how long, and when the beam last touched them.
+    Int16 lockTarget = -1;
+    Float lockTime = 0.0f;
+    Float lockLast = -100.0f;
+    // Set on fire by lava: keeps burning for a moment after climbing out.
+    Float burnTimer = 0.0f;
+    Float burnTick = 0.0f;
+    // The emote being acted out and how long it has been playing.
+    Emote emote = Emote::NONE;
+    Float emoteTime = 0.0f;
     BotBrain brain;
     FVec3 renderPosition;
     Float renderYaw = 0.0f;
@@ -238,7 +276,11 @@ enum class EventType : UInt8
     BOUNCE,
     MINE_ARMED,
     // b = HazardAction, c = hazard index, a = player involved (or 255)
-    HAZARD
+    HAZARD,
+    // a = player, b = Emote
+    EMOTE,
+    // a = victim, b = attacker: the victim starts dancing
+    DANCE
 };
 
 enum class HazardAction : UInt8
@@ -262,6 +304,26 @@ struct HazardState
 {
     MawState maw = MawState::IDLE;
     Float timer = 0.0f;
+    // Maw: where its head is (on the floor) and which way it faces; sent in every snapshot.
+    FVec3 position;
+    Float yaw = 0.0f;
+    // Host only: the route it follows, who it hunts, and how it checks for being stuck.
+    std::vector<int> path;
+    size_t pathIndex = 0;
+    int hunting = -1;
+    // It loses interest in a prey it can't catch, and ignores them for a while.
+    Float huntTime = 0.0f;
+    int ignoring = -1;
+    Float ignoreTimer = 0.0f;
+    Float stuckTimer = 0.0f;
+    FVec3 stuckAnchor;
+    // While detouring around an obstacle it holds this heading instead of aiming at its target.
+    Float detourTimer = 0.0f;
+    Float detourYaw = 0.0f;
+    // Drawing: a smoothed head and the trail the body follows.
+    FVec3 renderPosition;
+    Float renderYaw = 0.0f;
+    std::vector<FVec3> trail;
     // Spikes: who was already hit this cycle, and which cycle that was.
     UInt32 hitMask = 0;
     int cycle = -1;
@@ -334,6 +396,15 @@ class World final
     [[nodiscard]]
     Bool CanThrow(const Player &player, Bool mine) const;
     void HostRespawn(int player_id);
+    // Starts an emote (or stops one, with Emote::NONE) if the player is free to.
+    void HostEmote(int player_id, Emote emote);
+    [[nodiscard]]
+    Bool CanEmote(const Player &player) const;
+    // The player a Dubstep beam from `origin` along `direction` locks onto, or -1.
+    [[nodiscard]]
+    int DubstepTarget(int shooter, const FVec3 &origin, const FVec3 &direction) const;
+    // Advances `player`'s lock for one beam tick at `target`; true when the lock completes.
+    Bool AdvanceLock(Player &player, int target) const;
     void RestartMatch();
 
     [[nodiscard]]
@@ -380,8 +451,21 @@ class World final
     void StepHazards(Float delta_seconds);
     // Hazard damage counts as a kill for whoever last hurt the victim, if that was recent.
     void HazardDamage(int victim, Int16 amount, DamageSource source);
+    void StepMaw(size_t index, Float delta_seconds);
+    // Players who climbed out of lava keep burning for a moment.
+    void StepBurning(Float delta_seconds);
+    // Whether a maw's head can be at `p`: on open floor, clear of walls, lava and spikes.
+    [[nodiscard]]
+    Bool MawCanStand(const FVec3 &p) const;
+    void ResetHazards();
+
+    // Ground-floor waypoints and their links, for the maws' routes.
+    std::vector<std::vector<int>> groundLinks;
     void StepMatch(Float delta_seconds);
     void Explode(const Projectile &projectile, const FVec3 &position);
+    void StartDance(int victim, int attacker);
+    // The dance is over: the dancer goes off like a bomb.
+    void FinishDance(int dancer);
     UInt16 SpawnProjectile(int owner, ProjectileKind kind, const FVec3 &position, const FVec3 &velocity, Float life);
     void Damage(int victim, int attacker, Int16 amount, DamageSource source, Bool headshot);
     void ApplyImpulse(int player_id, const FVec3 &impulse);

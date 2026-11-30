@@ -4,7 +4,7 @@ namespace evo
 {
 namespace
 {
-constexpr Float GRAVITY = 24.0f;
+constexpr Float GRAVITY = PLAYER_GRAVITY;
 constexpr Float JUMP_SPEED = 8.2f;
 constexpr Float DOUBLE_JUMP_SPEED = 7.4f;
 constexpr Float MAX_GROUND_SPEED = 9.5f;

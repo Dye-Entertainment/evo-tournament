@@ -20,15 +20,16 @@ multi-level arenas. It runs natively on Linux and in the browser.
 | Jump, double jump | Space (press again in the air) |
 | Dodge | Double-tap a direction, or Shift |
 | Wall run | Jump alongside a wall while holding forward; Space kicks off it |
-| Weapons | 1–6, mouse wheel, Q for the last weapon |
+| Weapons | 1–7, mouse wheel, Q for the last weapon |
 | Throw grenade | G or right click |
 | Place proximity mine | F |
+| Emotes | Z Disco, X Chicken, C Flex, V Point and laugh, B Wave, N Play dead; E for a random one |
 | Scoreboard | Tab |
 | Menu | Esc (in the browser, Esc releases the mouse and opens the menu) |
 
 On phones and tablets the browser version shows touch controls: drag on the left side to move
 (flick the stick twice for a dodge), swipe on the right side to aim, and use the FIRE, JUMP,
-DODGE, GREN, MINE, weapon 1–6, SCORES and pause buttons. Tap **PLAY** (or the arena) to start; aim speed follows
+DODGE, GREN, MINE, weapon 1–7, SCORES, EMOTE and pause buttons. Tap **PLAY** (or the arena) to start; aim speed follows
 the *Mouse sensitivity* option. Joining by typing a code needs a keyboard, but invite links
 (`?join=CODE`) work. Add `?touch=1` or `?touch=0` to the address to force the touch controls on
 or off.
@@ -41,16 +42,24 @@ or off.
 - **Rail Lance**: a slow-firing, hard-hitting beam. Headshots deal 1.75× damage.
 - **Scattergun**: twelve hitscan pellets per shot. Devastating up close, useless at range.
   A point-blank kill blows the target apart.
-- **Frag Launcher**: lobs bouncing shells that burst on a direct hit or after two seconds.
-  Good for clearing corners and hitting players below you.
+- **Dubstep Gun**: hold fire to play a wobbling beam on someone. Keep it on them for about a
+  second without a break (the meter under the crosshair fills) and they're locked: they drop
+  everything and dance to the music, then go off like a bomb when the bass drops, taking anyone
+  nearby with them. Your target sees a LOCKED ON warning and can break the lock by getting out
+  of sight.
 - **Ripper**: fast saw discs that ricochet off walls up to three times. A disc that has
   bounced can hit you too.
+- **Cricket**: a comically small pistol that fires a tiny pellet with an enormous blast. It
+  throws whoever it hits across the arena, and its recoil throws you backwards too. It sits on
+  the highest perch in every arena.
 - **Grenades** (G or right click): you spawn with two and can carry four. They bounce, roll
-  and burst after about 2.4 seconds, blinking faster as the fuse runs down.
+  and burst after about 2.4 seconds, blinking faster as the fuse runs down. The blast is big
+  (six metres) and a near hit kills outright.
 - **Proximity mines** (F): you spawn with one and can carry three. A mine sticks to whatever
-  it lands on, arms after a second, and goes off when an enemy comes within two metres. Your
-  own mines show a green light, everyone else's red. Each player can have three mines out at
-  once; placing a fourth removes the oldest. Explosions set off nearby grenades and mines.
+  it lands on, arms after 0.7 seconds, and goes off when an enemy comes within 2.6 metres,
+  which is usually fatal. Your own mines show a green light, everyone else's red. Each player
+  can have three mines out at once; placing a fourth removes the oldest. Explosions set off
+  nearby grenades and mines.
 - Health, Mega Health, Armor and ammo packs respawn on timers. Controlling them is half the
   game.
 
@@ -59,11 +68,14 @@ or off.
 Every arena has environmental hazards. If someone knocked you into one in the last four
 seconds, they get the frag; otherwise it counts as a suicide.
 
-- **Lava pits** are sunk into the floor. They burn fast, and you have to jump to climb out.
-- **Spike traps** are floor plates that fire every few seconds. The plate glows red and the
-  tips rattle just before the spikes shoot up.
-- **The Maw** lurks in a stone well. Its jaws open wider as you get close; step in front of
-  it and it gapes, growls and snaps shut half a second later, eating anyone in reach.
+- **Lava pits** are sunk into the floor. They burn very fast, you have to jump to climb out,
+  and you keep burning for a moment after you do.
+- **Spike traps** are floor plates that fire every 2.8 seconds. The plate glows red and the
+  tips rattle just before the spikes shoot up for 90 damage and toss you in the air.
+- **The Maw** is a huge serpent that slithers around the ground floor. It hunts anyone it
+  can see within about 25 metres, nearly as fast as you can run; when you're in front of its
+  head it rears up, gapes and snaps shut, eating anyone in reach. It gives up on prey it
+  can't catch after a while. Get up high to escape it.
 
 ### Arenas
 
@@ -72,13 +84,18 @@ All three were enlarged by a third horizontally (heights are unchanged, so every
 works).
 
 - **Bastion**: a sunset fortress. A central keep holds the Rail Lance, the Mega Health sits
-  on the bridge above it, and jump pads throw you up to the north and south decks.
+  on the bridge above it, and jump pads throw you up to the north and south decks. Higher
+  still, the crown floats 12 m above the keep with the Cricket on it (launch pads beside the
+  keep and on balconies off the bridge), and each wing has a watchtower reached by a pad.
 - **Foundry**: a closed forge hall with molten channels. The Mega Health is on the raised
   crucible in the middle; a catwalk ring at 5 m (stairs east and west, jump pads north and
-  south) holds the Rail Lance and Armor.
+  south) holds the Rail Lance and Armor. A crane gantry spans the hall at 10 m with a cage
+  over the crucible holding the Cricket; pads at the back of the catwalk and on the floor
+  north and south of the crucible throw you up to it.
 - **Frostspire**: an open snowfield at night under an aurora. Two ice towers are joined by a
   narrow sky bridge with the Rail Lance in the middle; the Mega Health is on the ground
-  below it.
+  below it. Pads on the towers launch you onto the tops of the 11 m ice monoliths, where
+  the Crickets are.
 
 ### Blood and gore
 

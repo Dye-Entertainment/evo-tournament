@@ -39,13 +39,17 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
         {
             return WeaponId::RAIL;
         }
+        if (distance > 5.0f && distance < 30.0f && usable(WeaponId::DUBSTEP))
+        {
+            return WeaponId::DUBSTEP;
+        }
+        if (distance > 6.0f && distance < 28.0f && usable(WeaponId::CRICKET))
+        {
+            return WeaponId::CRICKET;
+        }
         if (distance > 5.0f && distance < 30.0f && usable(WeaponId::NOVA))
         {
             return WeaponId::NOVA;
-        }
-        if (distance > 6.0f && distance < 22.0f && usable(WeaponId::FRAG))
-        {
-            return WeaponId::FRAG;
         }
         if (distance < 26.0f && usable(WeaponId::RIPPER))
         {
@@ -59,7 +63,7 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
         {
             return WeaponId::RIFLE;
         }
-        const WeaponId fallback[] = {WeaponId::RAIL, WeaponId::RIPPER, WeaponId::SCATTER};
+        const WeaponId fallback[] = {WeaponId::RAIL, WeaponId::RIPPER, WeaponId::SCATTER, WeaponId::CRICKET};
         for (const WeaponId weapon : fallback)
         {
             if (usable(weapon))
@@ -71,13 +75,14 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
         {
             return WeaponId::NOVA;
         }
-        if (distance > 4.0f && usable(WeaponId::FRAG))
+        if (distance > 4.0f && usable(WeaponId::DUBSTEP))
         {
-            return WeaponId::FRAG;
+            return WeaponId::DUBSTEP;
         }
         return bot.weapon;
     }
-    const WeaponId order[] = {WeaponId::NOVA, WeaponId::SCATTER, WeaponId::RAIL, WeaponId::RIPPER, WeaponId::FRAG};
+    const WeaponId order[] = {WeaponId::NOVA,   WeaponId::SCATTER, WeaponId::RAIL,
+                              WeaponId::RIPPER, WeaponId::DUBSTEP, WeaponId::CRICKET};
     for (const WeaponId weapon : order)
     {
         if (usable(weapon))
@@ -117,8 +122,8 @@ Float PickupDesire(const Player &bot, const PickupKind kind)
         return weapon_desire(WeaponId::RAIL);
     case PickupKind::WEAPON_SCATTER:
         return weapon_desire(WeaponId::SCATTER) * 0.9f;
-    case PickupKind::WEAPON_FRAG:
-        return weapon_desire(WeaponId::FRAG) * 0.8f;
+    case PickupKind::WEAPON_DUBSTEP:
+        return weapon_desire(WeaponId::DUBSTEP) * 0.8f;
     case PickupKind::WEAPON_RIPPER:
         return weapon_desire(WeaponId::RIPPER) * 0.85f;
     case PickupKind::AMMO_RIFLE:
@@ -129,10 +134,14 @@ Float PickupDesire(const Player &bot, const PickupKind kind)
         return ammo_desire(WeaponId::RAIL);
     case PickupKind::AMMO_SCATTER:
         return ammo_desire(WeaponId::SCATTER);
-    case PickupKind::AMMO_FRAG:
-        return ammo_desire(WeaponId::FRAG);
+    case PickupKind::AMMO_DUBSTEP:
+        return ammo_desire(WeaponId::DUBSTEP);
     case PickupKind::AMMO_RIPPER:
         return ammo_desire(WeaponId::RIPPER);
+    case PickupKind::WEAPON_CRICKET:
+        return weapon_desire(WeaponId::CRICKET) * 1.6f;
+    case PickupKind::AMMO_CRICKET:
+        return ammo_desire(WeaponId::CRICKET);
     case PickupKind::GRENADES:
         return bot.grenades < MAX_GRENADES ? 1.0f + 0.5f * static_cast<Float>(MAX_GRENADES - bot.grenades) : 0.0f;
     case PickupKind::MINES:
@@ -202,7 +211,12 @@ void ChooseGoal(World &world, Player &bot)
         }
     }
 
-    int start = arena.FindNearestWaypoint(bot.move.position, true);
+    const Float max_rise = bot.move.onGround ? 1.8f : 1e9f;
+    int start = arena.FindNearestWaypoint(bot.move.position, true, max_rise);
+    if (start < 0)
+    {
+        start = arena.FindNearestWaypoint(bot.move.position, false, max_rise);
+    }
     if (start < 0)
     {
         start = arena.FindNearestWaypoint(bot.move.position, false);
@@ -212,7 +226,13 @@ void ChooseGoal(World &world, Player &bot)
     brain.pathIndex = 0;
     brain.goalPosition = goal;
     brain.hasGoal = true;
-    brain.repathTimer = world.random.NextRange(6.0f, 10.0f);
+    // Give long trips (up a tower, across the level) time to finish before rethinking.
+    Float route_length = 0.0f;
+    for (size_t i = 1; i < brain.path.size(); ++i)
+    {
+        route_length += math::GetLength(arena.waypoints[brain.path[i]].position - arena.waypoints[brain.path[i - 1]].position);
+    }
+    brain.repathTimer = std::max(world.random.NextRange(6.0f, 10.0f), route_length / 7.0f + 2.0f);
 }
 
 void Perceive(World &world, const int player_id, Player &bot)
@@ -225,7 +245,8 @@ void Perceive(World &world, const int player_id, Player &bot)
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
         const Player &other = world.players[i];
-        if (i == player_id || !other.active || !other.alive)
+        // Someone dancing to the Dubstep Gun is already done for.
+        if (i == player_id || !other.active || !other.alive || other.danceTimer > 0.0f)
         {
             continue;
         }
@@ -310,6 +331,25 @@ void UpdateBot(
     const Float target_distance =
         target != nullptr ? math::GetLength(target->move.position - bot.move.position) : 0.0f;
 
+    // Gloat after a kill, unless someone shows up.
+    if (brain.tauntTimer > 0.0f)
+    {
+        brain.tauntTimer -= delta_seconds;
+        if (brain.tauntTimer <= 0.0f && !target_visible && bot.move.onGround)
+        {
+            world.HostEmote(player_id, static_cast<Emote>(1 + world.random.Next() % (EMOTE_COUNT - 1)));
+        }
+    }
+    if (bot.emote != Emote::NONE)
+    {
+        if (!target_visible)
+        {
+            input.yaw = bot.yaw;
+            return;
+        }
+        world.HostEmote(player_id, Emote::NONE);
+    }
+
     bot.weapon = ChooseWeapon(bot, target_visible, target_distance);
 
     if (!brain.hasGoal || brain.repathTimer <= 0.0f)
@@ -317,10 +357,34 @@ void UpdateBot(
         ChooseGoal(world, bot);
     }
 
+    // Just thrown by a pad: the pad's waypoint counts as reached, and the bot rides the arc
+    // without steering so it lands where the pad aims.
+    if (bot.move.padCooldown > 0.45f && !bot.move.onGround && !brain.padFlight)
+    {
+        brain.padFlight = true;
+        while (brain.pathIndex < static_cast<int>(brain.path.size()) &&
+               LengthXZ(arena.waypoints[brain.path[brain.pathIndex]].position - bot.move.position) < 3.0f)
+        {
+            ++brain.pathIndex;
+        }
+    }
+    if (bot.move.onGround)
+    {
+        brain.padFlight = false;
+    }
+
     FVec3 move_target = brain.goalPosition;
     while (brain.pathIndex < static_cast<int>(brain.path.size()))
     {
         const FVec3 node = arena.waypoints[brain.path[brain.pathIndex]].position;
+        // Knocked off a ledge and now standing right under the next waypoint: plan again from here.
+        if (bot.move.onGround && LengthXZ(node - bot.move.position) < 2.0f && node.y - bot.move.position.y > 1.8f)
+        {
+            brain.path.clear();
+            brain.pathIndex = 0;
+            brain.hasGoal = false;
+            break;
+        }
         const Bool reached = LengthXZ(node - bot.move.position) < 1.1f &&
                              std::fabs(node.y - bot.move.position.y) < 1.8f;
         if (!reached)
@@ -339,6 +403,11 @@ void UpdateBot(
     FVec3 to_move_target = move_target - bot.move.position;
     to_move_target.y = 0.0f;
     FVec3 move_direction = math::GetNormalized(to_move_target);
+    brain.escapeTimer -= delta_seconds;
+    if (brain.escapeTimer > 0.0f)
+    {
+        move_direction = brain.escapeDirection;
+    }
 
     if (target_visible && target != nullptr)
     {
@@ -356,7 +425,7 @@ void UpdateBot(
         {
             preferred = 25.0f;
         }
-        else if (bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::FRAG)
+        else if (bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::DUBSTEP || bot.weapon == WeaponId::CRICKET)
         {
             preferred = 14.0f;
         }
@@ -398,9 +467,17 @@ void UpdateBot(
         Float half_z = (hazard.area.max.z - hazard.area.min.z) * 0.5f;
         if (hazard.kind == HazardKind::MAW)
         {
-            center = MawBiteCenter(hazard);
-            half_x = half_z = MAW_BITE_RADIUS + 0.6f;
+            const size_t index = static_cast<size_t>(&hazard - arena.hazards.data());
+            if (index >= world.hazardStates.size())
+            {
+                continue;
+            }
+            const HazardState &maw = world.hazardStates[index];
+            center = MawBiteCenter(maw.position, maw.yaw);
+            // Give a hunting serpent a wide berth.
+            half_x = half_z = (MAW_BITE_RADIUS + (maw.hunting == player_id ? 1.5f : 0.3f)) * 0.75f;
         }
+        const Float margin = hazard.kind == HazardKind::MAW ? 1.0f : 2.0f;
         const FVec3 offset = bot.move.position - center;
         if (std::fabs(offset.y) > 2.5f)
         {
@@ -409,7 +486,7 @@ void UpdateBot(
         const Float out_x = std::fabs(offset.x) - half_x;
         const Float out_z = std::fabs(offset.z) - half_z;
         const Float gap = std::max(out_x, out_z);
-        if (gap > 2.0f)
+        if (gap > margin)
         {
             continue;
         }
@@ -419,8 +496,15 @@ void UpdateBot(
             away = FVec3{1.0f, 0.0f, 0.0f};
         }
         away = math::GetNormalized(away);
-        const Float push = gap < 0.0f ? 3.0f : (2.0f - gap) / 2.0f * 1.5f;
-        move_direction = math::GetNormalized(move_direction + away * push);
+        const Float push = gap < 0.0f ? 3.0f : (margin - gap) / margin * 1.5f;
+        FVec3 steered = move_direction + away * push;
+        // Heading straight at it: the push cancels the route, so swing around it instead.
+        if (LengthXZ(steered) < 0.6f || math::GetDotProduct(move_direction, away) < -0.8f)
+        {
+            const FVec3 side{-away.z, 0.0f, away.x};
+            steered = side * (math::GetDotProduct(side, move_direction) >= 0.0f ? 1.0f : -1.0f) + away * 0.5f;
+        }
+        move_direction = math::GetNormalized(steered);
         if (gap < 0.0f && hazard.kind == HazardKind::LAVA && bot.move.onGround)
         {
             input.jump = true;
@@ -462,14 +546,14 @@ void UpdateBot(
             aim_point = target->move.position + lead;
             aim_point.y += target->move.onGround ? 0.3f : 1.0f;
         }
-        else if (bot.weapon == WeaponId::FRAG)
+        else if (bot.weapon == WeaponId::CRICKET)
         {
-            const Float travel = target_distance / GetWeaponDef(WeaponId::FRAG).projectileSpeed;
+            // Aim at the feet so a near miss still bursts beside them.
+            const Float travel = target_distance / GetWeaponDef(WeaponId::CRICKET).projectileSpeed;
             FVec3 lead = target->move.velocity * (travel * brain.skill);
             lead.y = 0.0f;
             aim_point = target->move.position + lead;
-            // Aim above the target to make up for the shell dropping on the way.
-            aim_point.y += 0.4f + std::max(0.0f, 9.0f * travel * travel - 3.0f * travel);
+            aim_point.y += target->move.onGround ? 0.4f : 1.0f;
         }
         else if (bot.weapon == WeaponId::RIPPER)
         {
@@ -497,8 +581,10 @@ void UpdateBot(
             -error_limit * 0.6f, error_limit * 0.6f
         );
         math::GetYawPitchFromDirection(aim_point - eye, desired_yaw, desired_pitch);
-        desired_yaw += brain.aimErrorYaw;
-        desired_pitch += brain.aimErrorPitch;
+        // Holding a beam on someone is steadier work than snapping shots.
+        const Float steadiness = bot.weapon == WeaponId::DUBSTEP ? 0.35f : 1.0f;
+        desired_yaw += brain.aimErrorYaw * steadiness;
+        desired_pitch += brain.aimErrorPitch * steadiness;
     }
     else if (LengthXZ(move_direction) > 0.1f)
     {
@@ -510,8 +596,8 @@ void UpdateBot(
     bot.pitch = math::Clamp(TurnToward(bot.pitch, desired_pitch, turn), -1.45f, 1.45f);
 
     input.yaw = bot.yaw;
-    input.forward = math::GetDotProduct(move_direction, ForwardXZ(bot.yaw));
-    input.right = math::GetDotProduct(move_direction, RightXZ(bot.yaw));
+    input.forward = brain.padFlight ? 0.0f : math::GetDotProduct(move_direction, ForwardXZ(bot.yaw));
+    input.right = brain.padFlight ? 0.0f : math::GetDotProduct(move_direction, RightXZ(bot.yaw));
 
     brain.throwTimer -= delta_seconds;
     brain.mineTimer -= delta_seconds;
@@ -562,6 +648,23 @@ void UpdateBot(
         brain.hasGoal = false;
         brain.path.clear();
         brain.stuckTimer = 0.0f;
+        // Wedged in a corner the routes can't get out of: pick the most open direction and run.
+        Float best_room = -1.0f;
+        for (int k = 0; k < 8; ++k)
+        {
+            const Float yaw = static_cast<Float>(k) * math::PI * 0.25f + world.random.NextRange(-0.3f, 0.3f);
+            const FVec3 direction{std::sin(yaw), 0.0f, std::cos(yaw)};
+            RayHit hit;
+            const Float room = arena.RayCast(bot.move.position + FVec3{0.0f, 0.5f, 0.0f}, direction, 8.0f, hit)
+                                   ? hit.distance
+                                   : 8.0f;
+            if (room > best_room)
+            {
+                best_room = room;
+                brain.escapeDirection = direction;
+            }
+        }
+        brain.escapeTimer = 1.2f;
     }
     if (target_visible && bot.move.onGround && world.random.NextUnit() < 0.004f)
     {
@@ -572,16 +675,20 @@ void UpdateBot(
     brain.burstPause -= delta_seconds;
     if (target_visible && target != nullptr && brain.reactionTimer <= 0.0f && brain.burstPause <= 0.0f)
     {
-        if ((bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::FRAG) && target_distance < 3.5f)
+        if ((bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::CRICKET) && target_distance < 3.5f)
         {
             return;
         }
         const FVec3 view = math::GetDirectionFromYawPitch(bot.yaw, bot.pitch);
         const FVec3 exact = math::GetNormalized(aim_point - eye);
         Float tolerance = 0.12f;
-        if (bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::FRAG)
+        if (bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::CRICKET)
         {
             tolerance = 0.09f;
+        }
+        else if (bot.weapon == WeaponId::DUBSTEP)
+        {
+            tolerance = 0.15f;
         }
         else if (bot.weapon == WeaponId::RIPPER)
         {
@@ -596,8 +703,13 @@ void UpdateBot(
             fire.fire = true;
             fire.origin = eye;
             fire.direction = view;
-            // Shoot in bursts and stop to re-aim in between, longer pauses for weaker bots.
-            if (brain.burstTimer <= -0.5f)
+            // Shoot in bursts and stop to re-aim in between, longer pauses for weaker bots. The
+            // Dubstep beam has to stay on, so it's held.
+            if (bot.weapon == WeaponId::DUBSTEP)
+            {
+                brain.burstTimer = -1.0f;
+            }
+            else if (brain.burstTimer <= -0.5f)
             {
                 brain.burstTimer = 0.35f + 0.6f * brain.skill;
             }

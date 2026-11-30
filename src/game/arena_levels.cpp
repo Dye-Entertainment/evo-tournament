@@ -44,6 +44,8 @@ void Arena::BuildFoundry()
     constexpr Float RING_IN = 28.0f;
     constexpr Float CRUCIBLE = 6.0f;
     constexpr Float CRUCIBLE_HEIGHT = 2.5f;
+    constexpr Float GANTRY = 10.0f;
+    constexpr Float GANTRY_END = 26.0f;
 
     AddBox({-H, -1.0f, -H}, {H, 0.0f, H}, floor_color);
     AddBox({-H - 1, 0, H}, {H + 1, WALL, H + 1}, wall_color);
@@ -155,6 +157,23 @@ void Arena::BuildFoundry()
     AddJumpPad({0, 0, 23.5f}, {0, 0, 1}, pad_color);
     AddJumpPad({0, 0, -23.5f}, {0, 0, -1}, pad_color);
 
+    // A crane gantry high across the hall, with a cage platform over the crucible. Launch pads at
+    // the back of the east and west catwalks throw you up onto its ends.
+    AddPlatform({-GANTRY_END, GANTRY - 0.5f, -1.5f}, {GANTRY_END, GANTRY, 1.5f}, iron, hot);
+    AddPlatform({-5, GANTRY - 0.5f, -5}, {5, GANTRY, 5}, iron, molten);
+    for (const Float s : {-1.0f, 1.0f})
+    {
+        // Chains up to the roof, and a low rail on the cage.
+        AddBox({s * 4.6f - 0.15f, GANTRY, -4.75f}, {s * 4.6f + 0.15f, GANTRY + 1.1f, -1.5f}, rust);
+        AddBox({s * 4.6f - 0.15f, GANTRY, 1.5f}, {s * 4.6f + 0.15f, GANTRY + 1.1f, 4.75f}, rust);
+        AddGlow({s * 15.0f - 0.08f, GANTRY, -0.08f}, {s * 15.0f + 0.08f, WALL, 0.08f}, rust * 0.6f);
+    }
+    AddLaunchPad({32.8f, RING, 8}, {23, GANTRY, 0}, GANTRY + 2.5f, pad_color);
+    AddLaunchPad({-32.8f, RING, -8}, {-23, GANTRY, 0}, GANTRY + 2.5f, pad_color);
+    // And from the floor north and south of the crucible up into the cage.
+    AddLaunchPad({5, 0, 15}, {1.5f, GANTRY, 3}, GANTRY + 2.5f, pad_color);
+    AddLaunchPad({-5, 0, -15}, {-1.5f, GANTRY, -3}, GANTRY + 2.5f, pad_color);
+
     for (const FVec3 &p : std::initializer_list<FVec3>{
              {31, RING, 15}, {-31, RING, -15}, {15, RING, 31}, {-15, RING, -31}, {22, 0, 6}, {-22, 0, -6},
              {6, 0, 22}, {-6, 0, -22}, {24, 0, -14}, {-24, 0, 14}, {3, CRUCIBLE_HEIGHT, 3},
@@ -183,8 +202,8 @@ void Arena::BuildFoundry()
         {PickupKind::AMMO_RAIL, {-31, RING, -31}},
         {PickupKind::WEAPON_SCATTER, {22, 0, 20}},
         {PickupKind::WEAPON_SCATTER, {-22, 0, -20}},
-        {PickupKind::WEAPON_FRAG, {-22, 0, 20}},
-        {PickupKind::WEAPON_FRAG, {22, 0, -20}},
+        {PickupKind::WEAPON_DUBSTEP, {-22, 0, 20}},
+        {PickupKind::WEAPON_DUBSTEP, {22, 0, -20}},
         {PickupKind::WEAPON_RIPPER, {31, RING, -31}},
         {PickupKind::WEAPON_RIPPER, {-31, RING, 31}},
         {PickupKind::GRENADES, {16, 0, 0}},
@@ -193,10 +212,13 @@ void Arena::BuildFoundry()
         {PickupKind::MINES, {-10, 0, -10}},
         {PickupKind::AMMO_SCATTER, {31, RING, 0}},
         {PickupKind::AMMO_SCATTER, {-31, RING, 0}},
-        {PickupKind::AMMO_FRAG, {0, 0.2f, 23.5f}},
-        {PickupKind::AMMO_FRAG, {0, 0.2f, -23.5f}},
+        {PickupKind::AMMO_DUBSTEP, {0, 0.2f, 23.5f}},
+        {PickupKind::AMMO_DUBSTEP, {0, 0.2f, -23.5f}},
         {PickupKind::AMMO_RIPPER, {31, RING, -24}},
         {PickupKind::AMMO_RIPPER, {-31, RING, 24}},
+        {PickupKind::WEAPON_CRICKET, {0, GANTRY, 0}},
+        {PickupKind::AMMO_CRICKET, {20, GANTRY, 0}},
+        {PickupKind::AMMO_CRICKET, {-20, GANTRY, 0}},
     };
 
     // Bot navigation graph.
@@ -229,6 +251,13 @@ void Arena::BuildFoundry()
     const int r_sw = AddWaypoint({-31, RING, -31});
     const int r_s = AddWaypoint({0, RING, -31});
     const int r_se = AddWaypoint({31, RING, -31});
+    const int g_mid = AddWaypoint({0, GANTRY, 0});
+    const int g_e = AddWaypoint({21, GANTRY, 0});
+    const int g_w = AddWaypoint({-21, GANTRY, 0});
+    const int gpad_e = AddWaypoint({32.8f, RING + 0.15f, 8});
+    const int gpad_w = AddWaypoint({-32.8f, RING + 0.15f, -8});
+    const int cage_pad_n = AddWaypoint({5, 0.15f, 15});
+    const int cage_pad_s = AddWaypoint({-5, 0.15f, -15});
 
     Link(c, cn);
     Link(c, cs);
@@ -272,6 +301,23 @@ void Arena::BuildFoundry()
     LinkOneWay(r_nw, o_nw);
     LinkOneWay(r_se, o_se);
     LinkOneWay(r_sw, o_sw);
+    Link(r_e, gpad_e);
+    Link(r_w, gpad_w);
+    LinkOneWay(gpad_e, g_e);
+    LinkOneWay(gpad_w, g_w);
+    Link(cnb, cage_pad_n);
+    Link(q_ne, cage_pad_n);
+    Link(csb, cage_pad_s);
+    Link(q_sw, cage_pad_s);
+    LinkOneWay(cage_pad_n, g_mid);
+    LinkOneWay(cage_pad_s, g_mid);
+    Link(g_e, g_mid);
+    Link(g_w, g_mid);
+    // Drop off the gantry's sides to the floor.
+    LinkOneWay(g_mid, cnb);
+    LinkOneWay(g_mid, csb);
+    LinkOneWay(g_e, q_ne);
+    LinkOneWay(g_w, q_sw);
 }
 
 // An open snowfield at night: two ice towers joined by a sky bridge, ice monoliths in the middle
@@ -304,6 +350,7 @@ void Arena::BuildFrostspire()
     constexpr Float WALL = 9.0f;
     constexpr Float TOWER = 6.0f;
     constexpr Float LEDGE = 3.0f;
+    constexpr Float MONOLITH = 11.0f;
 
     AddBox({-H, -1.0f, -H}, {H, 0.0f, H}, snow);
     AddBox({-H - 1, 0, H}, {H + 1, WALL, H + 1}, wall_color);
@@ -379,6 +426,13 @@ void Arena::BuildFrostspire()
     AddJumpPad({15.5f, 0, 4}, {1, 0, 0}, cyan);
     AddJumpPad({-15.5f, 0, -4}, {-1, 0, 0}, cyan);
 
+    // The monoliths' tops are the highest perches in the level: a launch pad on each tower throws
+    // you across onto the nearer one.
+    AddPlatform({-3.5f, MONOLITH - 0.5f, 7.5f}, {3.5f, MONOLITH, 12.5f}, ice, violet);
+    AddPlatform({-3.5f, MONOLITH - 0.5f, -12.5f}, {3.5f, MONOLITH, -7.5f}, ice, violet);
+    AddLaunchPad({22, TOWER, 5}, {1.5f, MONOLITH, 10}, MONOLITH + 3.0f, cyan);
+    AddLaunchPad({-22, TOWER, -5}, {-1.5f, MONOLITH, -10}, MONOLITH + 3.0f, cyan);
+
     for (const FVec3 &p : std::initializer_list<FVec3>{
              {36, 0, 10}, {-36, 0, -10}, {26, TOWER, -4}, {-26, TOWER, 4}, {5, LEDGE, 37}, {-5, LEDGE, -37},
              {14, 0, -6}, {-14, 0, 6}, {20, 0, 28}, {-20, 0, -28}, {30, 0, -34}, {-30, 0, 34}})
@@ -405,8 +459,8 @@ void Arena::BuildFrostspire()
         {PickupKind::AMMO_RAIL, {-5, LEDGE, -36}},
         {PickupKind::WEAPON_SCATTER, {12, 0, -4}},
         {PickupKind::WEAPON_SCATTER, {-12, 0, 4}},
-        {PickupKind::WEAPON_FRAG, {26, 0, 20.5f}},
-        {PickupKind::WEAPON_FRAG, {-26, 0, -20.5f}},
+        {PickupKind::WEAPON_DUBSTEP, {26, 0, 20.5f}},
+        {PickupKind::WEAPON_DUBSTEP, {-26, 0, -20.5f}},
         {PickupKind::WEAPON_RIPPER, {19, TOWER, 0}},
         {PickupKind::WEAPON_RIPPER, {-19, TOWER, 0}},
         {PickupKind::GRENADES, {0, 0, 25.5f}},
@@ -415,10 +469,14 @@ void Arena::BuildFrostspire()
         {PickupKind::MINES, {-34, 0, 12}},
         {PickupKind::AMMO_SCATTER, {26, 3, 13.5f}},
         {PickupKind::AMMO_SCATTER, {-26, 3, -13.5f}},
-        {PickupKind::AMMO_FRAG, {15.5f, 0.2f, 4}},
-        {PickupKind::AMMO_FRAG, {-15.5f, 0.2f, -4}},
+        {PickupKind::AMMO_DUBSTEP, {15.5f, 0.2f, 4}},
+        {PickupKind::AMMO_DUBSTEP, {-15.5f, 0.2f, -4}},
         {PickupKind::AMMO_RIPPER, {26, TOWER, 7.4f}},
         {PickupKind::AMMO_RIPPER, {-26, TOWER, -7.4f}},
+        {PickupKind::WEAPON_CRICKET, {0, MONOLITH, 10}},
+        {PickupKind::WEAPON_CRICKET, {0, MONOLITH, -10}},
+        {PickupKind::AMMO_CRICKET, {36, 0, -6}},
+        {PickupKind::AMMO_CRICKET, {-36, 0, 6}},
     };
 
     // Bot navigation graph.
@@ -450,6 +508,10 @@ void Arena::BuildFrostspire()
     const int bw = AddWaypoint({-36, 0, 0});
     const int se_out = AddWaypoint({34, 0, -12});
     const int nw_out = AddWaypoint({-34, 0, 12});
+    const int mono_n = AddWaypoint({0, MONOLITH, 10});
+    const int mono_s = AddWaypoint({0, MONOLITH, -10});
+    const int mpad_e = AddWaypoint({22, TOWER + 0.15f, 5});
+    const int mpad_w = AddWaypoint({-22, TOWER + 0.15f, -5});
 
     Link(m, ge);
     Link(m, gw);
@@ -493,5 +555,16 @@ void Arena::BuildFrostspire()
     LinkOneWay(t_w, bw);
     LinkOneWay(t_e, q_se);
     LinkOneWay(t_w, q_nw);
+    Link(t_e, mpad_e);
+    Link(b_e, mpad_e);
+    Link(t_w, mpad_w);
+    Link(b_w, mpad_w);
+    LinkOneWay(mpad_e, mono_n);
+    LinkOneWay(mpad_w, mono_s);
+    // Step off the side of a monolith down to the snow.
+    LinkOneWay(mono_n, q_ne);
+    LinkOneWay(mono_n, q_nw);
+    LinkOneWay(mono_s, q_se);
+    LinkOneWay(mono_s, q_sw);
 }
 } // namespace evo

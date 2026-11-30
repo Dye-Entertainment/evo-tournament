@@ -15,27 +15,34 @@ const WeaponDef WEAPON_DEFS[WEAPON_COUNT] = {
     // Damage and knockback are per pellet.
     {"Scattergun", 0.95f, 8, 36, 0, 12, true, 0.0f, 0.0f, 0.0f, 0, 1.1f, 1.25f,
      FVec3{1.0f, 0.82f, 0.25f}, 12, 0.075f},
-    {"Frag Launcher", 0.7f, 0, 30, 0, 10, false, 0.0f, 24.0f, 0.0f, 0, 0.0f, 1.0f,
-     FVec3{0.45f, 1.0f, 0.3f}, 1, 0.0f, ProjectileKind::FRAG},
+    // A beam fired in ticks: hold it on someone until the lock completes and they dance, then explode.
+    {"Dubstep Gun", 0.1f, 0, 60, 0, 25, true, 0.0f, 0.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{0.35f, 1.0f, 0.55f}, 1, 0.0f, ProjectileKind::BASS},
     // Damage is per disc hit; discs ricochet off walls.
     {"Ripper", 0.32f, 30, 60, 0, 20, false, 0.0f, 42.0f, 0.0f, 0, 4.0f, 1.5f,
      FVec3{1.0f, 0.3f, 0.55f}, 1, 0.0f, ProjectileKind::DISC},
+    // Tiny gun, tiny pellet, enormous blast: throws the target across the arena and the shooter
+    // backwards.
+    {"Cricket", 0.9f, 0, 10, 0, 4, false, 0.0f, 75.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{0.75f, 0.88f, 1.0f}, 1, 0.0f, ProjectileKind::CRICKET},
 };
 
 const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
     {4.0f, 95, 15.0f, DamageSource::NOVA},
-    {3.6f, 85, 13.0f, DamageSource::FRAG},
-    {4.8f, 115, 17.0f, DamageSource::GRENADE},
-    {3.6f, 100, 17.0f, DamageSource::MINE},
+    // A dancer going off.
+    {3.8f, 80, 18.0f, DamageSource::DUBSTEP},
+    {6.0f, 150, 22.0f, DamageSource::GRENADE},
+    {5.0f, 160, 24.0f, DamageSource::MINE},
     {0.0f, 0, 0.0f, DamageSource::RIPPER},
+    {3.4f, 70, 36.0f, DamageSource::CRICKET},
 };
 
 constexpr Float GRAVITY = 18.0f;
 constexpr Float THROW_COOLDOWN = 0.6f;
 constexpr Float GRENADE_FUSE = 2.4f;
-constexpr Float FRAG_FUSE = 2.0f;
-constexpr Float MINE_ARM_SECONDS = 1.0f;
-constexpr Float MINE_TRIGGER_RADIUS = 2.0f;
+constexpr Float CRICKET_LIFETIME = 1.5f;
+constexpr Float MINE_ARM_SECONDS = 0.7f;
+constexpr Float MINE_TRIGGER_RADIUS = 2.6f;
 constexpr Float MINE_LIFETIME = 120.0f;
 constexpr Float DISC_LIFETIME = 2.5f;
 constexpr int DISC_MAX_BOUNCES = 3;
@@ -64,6 +71,13 @@ const WeaponDef &GetWeaponDef(const WeaponId weapon)
     return WEAPON_DEFS[static_cast<int>(weapon) % WEAPON_COUNT];
 }
 
+FVec3 CricketRecoil(const FVec3 &direction)
+{
+    FVec3 push = direction * -CRICKET_RECOIL;
+    push.y = std::max(push.y, 0.0f) + 3.0f;
+    return push;
+}
+
 const BlastDef &GetBlastDef(const ProjectileKind kind)
 {
     return BLAST_DEFS[static_cast<int>(kind) % static_cast<int>(ProjectileKind::COUNT)];
@@ -79,10 +93,12 @@ const Char *DamageSourceName(const DamageSource source)
         return "RAIL";
     case DamageSource::SCATTER:
         return "SCATTER";
-    case DamageSource::FRAG:
-        return "FRAG";
+    case DamageSource::DUBSTEP:
+        return "DUBSTEP";
     case DamageSource::RIPPER:
         return "RIPPER";
+    case DamageSource::CRICKET:
+        return "CRICKET";
     case DamageSource::GRENADE:
         return "GRENADE";
     case DamageSource::MINE:
@@ -100,7 +116,7 @@ const Char *DamageSourceName(const DamageSource source)
 
 Bool IsExplosive(const DamageSource source)
 {
-    return source == DamageSource::NOVA || source == DamageSource::FRAG ||
+    return source == DamageSource::NOVA || source == DamageSource::DUBSTEP || source == DamageSource::CRICKET ||
            source == DamageSource::GRENADE || source == DamageSource::MINE;
 }
 
@@ -164,9 +180,11 @@ Float PickupRespawnTime(const PickupKind kind)
     case PickupKind::WEAPON_NOVA:
     case PickupKind::WEAPON_RAIL:
     case PickupKind::WEAPON_SCATTER:
-    case PickupKind::WEAPON_FRAG:
+    case PickupKind::WEAPON_DUBSTEP:
     case PickupKind::WEAPON_RIPPER:
         return 12.0f;
+    case PickupKind::WEAPON_CRICKET:
+        return 20.0f;
     case PickupKind::GRENADES:
         return 18.0f;
     case PickupKind::MINES:
@@ -198,14 +216,18 @@ const Char *PickupName(const PickupKind kind)
         return "Rail Slugs";
     case PickupKind::WEAPON_SCATTER:
         return "Scattergun";
-    case PickupKind::WEAPON_FRAG:
-        return "Frag Launcher";
+    case PickupKind::WEAPON_DUBSTEP:
+        return "Dubstep Gun";
     case PickupKind::WEAPON_RIPPER:
         return "Ripper";
     case PickupKind::AMMO_SCATTER:
         return "Scatter Shells";
-    case PickupKind::AMMO_FRAG:
-        return "Frag Shells";
+    case PickupKind::AMMO_DUBSTEP:
+        return "Bass Cells";
+    case PickupKind::WEAPON_CRICKET:
+        return "Cricket";
+    case PickupKind::AMMO_CRICKET:
+        return "Cricket Pellets";
     case PickupKind::AMMO_RIPPER:
         return "Ripper Discs";
     case PickupKind::GRENADES:
@@ -234,7 +256,7 @@ void World::Initialize(const MatchSettings &match_settings)
     match.timeRemaining = settings.timeLimitSeconds;
     time = 0.0f;
     hazardClock = 0.0f;
-    hazardStates.assign(arena.hazards.size(), HazardState{});
+    ResetHazards();
 }
 
 int World::AddPlayer(const std::string &player_name, const PlayerControl control, const int peer)
@@ -322,7 +344,7 @@ void World::HostTick(
 Bool World::CanFire(const Player &player) const
 {
     const int weapon = static_cast<int>(player.weapon);
-    return player.alive && player.fireCooldown <= 0.0f && player.hasWeapon[weapon] &&
+    return player.alive && player.danceTimer <= 0.0f && player.fireCooldown <= 0.0f && player.hasWeapon[weapon] &&
            player.ammo[weapon] > 0 && match.phase == MatchPhase::PLAYING;
 }
 
@@ -435,6 +457,31 @@ void World::HostFire(
         return;
     }
 
+    if (shooter.weapon == WeaponId::DUBSTEP)
+    {
+        // The beam snaps to whoever it locks onto. c carries the target (plus one) above the weapon
+        // and b how far the lock has come, so everyone can draw the beam and the victim is warned.
+        const int target = DubstepTarget(player_id, origin, direction);
+        const Bool locked = AdvanceLock(shooter, target);
+        if (target >= 0)
+        {
+            shot.p1 = players[target].move.position + FVec3{0.0f, 1.1f, 0.0f};
+            shot.c = static_cast<UInt8>(shot.c | ((target + 1) << 4));
+            shot.b = static_cast<UInt8>(std::min(255.0f, shooter.lockTime / DUBSTEP_LOCK_SECONDS * 255.0f));
+        }
+        else
+        {
+            shot.p1 = Trace(origin, direction, DUBSTEP_RANGE, player_id).end;
+        }
+        EmitEvent(shot);
+        if (locked)
+        {
+            shooter.fireCooldown = DUBSTEP_RECHARGE;
+            StartDance(target, player_id);
+        }
+        return;
+    }
+
     if (def.hitscan)
     {
         const TraceResult trace = Trace(origin, direction, MAX_TRACE_DISTANCE, player_id);
@@ -452,14 +499,18 @@ void World::HostFire(
 
     FVec3 velocity = direction * def.projectileSpeed;
     Float life = 4.0f;
-    if (def.projectile == ProjectileKind::FRAG)
-    {
-        velocity.y += 3.0f;
-        life = FRAG_FUSE;
-    }
-    else if (def.projectile == ProjectileKind::DISC)
+    if (def.projectile == ProjectileKind::DISC)
     {
         life = DISC_LIFETIME;
+    }
+    else if (def.projectile == ProjectileKind::CRICKET)
+    {
+        life = CRICKET_LIFETIME;
+        // Remote players kick themselves back as they fire, so only push the others here.
+        if (shooter.control != PlayerControl::REMOTE)
+        {
+            ApplyImpulse(player_id, CricketRecoil(direction));
+        }
     }
     SpawnProjectile(player_id, def.projectile, origin + direction * 0.5f, velocity, life);
     shot.p1 = origin + direction;
@@ -488,7 +539,8 @@ UInt16 World::SpawnProjectile(
 
 Bool World::CanThrow(const Player &player, const Bool mine) const
 {
-    return player.alive && player.throwCooldown <= 0.0f && match.phase == MatchPhase::PLAYING &&
+    return player.alive && player.danceTimer <= 0.0f && player.throwCooldown <= 0.0f &&
+           match.phase == MatchPhase::PLAYING &&
            (mine ? player.mines : player.grenades) > 0;
 }
 
@@ -578,6 +630,13 @@ void World::HostRespawn(const int player_id)
     player.mines = 1;
     player.throwCooldown = 0.5f;
     player.fireCooldown = 0.3f;
+    player.danceTimer = 0.0f;
+    player.danceBy = -1;
+    player.lockTarget = -1;
+    player.lockTime = 0.0f;
+    player.burnTimer = 0.0f;
+    player.emote = Emote::NONE;
+    player.emoteTime = 0.0f;
     player.spawnCount = static_cast<UInt8>(player.spawnCount + 1);
     player.brain.path.clear();
     player.brain.hasGoal = false;
@@ -693,10 +752,27 @@ void World::StepPlayers(
             player.healthDecayTimer = 0.0f;
         }
 
+        const Bool dancing = player.danceTimer > 0.0f;
+        if (player.emote != Emote::NONE)
+        {
+            player.emoteTime += delta_seconds;
+            if (player.emoteTime >= EmoteDuration(player.emote))
+            {
+                player.emote = Emote::NONE;
+            }
+        }
+
         if (player.control == PlayerControl::LOCAL)
         {
             MoveEvents events;
-            StepMovement(player.move, local_input, delta_seconds, arena, events);
+            const MoveInput input = dancing ? MoveInput{0.0f, 0.0f, local_input.yaw} : local_input;
+            if (player.emote != Emote::NONE && (input.forward != 0.0f || input.right != 0.0f || input.jump ||
+                                                input.dodge != DodgeDirection::NONE || local_fire.fire ||
+                                                local_fire.throwGrenade || local_fire.placeMine))
+            {
+                HostEmote(i, Emote::NONE);
+            }
+            StepMovement(player.move, input, delta_seconds, arena, events);
             localMoveEvents = events;
             if (local_fire.fire && CanFire(player))
             {
@@ -713,6 +789,11 @@ void World::StepPlayers(
             MoveInput input;
             FireRequest fire;
             UpdateBot(*this, i, delta_seconds, input, fire);
+            if (dancing)
+            {
+                input = MoveInput{0.0f, 0.0f, input.yaw};
+                fire = FireRequest{};
+            }
             MoveEvents events;
             StepMovement(player.move, input, delta_seconds, arena, events);
             if (fire.fire && CanFire(player))
@@ -731,7 +812,127 @@ void World::StepPlayers(
         {
             Kill(i, i, SourceOf(player.weapon), false);
         }
+        if (player.alive && dancing)
+        {
+            player.danceTimer -= delta_seconds;
+            if (player.danceTimer <= 0.0f)
+            {
+                FinishDance(i);
+            }
+        }
     }
+}
+
+Bool World::CanEmote(const Player &player) const
+{
+    return player.alive && player.danceTimer <= 0.0f && match.phase == MatchPhase::PLAYING;
+}
+
+int World::DubstepTarget(const int shooter, const FVec3 &origin, const FVec3 &direction) const
+{
+    // Generous: anyone whose chest is within a narrow cone (or a body width of the beam) counts,
+    // closest to the beam first.
+    int best = -1;
+    Float best_miss = 1e9f;
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        const Player &player = players[i];
+        if (i == shooter || !player.active || !player.alive || player.danceTimer > 0.0f)
+        {
+            continue;
+        }
+        const FVec3 chest = player.move.position + FVec3{0.0f, 1.0f, 0.0f};
+        const FVec3 to = chest - origin;
+        const Float along = math::GetDotProduct(to, direction);
+        if (along < 0.5f || along > DUBSTEP_RANGE)
+        {
+            continue;
+        }
+        const Float miss = math::GetLength(to - direction * along);
+        const Float allowed = std::max(0.9f, along * 0.07f);
+        if (miss > allowed || miss / allowed >= best_miss || !arena.HasLineOfSight(origin, chest))
+        {
+            continue;
+        }
+        best_miss = miss / allowed;
+        best = i;
+    }
+    return best;
+}
+
+Bool World::AdvanceLock(Player &player, const int target) const
+{
+    const Bool continued = target >= 0 && target == player.lockTarget && time - player.lockLast < DUBSTEP_LOCK_GAP;
+    player.lockTime = continued ? player.lockTime + (time - player.lockLast) : 0.0f;
+    player.lockTarget = static_cast<Int16>(target);
+    player.lockLast = time;
+    if (target >= 0 && player.lockTime >= DUBSTEP_LOCK_SECONDS)
+    {
+        player.lockTarget = -1;
+        player.lockTime = 0.0f;
+        return true;
+    }
+    return false;
+}
+
+void World::HostEmote(const int player_id, const Emote emote)
+{
+    Player &player = players[player_id];
+    if (emote == Emote::NONE)
+    {
+        player.emote = Emote::NONE;
+        return;
+    }
+    if (!CanEmote(player) || emote >= Emote::COUNT)
+    {
+        return;
+    }
+    player.emote = emote;
+    player.emoteTime = 0.0f;
+    GameEvent event;
+    event.type = EventType::EMOTE;
+    event.a = static_cast<UInt8>(player_id);
+    event.b = static_cast<UInt8>(emote);
+    event.p0 = player.move.position;
+    EmitEvent(event);
+}
+
+void World::StartDance(const int victim, const int attacker)
+{
+    Player &player = players[victim];
+    if (!player.active || !player.alive || player.danceTimer > 0.0f)
+    {
+        return;
+    }
+    player.danceTimer = DANCE_SECONDS;
+    player.danceBy = static_cast<Int16>(attacker);
+    player.emote = Emote::NONE;
+    player.lastDamageFrom = static_cast<Int16>(attacker);
+    player.lastDamageTime = time;
+    GameEvent event;
+    event.type = EventType::DANCE;
+    event.a = static_cast<UInt8>(victim);
+    event.b = ToEventPlayer(attacker);
+    event.p0 = player.move.position;
+    EmitEvent(event);
+}
+
+void World::FinishDance(const int dancer)
+{
+    Player &player = players[dancer];
+    int attacker = player.danceBy;
+    if (attacker < 0 || attacker >= MAX_PLAYERS || !players[attacker].active)
+    {
+        attacker = dancer;
+    }
+    const FVec3 position = player.move.position + FVec3{0.0f, 0.9f, 0.0f};
+    player.danceTimer = 0.0f;
+    Kill(dancer, attacker, DamageSource::DUBSTEP, false);
+    Projectile blast;
+    blast.owner = static_cast<UInt8>(attacker);
+    blast.kind = ProjectileKind::BASS;
+    blast.id = 0;
+    Explode(blast, position);
 }
 
 void World::StepProjectiles(const Float delta_seconds)
@@ -790,7 +991,7 @@ void World::StepProjectiles(const Float delta_seconds)
             continue;
         }
 
-        const Bool falls = kind == ProjectileKind::FRAG || kind == ProjectileKind::GRENADE ||
+        const Bool falls = kind == ProjectileKind::GRENADE ||
                            kind == ProjectileKind::MINE;
         if (projectile.resting)
         {
@@ -898,10 +1099,15 @@ void World::StepProjectiles(const Float delta_seconds)
             continue;
         }
 
-        if (kind == ProjectileKind::NOVA || (kind == ProjectileKind::FRAG && hit_player >= 0))
+        if (kind == ProjectileKind::NOVA || kind == ProjectileKind::CRICKET)
         {
             if (hit_arena || hit_player >= 0 || projectile.life <= 0.0f)
             {
+                if (kind == ProjectileKind::CRICKET && hit_player >= 0)
+                {
+                    // A direct hit adds a shove along the shot on top of the blast.
+                    ApplyImpulse(hit_player, direction * 14.0f);
+                }
                 blasts.emplace_back(projectile, hit_arena || hit_player >= 0 ? contact : projectile.position);
                 continue;
             }
@@ -991,7 +1197,7 @@ void World::Explode(const Projectile &projectile, const FVec3 &position)
     for (Projectile &other : projectiles)
     {
         if (other.id == projectile.id || GetBlastDef(other.kind).radius <= 0.0f ||
-            other.kind == ProjectileKind::NOVA)
+            other.kind == ProjectileKind::NOVA || other.kind == ProjectileKind::CRICKET)
         {
             continue;
         }
@@ -1026,7 +1232,9 @@ void World::Explode(const Projectile &projectile, const FVec3 &position)
             continue;
         }
         const Bool self = i == projectile.owner;
-        const Float scale = 1.0f - 0.65f * (distance / def.radius);
+        // Grenades and mines keep their punch further out.
+        const Bool thrown = projectile.kind == ProjectileKind::GRENADE || projectile.kind == ProjectileKind::MINE;
+        const Float scale = 1.0f - (thrown ? 0.5f : 0.65f) * (distance / def.radius);
         Float amount = static_cast<Float>(def.damage) * scale;
         if (self)
         {
@@ -1110,6 +1318,8 @@ void World::Kill(const int victim, const int attacker, const DamageSource source
     Player &player = players[victim];
     player.alive = false;
     player.deadTime = 0.0f;
+    player.danceTimer = 0.0f;
+    player.emote = Emote::NONE;
     player.wantsRespawn = false;
     player.health = std::min<Int16>(player.health, 0);
     player.deaths = static_cast<Int16>(player.deaths + 1);
@@ -1122,6 +1332,11 @@ void World::Kill(const int victim, const int attacker, const DamageSource source
     else
     {
         players[attacker].frags = static_cast<Int16>(players[attacker].frags + 1);
+        // Bots sometimes gloat after a kill.
+        if (players[attacker].control == PlayerControl::BOT && random.NextUnit() < 0.35f)
+        {
+            players[attacker].brain.tauntTimer = random.NextRange(0.4f, 1.0f);
+        }
     }
 
     GameEvent event;
@@ -1239,16 +1454,20 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
         return give_ammo(WeaponId::RAIL, GetWeaponDef(WeaponId::RAIL).pickupAmmo);
     case PickupKind::WEAPON_SCATTER:
         return give_weapon(WeaponId::SCATTER);
-    case PickupKind::WEAPON_FRAG:
-        return give_weapon(WeaponId::FRAG);
+    case PickupKind::WEAPON_DUBSTEP:
+        return give_weapon(WeaponId::DUBSTEP);
     case PickupKind::WEAPON_RIPPER:
         return give_weapon(WeaponId::RIPPER);
     case PickupKind::AMMO_SCATTER:
         return give_ammo(WeaponId::SCATTER, GetWeaponDef(WeaponId::SCATTER).pickupAmmo);
-    case PickupKind::AMMO_FRAG:
-        return give_ammo(WeaponId::FRAG, GetWeaponDef(WeaponId::FRAG).pickupAmmo);
+    case PickupKind::AMMO_DUBSTEP:
+        return give_ammo(WeaponId::DUBSTEP, GetWeaponDef(WeaponId::DUBSTEP).pickupAmmo);
     case PickupKind::AMMO_RIPPER:
         return give_ammo(WeaponId::RIPPER, GetWeaponDef(WeaponId::RIPPER).pickupAmmo);
+    case PickupKind::WEAPON_CRICKET:
+        return give_weapon(WeaponId::CRICKET);
+    case PickupKind::AMMO_CRICKET:
+        return give_ammo(WeaponId::CRICKET, GetWeaponDef(WeaponId::CRICKET).pickupAmmo);
     case PickupKind::GRENADES:
         if (player.grenades >= MAX_GRENADES)
         {
@@ -1285,8 +1504,9 @@ void World::StepHazards(const Float delta_seconds)
     hazardClock = time;
     if (hazardStates.size() != arena.hazards.size())
     {
-        hazardStates.assign(arena.hazards.size(), HazardState{});
+        ResetHazards();
     }
+    StepBurning(delta_seconds);
     const auto feet_in = [](const Player &player, const primitive::AxisAlignedBox &area, const Float margin)
     {
         const FVec3 &p = player.move.position;
@@ -1317,12 +1537,14 @@ void World::StepHazards(const Float delta_seconds)
                 {
                     continue;
                 }
+                // Climbing out doesn't put the fire out right away.
+                player.burnTimer = 1.6f;
                 player.lavaTimer -= delta_seconds;
                 if (player.lavaTimer <= 0.0f)
                 {
                     player.lavaTimer = 0.2f;
                     emit(HazardAction::LAVA_BURN, i, player.move.position);
-                    HazardDamage(i, 13, DamageSource::LAVA);
+                    HazardDamage(i, 20, DamageSource::LAVA);
                 }
             }
             break;
@@ -1336,7 +1558,7 @@ void World::StepHazards(const Float delta_seconds)
             }
             const Float extension = SpikeExtension(hazard, hazardClock);
             const Float t = std::fmod(hazardClock + hazard.phase, SPIKE_PERIOD);
-            if (t >= 2.6f && t - delta_seconds < 2.6f)
+            if (t >= SPIKE_FIRE && t - delta_seconds < SPIKE_FIRE)
             {
                 emit(HazardAction::SPIKES_FIRE, -1, hazard.position);
             }
@@ -1353,18 +1575,19 @@ void World::StepHazards(const Float delta_seconds)
                     continue;
                 }
                 state.hitMask |= 1U << i;
-                ApplyImpulse(i, FVec3{0.0f, 7.0f, 0.0f});
-                HazardDamage(i, 55, DamageSource::SPIKES);
+                ApplyImpulse(i, FVec3{0.0f, 11.0f, 0.0f});
+                HazardDamage(i, 90, DamageSource::SPIKES);
             }
             break;
         }
         case HazardKind::MAW:
         {
-            const FVec3 bite = MawBiteCenter(hazard);
+            StepMaw(h, delta_seconds);
+            const FVec3 bite = MawBiteCenter(state.position, state.yaw);
             const auto in_reach = [&](const Player &player, const Float radius)
             {
                 const FVec3 d = player.move.position - bite;
-                return player.active && player.alive && std::fabs(d.y) < 2.5f &&
+                return player.active && player.alive && d.y > -0.5f && d.y < 1.8f &&
                        std::sqrt(d.x * d.x + d.z * d.z) < radius;
             };
             state.timer += delta_seconds;
@@ -1376,7 +1599,7 @@ void World::StepHazards(const Float delta_seconds)
                     {
                         state.maw = MawState::WINDUP;
                         state.timer = 0.0f;
-                        emit(HazardAction::MAW_WINDUP, i, hazard.position);
+                        emit(HazardAction::MAW_WINDUP, i, state.position);
                         break;
                     }
                 }
@@ -1389,7 +1612,7 @@ void World::StepHazards(const Float delta_seconds)
                 for (int i = 0; i < MAX_PLAYERS; ++i)
                 {
                     // The snap reaches a little further than the trigger.
-                    if (in_reach(players[i], MAW_BITE_RADIUS + 0.4f))
+                    if (in_reach(players[i], MAW_BITE_RADIUS + 0.5f))
                     {
                         eaten = i;
                         HazardDamage(i, 500, DamageSource::MAW);
@@ -1405,6 +1628,281 @@ void World::StepHazards(const Float delta_seconds)
             break;
         }
         }
+    }
+}
+
+void World::StepBurning(const Float delta_seconds)
+{
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        Player &player = players[i];
+        if (!player.active || !player.alive || player.burnTimer <= 0.0f)
+        {
+            player.burnTimer = 0.0f;
+            continue;
+        }
+        player.burnTimer -= delta_seconds;
+        player.burnTick -= delta_seconds;
+        if (player.burnTick <= 0.0f)
+        {
+            player.burnTick = 0.25f;
+            HazardDamage(i, 6, DamageSource::LAVA);
+        }
+    }
+}
+
+void World::ResetHazards()
+{
+    hazardStates.assign(arena.hazards.size(), HazardState{});
+    for (size_t h = 0; h < arena.hazards.size(); ++h)
+    {
+        const Hazard &hazard = arena.hazards[h];
+        HazardState &state = hazardStates[h];
+        state.position = hazard.position;
+        state.yaw = hazard.yaw;
+        state.renderPosition = hazard.position;
+        state.renderYaw = hazard.yaw;
+        state.stuckAnchor = hazard.position;
+    }
+    // The maws keep to the ground floor: waypoints near y = 0 and the links between them.
+    groundLinks.assign(arena.waypoints.size(), {});
+    for (size_t i = 0; i < arena.waypoints.size(); ++i)
+    {
+        if (arena.waypoints[i].position.y > 0.6f)
+        {
+            continue;
+        }
+        for (const int link : arena.waypoints[i].links)
+        {
+            if (arena.waypoints[static_cast<size_t>(link)].position.y <= 0.6f)
+            {
+                groundLinks[i].push_back(link);
+            }
+        }
+    }
+}
+
+Bool World::MawCanStand(const FVec3 &p) const
+{
+    // It slithers over anything low, like jump pads and the first step of a stair.
+    if (arena.IsBlocked(primitive::AxisAlignedBox{p + FVec3{-0.45f, 0.4f, -0.45f}, p + FVec3{0.45f, 1.4f, 0.45f}}))
+    {
+        return false;
+    }
+    for (const Hazard &hazard : arena.hazards)
+    {
+        if (hazard.kind == HazardKind::MAW)
+        {
+            continue;
+        }
+        const primitive::AxisAlignedBox &area = hazard.area;
+        if (p.x > area.min.x - 0.8f && p.x < area.max.x + 0.8f && p.z > area.min.z - 0.8f && p.z < area.max.z + 0.8f)
+        {
+            return false;
+        }
+    }
+    // It needs floor under it.
+    RayHit floor;
+    return arena.RayCast(p + FVec3{0.0f, 0.4f, 0.0f}, {0.0f, -1.0f, 0.0f}, 0.7f, floor);
+}
+
+void World::StepMaw(const size_t index, const Float delta_seconds)
+{
+    HazardState &state = hazardStates[index];
+    const auto nearest_ground = [&](const FVec3 &p)
+    {
+        int best = -1;
+        Float best_distance = 1e9f;
+        for (size_t i = 0; i < arena.waypoints.size(); ++i)
+        {
+            if (groundLinks[i].empty())
+            {
+                continue;
+            }
+            const Float d = math::GetLength(arena.waypoints[i].position - p);
+            if (d < best_distance)
+            {
+                best_distance = d;
+                best = static_cast<int>(i);
+            }
+        }
+        return best;
+    };
+    // Breadth-first route over the ground-floor links.
+    const auto route = [&](const int from, const int to)
+    {
+        std::vector<int> previous(arena.waypoints.size(), -2);
+        std::vector<int> queue{from};
+        previous[static_cast<size_t>(from)] = -1;
+        for (size_t head = 0; head < queue.size(); ++head)
+        {
+            const int node = queue[head];
+            if (node == to)
+            {
+                break;
+            }
+            for (const int next : groundLinks[static_cast<size_t>(node)])
+            {
+                if (previous[static_cast<size_t>(next)] == -2)
+                {
+                    previous[static_cast<size_t>(next)] = node;
+                    queue.push_back(next);
+                }
+            }
+        }
+        std::vector<int> path;
+        if (previous[static_cast<size_t>(to)] == -2)
+        {
+            return path;
+        }
+        for (int node = to; node >= 0; node = previous[static_cast<size_t>(node)])
+        {
+            path.push_back(node);
+        }
+        std::reverse(path.begin(), path.end());
+        return path;
+    };
+    const auto wander = [&]()
+    {
+        const int from = nearest_ground(state.position);
+        if (from < 0)
+        {
+            return;
+        }
+        for (int attempt = 0; attempt < 8; ++attempt)
+        {
+            const auto to = static_cast<int>(random.Next() % static_cast<UInt32>(arena.waypoints.size()));
+            if (to == from || groundLinks[static_cast<size_t>(to)].empty())
+            {
+                continue;
+            }
+            state.path = route(from, to);
+            state.pathIndex = 0;
+            if (!state.path.empty())
+            {
+                return;
+            }
+        }
+    };
+    // A straight run to `target` with nothing in the way.
+    const auto clear_run = [&](const FVec3 &target)
+    {
+        const FVec3 delta = target - state.position;
+        const Float length = LengthXZ(delta);
+        for (Float d = 0.6f; d < length; d += 0.6f)
+        {
+            if (!MawCanStand(state.position + FVec3{delta.x, 0.0f, delta.z} * (d / length)))
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    // Hunt the closest player it can see on the ground floor and reach in a straight line.
+    const int previous = state.hunting;
+    state.hunting = -1;
+    state.ignoreTimer -= delta_seconds;
+    Float best = MAW_SIGHT;
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        const Player &player = players[i];
+        if (!player.active || !player.alive || std::fabs(player.move.position.y - state.position.y) > 1.0f ||
+            (i == state.ignoring && state.ignoreTimer > 0.0f))
+        {
+            continue;
+        }
+        const Float distance = math::GetLength(player.move.position - state.position);
+        if (distance < best &&
+            arena.HasLineOfSight(state.position + FVec3{0.0f, 1.0f, 0.0f}, player.move.position + FVec3{0.0f, 1.0f, 0.0f}) &&
+            clear_run(player.move.position))
+        {
+            best = distance;
+            state.hunting = i;
+        }
+    }
+
+    state.huntTime = state.hunting >= 0 && state.hunting == previous ? state.huntTime + delta_seconds : 0.0f;
+    if (state.huntTime > 7.0f)
+    {
+        state.ignoring = state.hunting;
+        state.ignoreTimer = 6.0f;
+        state.hunting = -1;
+        state.huntTime = 0.0f;
+        wander();
+    }
+    FVec3 target = state.position + FVec3{std::sin(state.yaw), 0.0f, std::cos(state.yaw)};
+    if (state.hunting >= 0)
+    {
+        target = players[state.hunting].move.position;
+    }
+    else
+    {
+        if (state.pathIndex >= state.path.size())
+        {
+            wander();
+        }
+        while (state.pathIndex < state.path.size())
+        {
+            const FVec3 node = arena.waypoints[static_cast<size_t>(state.path[state.pathIndex])].position;
+            if (LengthXZ(node - state.position) > 1.5f)
+            {
+                target = node;
+                break;
+            }
+            ++state.pathIndex;
+        }
+    }
+
+    Float speed = state.hunting >= 0 ? MAW_HUNT_SPEED : MAW_ROAM_SPEED;
+    if (state.maw == MawState::WINDUP)
+    {
+        speed = 0.0f;
+    }
+    else if (state.maw == MawState::COOLDOWN)
+    {
+        speed = 1.2f;
+    }
+    state.detourTimer -= delta_seconds;
+    const Float desired = state.detourTimer > 0.0f ? state.detourYaw
+                                                   : std::atan2(target.x - state.position.x, target.z - state.position.z);
+    const Float turn = math::GetWrappedAngle(desired - state.yaw);
+    const Float turn_rate = (state.hunting >= 0 ? 3.6f : 2.6f) * delta_seconds;
+    state.yaw = math::GetWrappedAngle(state.yaw + math::Clamp(turn, -turn_rate, turn_rate));
+    // Slow down for tight turns so the body curls instead of cutting corners.
+    speed *= math::Clamp(1.2f - std::fabs(turn) * 0.5f, 0.3f, 1.0f);
+    const FVec3 forward{std::sin(state.yaw), 0.0f, std::cos(state.yaw)};
+    const FVec3 next = state.position + forward * (speed * delta_seconds);
+    if (speed > 0.0f && MawCanStand(next + forward * 0.6f))
+    {
+        state.position = next;
+    }
+    else if (speed > 0.0f && state.detourTimer <= 0.0f)
+    {
+        // Blocked: pick the open heading closest to where it wants to go and commit to it.
+        static constexpr Float OFFSETS[] = {0.6f, -0.6f, 1.2f, -1.2f, 1.9f, -1.9f, 2.6f, -2.6f, 3.14f};
+        for (const Float offset : OFFSETS)
+        {
+            const Float yaw = math::GetWrappedAngle(desired + offset);
+            const FVec3 direction{std::sin(yaw), 0.0f, std::cos(yaw)};
+            if (MawCanStand(state.position + direction * 1.0f) && MawCanStand(state.position + direction * 2.0f))
+            {
+                state.detourYaw = yaw;
+                state.detourTimer = 0.9f;
+                break;
+            }
+        }
+    }
+
+    state.stuckTimer += delta_seconds;
+    if (state.stuckTimer > 3.0f)
+    {
+        if (math::GetLength(state.position - state.stuckAnchor) < 1.0f && state.maw == MawState::IDLE)
+        {
+            wander();
+        }
+        state.stuckTimer = 0.0f;
+        state.stuckAnchor = state.position;
     }
 }
 

@@ -1,4 +1,5 @@
 #include "game/arena.h"
+#include "game/movement.h"
 
 #include "compiled/warning_off.h"
 #include <algorithm>
@@ -37,6 +38,9 @@ constexpr Float WING_HEIGHT = 3.0f;
 constexpr Float BRIDGE_HALF_WIDTH = 2.0f;
 constexpr Float PAD_HORIZONTAL_SPEED = 6.7f;
 constexpr Float PAD_VERTICAL_SPEED = 18.0f;
+constexpr Float CROWN_HEIGHT = 12.0f;
+constexpr Float CROWN_HALF = 6.0f;
+constexpr Float TOWER_HEIGHT = 9.0f;
 } // namespace
 
 const Char *ArenaName(const ArenaId id)
@@ -125,6 +129,7 @@ void Arena::ScaleHorizontally(const Float factor)
         stretch(pad.trigger.min);
         stretch(pad.trigger.max);
         stretch(pad.launchVelocity);
+        stretch(pad.landing);
     }
     for (SpawnPoint &spawn : spawnPoints)
     {
@@ -210,14 +215,9 @@ void Arena::AddMaw(const Float x, const Float z, const Float yaw)
 {
     const Float cx = x * scale;
     const Float cz = z * scale;
-    // The stone well blocks movement; the creature sits on top of it.
-    AddBox({cx - MAW_WELL_HALF, 0.0f, cz - MAW_WELL_HALF}, {cx + MAW_WELL_HALF, MAW_WELL_HEIGHT, cz + MAW_WELL_HALF},
-           {0.36f, 0.32f, 0.3f});
-    lights.push_back(ArenaLight{{cx, MAW_WELL_HEIGHT + 2.5f, cz}, {0.7f, 0.15f, 0.25f}, 7.0f});
     Hazard hazard;
     hazard.kind = HazardKind::MAW;
-    hazard.area = primitive::AxisAlignedBox{{cx - MAW_WELL_HALF, 0.0f, cz - MAW_WELL_HALF},
-                                            {cx + MAW_WELL_HALF, MAW_WELL_HEIGHT, cz + MAW_WELL_HALF}};
+    hazard.area = primitive::AxisAlignedBox{{cx - 1.0f, 0.0f, cz - 1.0f}, {cx + 1.0f, 2.0f, cz + 1.0f}};
     hazard.position = {cx, 0.0f, cz};
     hazard.yaw = yaw;
     hazards.push_back(hazard);
@@ -264,29 +264,29 @@ void Arena::AddHazards()
 Float SpikeExtension(const Hazard &hazard, const Float time)
 {
     const Float t = std::fmod(std::max(0.0f, time + hazard.phase), SPIKE_PERIOD);
-    if (t < 2.0f)
+    if (t < SPIKE_WARN)
     {
         return 0.0f;
     }
-    if (t < 2.6f)
+    if (t < SPIKE_FIRE)
     {
         // Warning: the tips peek out and rattle.
         return 0.07f + 0.03f * std::sin(t * 60.0f);
     }
-    if (t < 2.7f)
+    if (t < SPIKE_FIRE + 0.08f)
     {
-        return 0.1f + 0.9f * (t - 2.6f) / 0.1f;
+        return 0.1f + 0.9f * (t - SPIKE_FIRE) / 0.08f;
     }
-    if (t < 3.0f)
+    if (t < SPIKE_RETRACT)
     {
         return 1.0f;
     }
-    return std::max(0.0f, 1.0f - (t - 3.0f) / 0.2f);
+    return std::max(0.0f, 1.0f - (t - SPIKE_RETRACT) / 0.2f);
 }
 
-FVec3 MawBiteCenter(const Hazard &hazard)
+FVec3 MawBiteCenter(const FVec3 &head, const Float yaw)
 {
-    return hazard.position + FVec3{std::sin(hazard.yaw), 0.0f, std::cos(hazard.yaw)} * (MAW_WELL_HALF + MAW_REACH * 0.55f);
+    return head + FVec3{std::sin(yaw), 0.0f, std::cos(yaw)} * 1.5f;
 }
 
 void Arena::AddBox(const FVec3 &min, const FVec3 &max, const FVec3 &color, const Float grid)
@@ -329,7 +329,7 @@ void Arena::AddJumpPad(const FVec3 &center, const FVec3 &direction, const FVec3 
 {
     boxes.push_back(ArenaBox{
         primitive::AxisAlignedBox{
-            {center.x - 1.0f, 0.0f, center.z - 1.0f}, {center.x + 1.0f, 0.15f, center.z + 1.0f}
+            {center.x - 1.0f, center.y, center.z - 1.0f}, {center.x + 1.0f, center.y + 0.15f, center.z + 1.0f}
         },
         color, 0.0f, 1.0f
     });
@@ -340,6 +340,32 @@ void Arena::AddJumpPad(const FVec3 &center, const FVec3 &direction, const FVec3 
         }
     );
     lights.push_back(ArenaLight{center + FVec3{0.0f, 1.2f, 0.0f}, color * 0.9f, 7.0f});
+}
+
+void Arena::AddLaunchPad(const FVec3 &center, const FVec3 &landing, const Float apex, const FVec3 &color)
+{
+    // Up from the pad to the apex, then down onto the landing: the flight time fixes the
+    // horizontal speed. Stretching the level later scales distance and speed alike.
+    const Float launch = center.y + 0.15f;
+    const Float rise = std::sqrt(2.0f * PLAYER_GRAVITY * std::max(0.5f, apex - launch));
+    const Float flight =
+        rise / PLAYER_GRAVITY + std::sqrt(2.0f * std::max(0.1f, apex - landing.y) / PLAYER_GRAVITY);
+    FVec3 across{landing.x - center.x, 0.0f, landing.z - center.z};
+    across = across * (1.0f / flight);
+    AddJumpPad(center, FVec3{}, color);
+    jumpPads.back().launchVelocity = across + FVec3{0.0f, rise, 0.0f};
+    jumpPads.back().aimed = true;
+    jumpPads.back().landing = landing;
+}
+
+void Arena::AddPlatform(const FVec3 &min, const FVec3 &max, const FVec3 &color, const FVec3 &trim)
+{
+    AddBox(min, max, color);
+    AddGlow({min.x - 0.05f, max.y - 0.25f, min.z - 0.05f}, {max.x + 0.05f, max.y - 0.1f, min.z}, trim);
+    AddGlow({min.x - 0.05f, max.y - 0.25f, max.z}, {max.x + 0.05f, max.y - 0.1f, max.z + 0.05f}, trim);
+    AddGlow({min.x - 0.05f, max.y - 0.25f, min.z}, {min.x, max.y - 0.1f, max.z}, trim);
+    AddGlow({max.x, max.y - 0.25f, min.z}, {max.x + 0.05f, max.y - 0.1f, max.z}, trim);
+    lights.push_back(ArenaLight{{(min.x + max.x) * 0.5f, max.y + 1.8f, (min.z + max.z) * 0.5f}, trim * 0.8f, 8.0f});
 }
 
 void Arena::AddSpawn(const FVec3 &position)
@@ -483,6 +509,38 @@ void Arena::BuildBastion()
         AddBox({s * 32.2f - 0.8f, 0, -s * 30 - 0.8f}, {s * 32.2f + 0.8f, 1.6f, -s * 30 + 0.8f}, CRATE_COLOR);
     }
 
+    // The crown: a platform floating high above the keep, reached by launch pads on two balconies
+    // off the bridge. It holds the Cricket and looks down on everything.
+    AddPlatform({-CROWN_HALF, CROWN_HEIGHT - 0.5f, -CROWN_HALF}, {CROWN_HALF, CROWN_HEIGHT, CROWN_HALF}, DECK_COLOR,
+                TRIM_COLOR);
+    for (const Float sx : {-1.0f, 1.0f})
+    {
+        for (const Float sz : {-1.0f, 1.0f})
+        {
+            AddBox({std::min(sx * 4.0f, sx * 5.2f), CROWN_HEIGHT, std::min(sz * 4.0f, sz * 5.2f)},
+                   {std::max(sx * 4.0f, sx * 5.2f), CROWN_HEIGHT + 1.3f, std::max(sz * 4.0f, sz * 5.2f)}, COVER_COLOR);
+        }
+    }
+    AddBox({BRIDGE_HALF_WIDTH, DECK_BOTTOM, 20}, {6, DECK_HEIGHT, 24}, DECK_COLOR);
+    AddBox({-6, DECK_BOTTOM, -24}, {-BRIDGE_HALF_WIDTH, DECK_HEIGHT, -20}, DECK_COLOR);
+    AddLaunchPad({4, DECK_HEIGHT, 22}, {1.5f, CROWN_HEIGHT, 4}, CROWN_HEIGHT + 3.0f, PAD_COLOR);
+    AddLaunchPad({-4, DECK_HEIGHT, -22}, {-1.5f, CROWN_HEIGHT, -4}, CROWN_HEIGHT + 3.0f, PAD_COLOR);
+    // And straight up from the ground beside the keep.
+    AddLaunchPad({6, 0, 11}, {2.5f, CROWN_HEIGHT, 3.5f}, CROWN_HEIGHT + 2.5f, PAD_COLOR);
+    AddLaunchPad({-6, 0, -11}, {-2.5f, CROWN_HEIGHT, -3.5f}, CROWN_HEIGHT + 2.5f, PAD_COLOR);
+
+    // Watchtowers at the back of the wings, reached by a launch pad on each wing.
+    AddBox({42, WING_HEIGHT, -5}, {H, TOWER_HEIGHT, 5}, WING_COLOR);
+    AddBox({-H, WING_HEIGHT, -5}, {-42, TOWER_HEIGHT, 5}, WING_COLOR);
+    AddGlow({41.95f, TOWER_HEIGHT - 0.3f, -5.05f}, {42.0f, TOWER_HEIGHT - 0.1f, 5.05f}, TRIM_COLOR);
+    AddGlow({-42.0f, TOWER_HEIGHT - 0.3f, -5.05f}, {-41.95f, TOWER_HEIGHT - 0.1f, 5.05f}, TRIM_COLOR);
+    AddBox({42, TOWER_HEIGHT, -5}, {42.4f, TOWER_HEIGHT + 1.1f, 5}, COVER_COLOR);
+    AddBox({-42.4f, TOWER_HEIGHT, -5}, {-42, TOWER_HEIGHT + 1.1f, 5}, COVER_COLOR);
+    lights.push_back(ArenaLight{{44, TOWER_HEIGHT + 1.5f, 0}, TRIM_COLOR * 0.7f, 7.0f});
+    lights.push_back(ArenaLight{{-44, TOWER_HEIGHT + 1.5f, 0}, TRIM_COLOR * 0.7f, 7.0f});
+    AddLaunchPad({39, WING_HEIGHT, -9}, {44, TOWER_HEIGHT, -1.5f}, TOWER_HEIGHT + 2.5f, PAD_COLOR);
+    AddLaunchPad({-39, WING_HEIGHT, 9}, {-44, TOWER_HEIGHT, 1.5f}, TOWER_HEIGHT + 2.5f, PAD_COLOR);
+
     // Jump pads that throw you onto the decks.
     AddJumpPad({24, 0, 34}, {0, 0, 1}, PAD_COLOR);
     AddJumpPad({-24, 0, 34}, {0, 0, 1}, PAD_COLOR);
@@ -523,8 +581,8 @@ void Arena::BuildBastion()
         {PickupKind::AMMO_RAIL, {-40, DECK_HEIGHT, -42}},
         {PickupKind::WEAPON_SCATTER, {30, 0, 22}},
         {PickupKind::WEAPON_SCATTER, {-30, 0, -22}},
-        {PickupKind::WEAPON_FRAG, {-30, 0, 22}},
-        {PickupKind::WEAPON_FRAG, {30, 0, -22}},
+        {PickupKind::WEAPON_DUBSTEP, {-30, 0, 22}},
+        {PickupKind::WEAPON_DUBSTEP, {30, 0, -22}},
         {PickupKind::WEAPON_RIPPER, {24, DECK_HEIGHT, 42}},
         {PickupKind::WEAPON_RIPPER, {-24, DECK_HEIGHT, -42}},
         {PickupKind::GRENADES, {12, 0, 13}},
@@ -533,10 +591,13 @@ void Arena::BuildBastion()
         {PickupKind::MINES, {12, 0, -13}},
         {PickupKind::AMMO_SCATTER, {0, 0, 30}},
         {PickupKind::AMMO_SCATTER, {0, 0, -30}},
-        {PickupKind::AMMO_FRAG, {29, 0, 0}},
-        {PickupKind::AMMO_FRAG, {-29, 0, 0}},
+        {PickupKind::AMMO_DUBSTEP, {29, 0, 0}},
+        {PickupKind::AMMO_DUBSTEP, {-29, 0, 0}},
         {PickupKind::AMMO_RIPPER, {41, DECK_HEIGHT, 41}},
         {PickupKind::AMMO_RIPPER, {-41, DECK_HEIGHT, -41}},
+        {PickupKind::WEAPON_CRICKET, {0, CROWN_HEIGHT, 0}},
+        {PickupKind::AMMO_CRICKET, {44, TOWER_HEIGHT, 0}},
+        {PickupKind::AMMO_CRICKET, {-44, TOWER_HEIGHT, 0}},
     };
 
     // Bot navigation graph.
@@ -590,6 +651,15 @@ void Arena::BuildBastion()
     const int bridge_s = AddWaypoint({0, DECK_HEIGHT, -20});
     const int stairway_ne = AddWaypoint({41, 0, 23});
     const int stairway_sw = AddWaypoint({-41, 0, -23});
+    const int crown = AddWaypoint({0, CROWN_HEIGHT, 0});
+    const int crown_pad_n = AddWaypoint({6, 0.15f, 11});
+    const int crown_pad_s = AddWaypoint({-6, 0.15f, -11});
+    const int balcony_n = AddWaypoint({4, DECK_HEIGHT + 0.15f, 22});
+    const int balcony_s = AddWaypoint({-4, DECK_HEIGHT + 0.15f, -22});
+    const int tower_pad_e = AddWaypoint({39, WING_HEIGHT + 0.15f, -9});
+    const int tower_pad_w = AddWaypoint({-39, WING_HEIGHT + 0.15f, 9});
+    const int tower_e = AddWaypoint({44, TOWER_HEIGHT, 0});
+    const int tower_w = AddWaypoint({-44, TOWER_HEIGHT, 0});
 
     Link(keep, keep_e);
     Link(keep, keep_w);
@@ -661,6 +731,27 @@ void Arena::BuildBastion()
     LinkOneWay(wing_ws, outer_sw);
     LinkOneWay(keep_e, quad_ne);
     LinkOneWay(keep_w, quad_sw);
+    Link(bridge_n, balcony_n);
+    Link(bridge_s, balcony_s);
+    LinkOneWay(balcony_n, crown);
+    LinkOneWay(balcony_s, crown);
+    Link(center_n, crown_pad_n);
+    Link(quad_ne, crown_pad_n);
+    Link(center_s, crown_pad_s);
+    Link(quad_sw, crown_pad_s);
+    LinkOneWay(crown_pad_n, crown);
+    LinkOneWay(crown_pad_s, crown);
+    // Off the crown's edge, down onto the keep and its stairs.
+    LinkOneWay(crown, stair_e);
+    LinkOneWay(crown, stair_w);
+    Link(wing_e, tower_pad_e);
+    Link(wing_es, tower_pad_e);
+    Link(wing_w, tower_pad_w);
+    Link(wing_wn, tower_pad_w);
+    LinkOneWay(tower_pad_e, tower_e);
+    LinkOneWay(tower_pad_w, tower_w);
+    LinkOneWay(tower_e, wing_en);
+    LinkOneWay(tower_w, wing_ws);
 }
 
 Bool Arena::RayCast(
@@ -717,7 +808,7 @@ Bool Arena::IsBlocked(const primitive::AxisAlignedBox &box) const
     return false;
 }
 
-int Arena::FindNearestWaypoint(const FVec3 &position, const Bool require_sight) const
+int Arena::FindNearestWaypoint(const FVec3 &position, const Bool require_sight, const Float max_rise) const
 {
     int best_index = -1;
     Float best_score = std::numeric_limits<Float>::max();
@@ -726,7 +817,7 @@ int Arena::FindNearestWaypoint(const FVec3 &position, const Bool require_sight) 
     {
         const FVec3 delta = waypoints[i].position - position;
         const Float score = LengthXZ(delta) + std::fabs(delta.y) * 3.0f;
-        if (score >= best_score)
+        if (score >= best_score || delta.y > max_rise)
         {
             continue;
         }
@@ -761,8 +852,20 @@ std::vector<int> Arena::FindPath(const int from, const int to) const
         {
             break;
         }
+        // Stepping onto a pad launches you, so from a pad's waypoint the only way on is where
+        // the pad throws you: its one-way links.
+        const Bool on_pad = std::any_of(jumpPads.begin(), jumpPads.end(), [&](const JumpPad &pad)
+                                        { return primitive::Contains(pad.trigger, waypoints[current].position); });
         for (const int next : waypoints[current].links)
         {
+            if (on_pad)
+            {
+                const std::vector<int> &back = waypoints[next].links;
+                if (std::find(back.begin(), back.end(), current) != back.end())
+                {
+                    continue;
+                }
+            }
             const Float step =
                 math::GetLength(waypoints[next].position - waypoints[current].position);
             const Float candidate = cost[current] + step;

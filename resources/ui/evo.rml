@@ -45,11 +45,17 @@
                 <div class="h" style="left: 20dp; width: 6dp;"></div>
                 <div class="dot"></div>
             </div>
-            <div data-if="crosshair == 'frag'">
-                <div class="h" style="left: -12dp; width: 24dp;"></div>
-                <div class="h" style="left: -8dp; width: 16dp; top: 8dp;"></div>
-                <div class="h" style="left: -4dp; width: 8dp; top: 16dp;"></div>
-                <div class="v" style="top: -10dp; height: 6dp;"></div>
+            <div data-if="crosshair == 'dubstep'">
+                <div class="ring wide"></div>
+                <div class="v" style="top: -6dp; height: 12dp; left: -8dp;"></div>
+                <div class="v" style="top: -10dp; height: 20dp; left: -3dp;"></div>
+                <div class="v" style="top: -4dp; height: 8dp; left: 2dp;"></div>
+                <div class="v" style="top: -8dp; height: 16dp; left: 7dp;"></div>
+            </div>
+            <div data-if="crosshair == 'cricket'">
+                <div class="h" style="left: -5dp; width: 3dp;"></div>
+                <div class="h" style="left: 3dp; width: 3dp;"></div>
+                <div class="dot"></div>
             </div>
             <div data-if="crosshair == 'ripper'">
                 <div class="h" style="left: -16dp; width: 10dp;"></div>
@@ -57,6 +63,10 @@
                 <div class="v" style="top: -8dp; height: 5dp;"></div>
                 <div class="v" style="top: 3dp; height: 5dp;"></div>
                 <div class="dot"></div>
+            </div>
+            <div id="lock" data-if="lock > 0">
+                <div class="fill" data-style-width="(lock * 80) + 'dp'"></div>
+                <div class="label">{{ lock >= 0.99 ? 'DROP IT' : 'LOCKING' }}</div>
             </div>
             <div data-if="hit > 0" data-style-opacity="hit">
                 <div class="hit" style="left: 11dp; top: 11dp; transform: rotate(45deg);"></div>
@@ -90,6 +100,10 @@
             <div class="name" data-style-color="weaponColor">{{ weaponName }}</div>
             <div class="number" data-class-low="ammo <= 0">{{ ammo }}</div>
         </div>
+    </div>
+    <div id="locked-on" data-if="lockedOn > 0">
+        <div class="text">LOCKED ON - BREAK LINE OF SIGHT!</div>
+        <div class="bar"><div class="fill" data-style-width="(lockedOn * 260) + 'dp'"></div></div>
     </div>
     <div id="respawn" data-if="respawn" data-style-opacity="respawnAlpha">Click to respawn</div>
 
@@ -274,7 +288,9 @@
             <div>- Space - jump, press again in the air to double jump</div>
             <div>- Double-tap a direction or press Shift - dodge</div>
             <div>- Jump along a wall while holding W - wall run, Space to kick off</div>
-            <div>- 1 2 3 / mouse wheel / Q - switch weapons</div>
+            <div>- 1 to 7 / mouse wheel / Q - switch weapons</div>
+            <div>- G or right click - grenade,  F - proximity mine</div>
+            <div>- Z X C V B N - emotes (E picks one at random)</div>
             <div>- Tab - scoreboard,  Esc - menu</div>
         </div>
     </div></div>

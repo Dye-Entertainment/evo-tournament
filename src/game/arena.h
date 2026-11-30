@@ -19,13 +19,15 @@ enum class PickupKind : UInt8
     AMMO_NOVA,
     AMMO_RAIL,
     WEAPON_SCATTER,
-    WEAPON_FRAG,
+    WEAPON_DUBSTEP,
     WEAPON_RIPPER,
     AMMO_SCATTER,
-    AMMO_FRAG,
+    AMMO_DUBSTEP,
     AMMO_RIPPER,
     GRENADES,
     MINES,
+    WEAPON_CRICKET,
+    AMMO_CRICKET,
     COUNT
 };
 
@@ -87,6 +89,9 @@ struct JumpPad
 {
     primitive::AxisAlignedBox trigger;
     FVec3 launchVelocity;
+    // Launch pads aim at a spot; the self-test checks that they get there.
+    Bool aimed = false;
+    FVec3 landing;
 };
 
 struct SpawnPoint
@@ -113,41 +118,48 @@ enum class HazardKind : UInt8
     LAVA,
     // A floor plate that shoots spikes up every few seconds.
     SPIKES,
-    // A monster in a stone well: when someone comes close it opens up, then snaps shut and
-    // eats whoever is in front of it.
+    // A huge serpent that roams the ground floor and hunts players it sees: when someone is in
+    // front of its head it rears up, then snaps shut and eats them.
     MAW
 };
 
 struct Hazard
 {
     HazardKind kind = HazardKind::LAVA;
-    // Lava and spikes: the area that hurts. Maw: the stone well it sits in.
+    // Lava and spikes: the area that hurts.
     primitive::AxisAlignedBox area;
-    // Floor-level center; for a maw the center of its well.
+    // Floor-level center; for a maw where it starts.
     FVec3 position;
-    // Which way a maw faces.
+    // Which way a maw starts out facing.
     Float yaw = 0.0f;
     // Spikes: offset into the cycle so traps don't all fire together.
     Float phase = 0.0f;
 };
 
 constexpr Float LAVA_DEPTH = 0.9f;
-constexpr Float SPIKE_PERIOD = 3.2f;
-constexpr Float MAW_WELL_HEIGHT = 1.2f;
-constexpr Float MAW_WELL_HALF = 1.5f;
-// The bite reaches a circle in front of the maw.
-constexpr Float MAW_REACH = 2.9f;
-constexpr Float MAW_BITE_RADIUS = 2.4f;
-constexpr Float MAW_WINDUP = 0.55f;
-constexpr Float MAW_COOLDOWN = 2.2f;
+// Spike cycle: down, then the tips rattle as a warning, then they shoot up and hold.
+constexpr Float SPIKE_PERIOD = 2.8f;
+constexpr Float SPIKE_WARN = 1.6f;
+constexpr Float SPIKE_FIRE = 2.1f;
+constexpr Float SPIKE_RETRACT = 2.6f;
+// The bite reaches a circle in front of the maw's head.
+constexpr Float MAW_BITE_RADIUS = 2.5f;
+constexpr Float MAW_WINDUP = 0.4f;
+constexpr Float MAW_COOLDOWN = 1.2f;
+// The serpent: how fast it slithers, and its body (segments trail the head's path).
+constexpr Float MAW_ROAM_SPEED = 4.5f;
+constexpr Float MAW_HUNT_SPEED = 7.2f;
+constexpr Float MAW_SIGHT = 24.0f;
+constexpr int MAW_SEGMENTS = 16;
+constexpr Float MAW_SEGMENT_SPACING = 0.8f;
 
 // How far the spikes are out (0 down, 1 fully up) at hazard clock `time`.
 [[nodiscard]]
 Float SpikeExtension(const Hazard &hazard, Float time);
 
-// Center of the circle a maw bites, at floor level.
+// Center of the circle a maw bites, at floor level, for a head at `head` facing `yaw`.
 [[nodiscard]]
-FVec3 MawBiteCenter(const Hazard &hazard);
+FVec3 MawBiteCenter(const FVec3 &head, Float yaw);
 
 struct RayHit
 {
@@ -169,8 +181,9 @@ class Arena final
     [[nodiscard]]
     Bool IsBlocked(const primitive::AxisAlignedBox &box) const;
 
+    // Waypoints more than `max_rise` above `position` are skipped (there's no climbing up to them).
     [[nodiscard]]
-    int FindNearestWaypoint(const FVec3 &position, Bool require_sight) const;
+    int FindNearestWaypoint(const FVec3 &position, Bool require_sight, Float max_rise = 1e9f) const;
 
     [[nodiscard]]
     std::vector<int> FindPath(int from, int to) const;
@@ -201,6 +214,11 @@ class Arena final
     void AddStairsX(Float top_edge, Float direction, Float z0, Float z1, int steps, const FVec3 &color);
     void AddStairsZ(Float top_edge, Float direction, Float x0, Float x1, int steps, const FVec3 &color);
     void AddJumpPad(const FVec3 &center, const FVec3 &direction, const FVec3 &color);
+    // A pad at `center` (on any floor) that throws players in an arc peaking at height `apex` and
+    // coming down at `landing`. Positions are in design units, before the level is stretched.
+    void AddLaunchPad(const FVec3 &center, const FVec3 &landing, Float apex, const FVec3 &color);
+    // A thin floating platform with its top at `top`, glowing trim along its edges and a light.
+    void AddPlatform(const FVec3 &min, const FVec3 &max, const FVec3 &color, const FVec3 &trim);
     void AddSpawn(const FVec3 &position);
     int AddWaypoint(const FVec3 &position);
     void Link(int a, int b);

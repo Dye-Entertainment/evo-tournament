@@ -374,6 +374,7 @@ void Session::HostReceive(World &world, const int peer, const std::vector<UInt8>
         const Float pitch = reader.Angle();
         const UInt8 weapon = reader.U8();
         const UInt8 on_ground = reader.U8();
+        const UInt8 emote = reader.U8();
         if (reader.Failed() || spawn_count != player.spawnCount || !player.alive ||
             !IsSane(position) || !IsSane(velocity))
         {
@@ -387,6 +388,10 @@ void Session::HostReceive(World &world, const int peer, const std::vector<UInt8>
         if (weapon < WEAPON_COUNT && player.hasWeapon[weapon])
         {
             player.weapon = static_cast<WeaponId>(weapon);
+        }
+        if (emote != static_cast<UInt8>(player.emote) && emote < EMOTE_COUNT)
+        {
+            world.HostEmote(player_id, static_cast<Emote>(emote));
         }
         return;
     }
@@ -476,6 +481,16 @@ std::vector<UInt8> Session::BuildSnapshot(const World &world) const
     writer.U8(world.match.winner < 0 ? NO_PLAYER : static_cast<UInt8>(world.match.winner));
     writer.I16(world.settings.fragLimit);
     writer.F32(world.hazardClock);
+    // Maws: head position, heading and mood, in hazard order.
+    for (size_t h = 0; h < world.arena.hazards.size() && h < world.hazardStates.size(); ++h)
+    {
+        if (world.arena.hazards[h].kind == HazardKind::MAW)
+        {
+            writer.Vec3(world.hazardStates[h].position);
+            writer.Angle(world.hazardStates[h].yaw);
+            writer.U8(static_cast<UInt8>(world.hazardStates[h].maw));
+        }
+    }
 
     UInt8 count = 0;
     for (const Player &player : world.players)
@@ -519,6 +534,9 @@ std::vector<UInt8> Session::BuildSnapshot(const World &world) const
         writer.I16(player.frags);
         writer.I16(player.deaths);
         writer.U8(player.spawnCount);
+        writer.U8(static_cast<UInt8>(player.emote));
+        writer.U8(static_cast<UInt8>(std::clamp(player.emoteTime * 20.0f, 0.0f, 255.0f)));
+        writer.U8(static_cast<UInt8>(std::clamp(player.danceTimer * 100.0f, 0.0f, 255.0f)));
     }
 
     const size_t projectile_count = std::min<size_t>(world.projectiles.size(), 64);
@@ -666,6 +684,7 @@ void Session::ClientUpdate(World &world, const Float delta_seconds)
         writer.Angle(player.pitch);
         writer.U8(static_cast<UInt8>(player.weapon));
         writer.U8(player.move.onGround ? 1 : 0);
+        writer.U8(static_cast<UInt8>(player.emote));
         transport->Send(0, writer.data);
     }
 }
@@ -793,6 +812,26 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
     const UInt8 winner = reader.U8();
     const Int16 frag_limit = reader.I16();
     const Float hazard_clock = reader.F32();
+    if (world.hazardStates.size() != world.arena.hazards.size())
+    {
+        world.hazardStates.assign(world.arena.hazards.size(), HazardState{});
+    }
+    for (size_t h = 0; h < world.arena.hazards.size(); ++h)
+    {
+        if (world.arena.hazards[h].kind != HazardKind::MAW)
+        {
+            continue;
+        }
+        HazardState &maw = world.hazardStates[h];
+        maw.position = reader.Vec3();
+        maw.yaw = reader.Angle();
+        const auto mood = static_cast<MawState>(reader.U8() % 3);
+        if (mood != maw.maw)
+        {
+            maw.maw = mood;
+            maw.timer = 0.0f;
+        }
+    }
     if (reader.Failed())
     {
         return;
@@ -831,6 +870,9 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
         const Int16 frags = reader.I16();
         const Int16 deaths = reader.I16();
         const UInt8 spawn_count = reader.U8();
+        const UInt8 emote = reader.U8();
+        const Float emote_time = static_cast<Float>(reader.U8()) / 20.0f;
+        const Float dance = static_cast<Float>(reader.U8()) / 100.0f;
         if (reader.Failed() || id >= MAX_PLAYERS)
         {
             return;
@@ -882,6 +924,15 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
             player.mines = mines;
             player.frags = frags;
             player.deaths = deaths;
+            // The client runs its own emotes; the dance comes from the host.
+            if (!alive || dance > 0.0f)
+            {
+                player.emote = Emote::NONE;
+            }
+            if (dance <= 0.0f || std::fabs(dance - player.danceTimer) > 0.15f)
+            {
+                player.danceTimer = alive ? dance : 0.0f;
+            }
             continue;
         }
 
@@ -906,6 +957,12 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
         player.deaths = deaths;
         player.spawnCount = spawn_count;
         player.lastHeard = world.time;
+        player.emote = static_cast<Emote>(emote % EMOTE_COUNT);
+        if (player.emote == Emote::NONE || std::fabs(player.emoteTime - emote_time) > 0.2f)
+        {
+            player.emoteTime = emote_time;
+        }
+        player.danceTimer = dance;
         if ((flags & FLAG_FIRING) != 0)
         {
             player.fireFlash = 0.08f;

@@ -243,6 +243,13 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 #crosshair .ring { left: -10dp; top: -10dp; width: 16dp; height: 16dp; border-radius: 10dp; background-color: transparent; border: 2dp #ffffffe6; }
 #crosshair .ring.wide { left: -20dp; top: -20dp; width: 36dp; height: 36dp; border-radius: 20dp; border: 2dp #ffffffb0; }
 #crosshair .dot { left: -2dp; top: -2dp; width: 3dp; height: 3dp; border-radius: 2dp; border-width: 0; }
+#crosshair #lock { left: -40dp; top: 26dp; width: 80dp; height: 6dp; background-color: #08080eb4; border: 1dp #000000aa; border-radius: 3dp; }
+#crosshair #lock .fill { left: 0; top: 0; height: 6dp; background-color: #5aff8c; border-width: 0; border-radius: 3dp; }
+#crosshair #lock .label { left: 0; top: 9dp; width: 80dp; background-color: transparent; border-width: 0; text-align: center; font-size: 11dp; color: #5aff8c; }
+#locked-on { position: absolute; left: 0; right: 0; top: 62%; text-align: center; }
+#locked-on .text { font-size: 20dp; color: #ff4fd8; }
+#locked-on .bar { position: relative; margin: 6dp auto 0 auto; width: 260dp; height: 8dp; background-color: #08080eb4; border-radius: 4dp; }
+#locked-on .fill { position: absolute; left: 0; top: 0; height: 8dp; background-color: #ff4fd8; border-radius: 4dp; }
 #crosshair .hit { width: 11dp; height: 3dp; margin-top: -2dp; margin-left: -6dp; background-color: #ff3c32; border-width: 0; }
 
 #health { left: 24dp; bottom: 24dp; width: 330dp; height: 72dp; }
@@ -259,7 +266,7 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 #ammo .name { position: absolute; left: 18dp; top: 10dp; font-size: 15dp; }
 #ammo .number { right: 18dp; text-align: right; }
 
-#slots { position: absolute; right: 24dp; bottom: 104dp; width: 230dp; height: 76dp; }
+#slots { position: absolute; right: 24dp; bottom: 104dp; width: 230dp; height: 116dp; }
 .slot { position: absolute; top: 0; width: 72dp; height: 36dp; background-color: #08080e96; border-radius: 6dp; }
 .slot.selected { background-color: #ff8c2878; }
 .slot .label { position: absolute; left: 5dp; top: 3dp; font-size: 11dp; margin: 0; }

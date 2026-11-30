@@ -26,9 +26,11 @@ const SoundInfo SOUND_INFO[static_cast<size_t>(Sound::COUNT)] = {
     {"pickup_health", 2}, {"pickup_armor", 2},  {"pickup_weapon", 2}, {"pickup_ammo", 2},
     {"hit", 4},           {"hurt", 3},          {"death", 4},        {"frag", 2},
     {"spawn", 3},         {"match_end", 1},     {"empty", 2},        {"switch", 2},
-    {"scatter", 4},       {"frag_fire", 4},     {"ripper", 6},       {"bounce", 6},
+    {"scatter", 4},       {"dubstep_fire", 4},     {"ripper", 6},       {"bounce", 6},
     {"throw", 3},         {"mine_arm", 4},      {"ricochet", 6},     {"growl", 3},
-    {"chomp", 3},         {"spikes", 4},        {"sizzle", 4},
+    {"chomp", 3},         {"spikes", 4},        {"sizzle", 4},       {"wub", 6},
+    {"drop", 4},          {"disco", 4},         {"cluck", 4},        {"airhorn", 4},
+    {"laugh", 4},         {"whistle", 4},       {"trombone", 4},     {"cricket", 4},
 };
 
 audio::AudioManager *GetAudio()

@@ -64,14 +64,14 @@ int ValidateWaypoints(const Arena &arena)
     // Hazards must stay clear of the bot routes, pickups and spawns.
     for (const Hazard &hazard : arena.hazards)
     {
-        FVec3 center = hazard.position;
-        Float half_x = (hazard.area.max.x - hazard.area.min.x) * 0.5f + 0.6f;
-        Float half_z = (hazard.area.max.z - hazard.area.min.z) * 0.5f + 0.6f;
         if (hazard.kind == HazardKind::MAW)
         {
-            center = MawBiteCenter(hazard);
-            half_x = half_z = MAW_BITE_RADIUS + 0.4f;
+            // The serpents roam; the simulation checks where they go.
+            continue;
         }
+        const FVec3 center = hazard.position;
+        const Float half_x = (hazard.area.max.x - hazard.area.min.x) * 0.5f + 0.6f;
+        const Float half_z = (hazard.area.max.z - hazard.area.min.z) * 0.5f + 0.6f;
         const auto inside = [&](const FVec3 &p)
         {
             return std::fabs(p.x - center.x) < half_x && std::fabs(p.z - center.z) < half_z &&
@@ -118,6 +118,40 @@ int ValidateWaypoints(const Arena &arena)
         {
             std::printf("spawn at %.1f %.1f %.1f is inside geometry\n", spawn.position.x,
                         spawn.position.y, spawn.position.z);
+            ++failures;
+        }
+    }
+    return failures;
+}
+
+// Stand on every launch pad and see where it throws you.
+int ValidateLaunchPads(const Arena &arena)
+{
+    int failures = 0;
+    for (const JumpPad &pad : arena.jumpPads)
+    {
+        if (!pad.aimed)
+        {
+            continue;
+        }
+        MoveState state;
+        state.position = (pad.trigger.min + pad.trigger.max) * 0.5f;
+        state.position.y = pad.trigger.min.y + 0.16f;
+        state.onGround = true;
+        MoveInput input;
+        Bool launched = false;
+        for (int frame = 0; frame < 60 * 5 && !(launched && state.onGround); ++frame)
+        {
+            MoveEvents events;
+            StepMovement(state, input, 1.0f / 60.0f, arena, events);
+            launched = launched || events.launched;
+        }
+        const FVec3 miss = state.position - pad.landing;
+        if (!launched || std::fabs(miss.y) > 0.3f || LengthXZ(miss) > 2.5f)
+        {
+            std::printf("launch pad at %.1f %.1f %.1f lands at %.1f %.1f %.1f, aimed at %.1f %.1f %.1f\n",
+                        (pad.trigger.min.x + pad.trigger.max.x) * 0.5f, pad.trigger.min.y, (pad.trigger.min.z + pad.trigger.max.z) * 0.5f, state.position.x, state.position.y,
+                        state.position.z, pad.landing.x, pad.landing.y, pad.landing.z);
             ++failures;
         }
     }
@@ -255,7 +289,7 @@ int SimulateArena(const ArenaId arena_id)
     std::printf("== %s: %zu boxes, %zu waypoints, %zu lights\n", world.arena.name.c_str(),
                 world.arena.boxes.size(), world.arena.waypoints.size(), world.arena.lights.size());
 
-    int failures = ValidateWaypoints(world.arena);
+    int failures = ValidateWaypoints(world.arena) + ValidateLaunchPads(world.arena);
     // Height that counts as "up on the high ground" for this level.
     const Float high_ground = arena_id == ArenaId::FOUNDRY ? 4.5f : 5.0f;
     for (int i = 0; i < settings.botCount; ++i)
@@ -274,8 +308,18 @@ int SimulateArena(const ArenaId arena_id)
     int armed = 0;
     int max_projectiles = 0;
     int hazard_events = 0;
+    std::array<Float, 16> maw_travel{};
+    std::array<FVec3, 16> maw_last{};
+    for (size_t h = 0; h < world.arena.hazards.size() && h < maw_last.size(); ++h)
+    {
+        maw_last[h] = world.arena.hazards[h].position;
+    }
     std::array<int, static_cast<int>(DamageSource::COUNT)> kills_by{};
+    std::array<int, WEAPON_COUNT> shots_by{};
+    std::array<int, static_cast<int>(PickupKind::COUNT)> pickups_by{};
+    int dances = 0;
     int ring_samples = 0;
+    int sky_samples = 0;
     int altar_samples = 0;
     int samples = 0;
     std::array<FVec3, MAX_PLAYERS> last_positions{};
@@ -298,8 +342,33 @@ int SimulateArena(const ArenaId arena_id)
                 ++kills_by[(event.c & 0x7F) % static_cast<int>(DamageSource::COUNT)];
             }
             hazard_events += event.type == EventType::HAZARD ? 1 : 0;
+            dances += event.type == EventType::DANCE ? 1 : 0;
+            if (event.type == EventType::SHOT)
+            {
+                ++shots_by[(event.c & 0x0F) % WEAPON_COUNT];
+            }
+            if (event.type == EventType::PICKUP)
+            {
+                ++pickups_by[event.b % static_cast<int>(PickupKind::COUNT)];
+            }
         }
         max_projectiles = std::max(max_projectiles, static_cast<int>(world.projectiles.size()));
+        for (size_t h = 0; h < world.arena.hazards.size(); ++h)
+        {
+            if (world.arena.hazards[h].kind != HazardKind::MAW)
+            {
+                continue;
+            }
+            const FVec3 head = world.hazardStates[h].position;
+            maw_travel[h % maw_travel.size()] += math::GetLength(head - maw_last[h % maw_last.size()]);
+            maw_last[h % maw_last.size()] = head;
+            if (frame % 30 == 0 && world.arena.IsBlocked(primitive::AxisAlignedBox{
+                                       head + FVec3{-0.3f, 0.45f, -0.3f}, head + FVec3{0.3f, 1.3f, 0.3f}}))
+            {
+                std::printf("a maw is inside a wall at %.1f %.1f\n", head.x, head.z);
+                ++failures;
+            }
+        }
         for (const Projectile &projectile : world.projectiles)
         {
             if (std::isnan(projectile.position.x) || std::isnan(projectile.position.y) ||
@@ -340,11 +409,30 @@ int SimulateArena(const ArenaId arena_id)
             }
             ++samples;
             ring_samples += p.y > high_ground ? 1 : 0;
+            sky_samples += p.y > 8.5f ? 1 : 0;
             altar_samples += (p.y > 2.0f && std::fabs(p.x) < 6 && std::fabs(p.z) < 6) ? 1 : 0;
             if (math::GetLength(p - last_positions[i]) < 0.5f)
             {
                 ++idle_seconds[i];
                 max_idle = std::max(max_idle, idle_seconds[i]);
+                if (idle_seconds[i] == 8)
+                {
+                    const BotBrain &brain = player.brain;
+                    const int node = brain.pathIndex < static_cast<int>(brain.path.size()) ? brain.path[brain.pathIndex] : -1;
+                    std::printf("%s idle at %.1f %.1f %.1f goal %.1f %.1f %.1f node %d target %d;", player.name.c_str(), p.x,
+                                p.y, p.z, brain.goalPosition.x, brain.goalPosition.y, brain.goalPosition.z, node,
+                                brain.target);
+                    for (size_t h = 0; h < world.hazardStates.size(); ++h)
+                    {
+                        if (world.arena.hazards[h].kind == HazardKind::MAW)
+                        {
+                            const HazardState &m = world.hazardStates[h];
+                            std::printf(" maw %.1f %.1f hunting %d mood %d", m.position.x, m.position.z, m.hunting,
+                                        static_cast<int>(m.maw));
+                        }
+                    }
+                    std::printf("\n");
+                }
             }
             else
             {
@@ -358,14 +446,35 @@ int SimulateArena(const ArenaId arena_id)
     std::printf("shots %d explosions %d kills %d pickups %d\n", shots, explosions, kills, pickups);
     std::printf("grenades %d mines %d armed %d most projectiles %d hazard events %d\n", throws, mines, armed,
                 max_projectiles, hazard_events);
+    for (size_t h = 0; h < world.arena.hazards.size() && h < maw_travel.size(); ++h)
+    {
+        if (world.arena.hazards[h].kind == HazardKind::MAW)
+        {
+            std::printf("maw %zu slithered %.0f m\n", h, maw_travel[h]);
+            if (maw_travel[h] < 100.0f)
+            {
+                std::printf("a maw barely moved\n");
+                ++failures;
+            }
+        }
+    }
     const int hazard_kills = kills_by[static_cast<int>(DamageSource::LAVA)] +
                              kills_by[static_cast<int>(DamageSource::SPIKES)] +
                              kills_by[static_cast<int>(DamageSource::MAW)];
-    if (hazard_kills * 4 > kills)
+    // Hazards are meant to be deadly, but they shouldn't take over the match.
+    if (hazard_kills * 3 > kills)
     {
         std::printf("hazards cause too many of the deaths (%d of %d)\n", hazard_kills, kills);
         ++failures;
     }
+    std::printf("shots by");
+    for (int weapon = 0; weapon < WEAPON_COUNT; ++weapon)
+    {
+        std::printf(" %s %d", DamageSourceName(SourceOf(static_cast<WeaponId>(weapon))), shots_by[weapon]);
+    }
+    std::printf("\nweapon pickups dubstep %d cricket %d, dances %d\n",
+                pickups_by[static_cast<int>(PickupKind::WEAPON_DUBSTEP)],
+                pickups_by[static_cast<int>(PickupKind::WEAPON_CRICKET)], dances);
     std::printf("kills by");
     for (int source = 0; source < static_cast<int>(DamageSource::COUNT); ++source)
     {
@@ -377,8 +486,9 @@ int SimulateArena(const ArenaId arena_id)
         std::printf("bots never used grenades or mines\n");
         ++failures;
     }
-    std::printf("time high %.1f%% in the middle %.1f%% longest idle %d s\n",
+    std::printf("time high %.1f%% up top %.1f%% in the middle %.1f%% longest idle %d s\n",
                 100.0f * static_cast<Float>(ring_samples) / static_cast<Float>(std::max(samples, 1)),
+                100.0f * static_cast<Float>(sky_samples) / static_cast<Float>(std::max(samples, 1)),
                 100.0f * static_cast<Float>(altar_samples) / static_cast<Float>(std::max(samples, 1)),
                 max_idle);
     for (const Player &player : world.players)

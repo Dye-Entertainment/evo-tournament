@@ -246,13 +246,277 @@ def scatter():
     return out
 
 
-def frag_fire():
-    n = samples(0.32)
-    o, lp = Osc(), LowPass(900)
+class BandPass:
+    """Two-pole resonator, used for vowel formants."""
+
+    def __init__(self, freq, q=6.0):
+        self.y1 = self.y2 = 0.0
+        self.set(freq, q)
+
+    def set(self, freq, q=6.0):
+        w = 2 * math.pi * freq / RATE
+        r = 1.0 - w / (2 * q)
+        self.a1 = 2 * r * math.cos(w)
+        self.a2 = -r * r
+        self.g = 1 - r
+
+    def __call__(self, x):
+        y = self.g * x + self.a1 * self.y1 + self.a2 * self.y2
+        self.y2, self.y1 = self.y1, y
+        return y
+
+
+def mix_into(out, start, data, gain=1.0):
+    for i, x in enumerate(data):
+        if 0 <= start + i < len(out):
+            out[start + i] += gain * x
+
+
+def kick(length=0.25):
+    n = samples(length)
+    o = Osc()
+    return [math.exp(-8 * i / n) * math.tanh(2.5 * o.sine(40 + 110 * math.exp(-30 * i / n))) for i in range(n)]
+
+
+def snare(length=0.2):
+    n = samples(length)
+    o, lp = Osc(), LowPass(5000)
+    return [math.exp(-14 * i / n) * (0.7 * lp(noise()) + 0.4 * o.sine(190)) for i in range(n)]
+
+
+def hat(length=0.05):
+    n = samples(length)
+    hp = LowPass(9000)
+    prev = [0.0]
+
+    def tick(i):
+        x = noise()
+        y = x - hp(x)
+        return math.exp(-40 * i / n) * y
+
+    return [tick(i) for i in range(n)]
+
+
+def wobble_bass(duration, freq, rates, gain=1.0):
+    """A detuned saw bass through a low-pass whose cutoff swings with an LFO; `rates` lists
+    (seconds, wobbles per second) segments."""
+    n = samples(duration)
+    o1, o2, o3 = Osc(), Osc(), Osc()
+    lp1, lp2 = LowPass(400), LowPass(400)
+    out = []
+    lfo_phase = 0.0
+    segment_end = 0.0
+    rate = rates[0][1]
+    queue = list(rates)
+    for i in range(n):
+        t = i / RATE
+        if t >= segment_end and queue:
+            length, rate = queue.pop(0)
+            segment_end = t + length
+            lfo_phase = 0.0
+        lfo_phase += rate / RATE
+        lfo = 0.5 - 0.5 * math.cos(2 * math.pi * lfo_phase)
+        cutoff = 120 + 2600 * lfo ** 1.5
+        lp1.set(cutoff)
+        lp2.set(cutoff)
+        raw = 0.5 * o1.saw(freq) + 0.5 * o2.saw(freq * 1.007) + 0.6 * o3.square(freq * 0.5)
+        out.append(gain * math.tanh(2.2 * lp2(lp1(raw))))
+    return out
+
+
+def dubstep_fire():
+    # A short "wub" with a laser zap on top.
+    out = wobble_bass(0.45, 55, [(0.45, 9.0)])
+    n = len(out)
+    zap = Osc()
+    for i in range(n):
+        out[i] = envelope(i, n, attack=0.003, curve=3.0) * (out[i] + 0.35 * zap.square(sweep(1800, 300, i, n)) * math.exp(-10 * i / n))
+    return out
+
+
+def wub():
+    # The dance a Dubstep Gun victim is forced into: half-time drums and a wobble bass whose
+    # rate speeds up towards the end.
+    duration = 2.45
+    beat = 60.0 / 140.0
+    out = wobble_bass(duration, 49, [(beat * 2, 140 / 60 * 1), (beat * 2, 140 / 60 * 2), (beat, 140 / 60 * 3), (duration, 140 / 60 * 4)], 0.8)
+    for k in range(6):
+        t = k * beat
+        if k % 4 == 0:
+            mix_into(out, samples(t), kick(), 0.9)
+        if k % 4 == 2:
+            mix_into(out, samples(t), snare(), 0.8)
+        mix_into(out, samples(t + beat * 0.5), hat(), 0.25)
+    # Rising sweep into the drop.
+    n = len(out)
+    riser = Osc()
+    for i in range(n):
+        t = i / RATE
+        if t > duration - 1.0:
+            k = (t - (duration - 1.0)) / 1.0
+            out[i] += 0.25 * k * (riser.saw(200 + 1800 * k * k) * 0.5 + noise() * 0.5)
+    return out
+
+
+def drop():
+    # The bass drops and the dancer goes off: a huge sub boom under a noise blast.
+    n = samples(1.3)
+    o, lp, sub = Osc(), LowPass(2500), Osc()
     out = []
     for i in range(n):
-        thunk = o.sine(sweep(180, 55, i, n))
-        out.append(envelope(i, n, attack=0.002, curve=4.0) * (0.9 * thunk + 0.5 * lp(noise())))
+        lp.set(200 + 4000 * math.exp(-5 * i / n))
+        boom = math.tanh(3.0 * o.sine(30 + 80 * math.exp(-6 * i / n)))
+        out.append(envelope(i, n, attack=0.002, curve=3.0) * (0.9 * boom + 0.6 * lp(noise()) + 0.3 * sub.saw(41)))
+    return out
+
+
+def disco():
+    duration = 3.4
+    beat = 0.5
+    out = [0.0] * samples(duration)
+    bass = Osc()
+    lp = LowPass(900)
+    notes = [110, 220, 110, 220, 98, 196, 98, 196]
+    for i in range(len(out)):
+        t = i / RATE
+        eighth = int(t / (beat / 2))
+        f = notes[eighth % len(notes)]
+        within = (t % (beat / 2)) / (beat / 2)
+        out[i] += 0.35 * math.exp(-3 * within) * lp(bass.square(f))
+    for k in range(int(duration / beat)):
+        t = k * beat
+        mix_into(out, samples(t), kick(0.2), 0.8)
+        mix_into(out, samples(t + beat / 2), hat(0.12), 0.35)
+        if k % 2 == 1:
+            mix_into(out, samples(t), snare(0.15), 0.4)
+    # Chord stabs on the off-beats of every other bar.
+    for k in range(0, int(duration / beat), 2):
+        t = k * beat + beat * 0.75
+        stab = [0.0] * samples(0.15)
+        for f in (440, 554, 659):
+            o = Osc()
+            for i in range(len(stab)):
+                stab[i] += math.exp(-12 * i / len(stab)) * o.saw(f) * 0.2
+        mix_into(out, samples(t), stab)
+    n = len(out)
+    return [x * min(1.0, (n - i) / samples(0.1)) for i, x in enumerate(out)]
+
+
+def vowel(duration, pitch_from, pitch_to, formants, breath=0.0, vibrato=0.0):
+    n = samples(duration)
+    o = Osc()
+    filters = [BandPass(f, q) for f, q, _ in formants]
+    out = []
+    for i in range(n):
+        t = i / RATE
+        pitch = sweep(pitch_from, pitch_to, i, n) * (1 + vibrato * math.sin(2 * math.pi * 6 * t))
+        source = o.saw(pitch) + breath * noise()
+        out.append(sum(g * f(source) for f, (_, _, g) in zip(filters, formants)))
+    return out
+
+
+def cluck():
+    # "buk buk buk... ba-KAWK!"
+    out = [0.0] * samples(3.0)
+    hen = [(650, 5, 1.0), (1700, 8, 0.5), (2800, 10, 0.2)]
+    t = 0.0
+    for k in range(4):
+        syllable = vowel(0.09, 520, 380, hen, breath=0.3)
+        n = len(syllable)
+        mix_into(out, samples(t), [x * envelope(i, n, attack=0.004, curve=5) for i, x in enumerate(syllable)])
+        t += 0.17 + 0.04 * (k % 2)
+    t += 0.15
+    ba = vowel(0.08, 480, 520, hen, breath=0.3)
+    mix_into(out, samples(t), [x * envelope(i, len(ba), attack=0.004, curve=3) for i, x in enumerate(ba)])
+    kawk = vowel(0.42, 760, 520, [(800, 5, 1.0), (1500, 8, 0.6), (2900, 10, 0.25)], breath=0.4, vibrato=0.02)
+    n = len(kawk)
+    mix_into(out, samples(t + 0.1), [x * math.sin(math.pi * i / n) ** 0.5 for i, x in enumerate(kawk)], 1.2)
+    t += 0.75
+    for k in range(3):
+        syllable = vowel(0.08, 500, 390, hen, breath=0.3)
+        n = len(syllable)
+        mix_into(out, samples(t), [x * envelope(i, n, attack=0.004, curve=5) for i, x in enumerate(syllable)])
+        t += 0.18
+    return out
+
+
+def airhorn():
+    out = []
+    for length, gap in ((0.16, 0.06), (0.16, 0.06), (0.95, 0.0)):
+        n = samples(length)
+        oscs = [Osc() for _ in range(4)]
+        lp = LowPass(3200)
+        for i in range(n):
+            dip = 1.0 - 0.06 * math.exp(-40 * i / n)
+            raw = sum(o.saw(f * dip) for o, f in zip(oscs, (415, 419, 554, 559)))
+            a = min(1.0, i / samples(0.01)) * min(1.0, (n - i) / samples(0.03))
+            out.append(a * math.tanh(1.5 * lp(raw) * 0.4))
+        out.extend([0.0] * samples(gap))
+    return out
+
+
+def laugh():
+    # "ha ha ha ha ha", each a little lower and quicker.
+    out = [0.0] * samples(2.1)
+    a_vowel = [(800, 5, 1.0), (1200, 7, 0.7), (2600, 10, 0.2)]
+    t = 0.0
+    for k in range(9):
+        pitch = 270 - 10 * k
+        h = [noise() * 0.25 * math.sin(math.pi * i / samples(0.03)) for i in range(samples(0.03))]
+        mix_into(out, samples(t), h)
+        syllable = vowel(0.13, pitch * 1.08, pitch * 0.92, a_vowel, breath=0.25)
+        n = len(syllable)
+        mix_into(out, samples(t + 0.025), [x * math.sin(math.pi * i / n) for i, x in enumerate(syllable)])
+        t += 0.2 - 0.006 * k
+    return out
+
+
+def whistle():
+    # A cheeky two-part whistle: up, then up-and-down.
+    out = []
+    o = Osc()
+    for f0, f1, f2, length in ((1100, 2500, 2500, 0.28), (1300, 2700, 1200, 0.62)):
+        n = samples(length)
+        for i in range(n):
+            k = i / n
+            f = f0 + (f1 - f0) * min(1.0, k * 2.5) if f2 == f1 else (f0 + (f1 - f0) * min(1.0, k * 3)) if k < 0.33 else f1 + (f2 - f1) * (k - 0.33) / 0.67
+            out.append(math.sin(math.pi * k) ** 0.6 * (o.sine(f * (1 + 0.004 * math.sin(i * 0.02))) + 0.05 * noise()))
+        out.extend([0.0] * samples(0.14))
+    return out
+
+
+def trombone():
+    # Sad "wah wah wah waaah".
+    out = []
+    o, lp = Osc(), LowPass(500)
+    for freq, length in ((233, 0.42), (220, 0.42), (208, 0.42), (196, 1.3)):
+        n = samples(length)
+        for i in range(n):
+            k = i / n
+            wah = math.sin(math.pi * min(1.0, k * (1.0 if length < 1 else 3.0)))
+            lp.set(250 + 1500 * wah)
+            vib = 1 + (0.025 * math.sin(2 * math.pi * 5.5 * i / RATE) * k if length > 1 else 0.0)
+            a = min(1.0, i / samples(0.03)) * min(1.0, (n - i) / samples(0.06))
+            out.append(a * math.tanh(2.0 * lp(o.saw(freq * vib))))
+        out.extend([0.0] * samples(0.04))
+    return out
+
+
+def cricket():
+    # A tiny chirp, then a thump far too big for the gun that made it.
+    n = samples(0.9)
+    chirp, boom, lp = Osc(), Osc(), LowPass(1800)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        x = 0.0
+        if t < 0.05:
+            x += 0.5 * chirp.sine(4200 + 1500 * math.sin(t * 900)) * (1 - t / 0.05)
+        if t > 0.035:
+            k = i - samples(0.035)
+            m = n - samples(0.035)
+            x += envelope(k, m, attack=0.002, curve=4.5) * (math.tanh(3.0 * boom.sine(38 + 90 * math.exp(-9 * k / m))) + 0.5 * lp(noise()))
+        out.append(x)
     return out
 
 
@@ -365,7 +629,7 @@ SOUNDS = {
     "empty": (empty, 0.4),
     "switch": (switch, 0.45),
     "scatter": (scatter, 0.9),
-    "frag_fire": (frag_fire, 0.75),
+    "dubstep_fire": (dubstep_fire, 0.75),
     "ripper": (ripper, 0.5),
     "bounce": (bounce, 0.45),
     "throw": (throw, 0.45),
@@ -375,6 +639,15 @@ SOUNDS = {
     "chomp": (chomp, 0.9),
     "spikes": (spikes, 0.55),
     "sizzle": (sizzle, 0.4),
+    "wub": (wub, 0.85),
+    "drop": (drop, 0.95),
+    "disco": (disco, 0.7),
+    "cluck": (cluck, 0.75),
+    "airhorn": (airhorn, 0.7),
+    "laugh": (laugh, 0.75),
+    "whistle": (whistle, 0.6),
+    "trombone": (trombone, 0.7),
+    "cricket": (cricket, 0.95),
 }
 
 if __name__ == "__main__":
