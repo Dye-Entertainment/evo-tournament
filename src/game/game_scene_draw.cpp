@@ -625,6 +625,14 @@ void GameScene::DrawMaw(const Hazard &hazard, const HazardState &state)
     const FVec3 sink{0.0f, -(1.0f - presence) * 3.6f, 0.0f};
     const Float yaw = state.renderYaw;
     const FVec3 forward{std::sin(yaw), 0.0f, std::cos(yaw)};
+    if (state.rageTimer > 0.0f)
+    {
+        // Enraged: a pulsing red haze round the head.
+        const Float pulse = 0.5f + 0.5f * std::sin(realTime * 14.0f);
+        const FVec3 head = state.renderPosition + sink + FVec3{0.0f, 1.3f, 0.0f};
+        renderer.DrawGlow(head, 2.6f + 0.6f * pulse, {1.0f, 0.1f, 0.05f}, 0.25f + 0.2f * pulse);
+        renderer.AddLight(DynamicLight{head, FVec3{1.0f, 0.15f, 0.05f} * (2.0f + 2.0f * pulse), 8.0f});
+    }
     const FVec3 right = RightXZ(yaw);
     const Float clock = world.hazardClock;
     const Float seed = hazard.position.x * 0.13f;

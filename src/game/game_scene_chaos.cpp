@@ -62,6 +62,11 @@ void GameScene::HandleChaosEvent(const GameEvent &event)
                 state.position = event.p0;
                 state.gate = action == MonsterAction::ARRIVE_GATE;
             }
+            else if (action == MonsterAction::DIE)
+            {
+                state.away = true;
+                state.health = 0;
+            }
             else if (action == MonsterAction::LEAVE_GATE || action == MonsterAction::LEAVE_POOF)
             {
                 state.phase = MonsterPhase::LEAVING;
@@ -107,6 +112,27 @@ void GameScene::HandleChaosEvent(const GameEvent &event)
             }
             break;
         case MonsterAction::WINDUP:
+            if (kind == MonsterKind::MAW && !demo)
+            {
+                // Enraged by a hit: it roars and goes for whoever did it.
+                sfx.PlayAt(Sound::GROWL, event.p0, 1.0f);
+                for (int i = 0; i < MAX_PLAYERS; ++i)
+                {
+                    const Player &prey = world.players[i];
+                    if (prey.active && prey.alive && math::GetLength(prey.move.position - event.p1) < 0.5f)
+                    {
+                        notices.emplace_back(IsLocal(i) ? std::string("THE MAW IS COMING FOR YOU!")
+                                                        : "The Maw is after " + PlayerName(i),
+                                             realTime);
+                        if (IsLocal(i))
+                        {
+                            shake = std::max(shake, 0.3f);
+                        }
+                        break;
+                    }
+                }
+                break;
+            }
             if (!demo)
             {
                 const Sound sound = kind == MonsterKind::GAZER ? Sound::CHARGE : kind == MonsterKind::BOOMER ? Sound::HISS : Sound::GROWL;
@@ -149,7 +175,19 @@ void GameScene::HandleChaosEvent(const GameEvent &event)
             }
             break;
         case MonsterAction::DIE:
-            if (kind == MonsterKind::GAZER)
+            if (kind == MonsterKind::MAW)
+            {
+                // The serpent bursts.
+                effects.AddGibs(event.p0, FVec3{0.0f, 6.0f, 0.0f}, color, false, true);
+                effects.AddGibs(event.p0 + FVec3{1.0f, 0.0f, 0.0f}, FVec3{3.0f, 5.0f, 0.0f}, color, false, true);
+                effects.AddExplosion(event.p0, {0.9f, 0.25f, 0.4f}, 1.6f);
+                if (!demo)
+                {
+                    shake = std::max(shake, 0.6f);
+                    notices.emplace_back("THE MAW HAS BEEN SLAIN!", realTime);
+                }
+            }
+            else if (kind == MonsterKind::GAZER)
             {
                 effects.AddBloodHit(event.p0, event.p0 + FVec3{0.0f, 1.0f, 0.0f}, 120);
                 effects.AddExplosion(event.p0, {1.0f, 0.95f, 0.9f}, 0.5f);
@@ -251,6 +289,25 @@ void GameScene::HandleChaosEvent(const GameEvent &event)
     case EventType::CONTACT:
     {
         const UInt8 style = event.b;
+        if (style == 3)
+        {
+            // A Titan's ground pound.
+            effects.AddExplosion(event.p0 + FVec3{0.0f, 0.2f, 0.0f}, PowerColor(PowerKind::TITAN), 1.0f);
+            for (int k = 0; k < 16; ++k)
+            {
+                const Float angle = static_cast<Float>(k) * 0.3927f;
+                effects.AddSparks(event.p0 + FVec3{std::sin(angle) * 1.5f, 0.15f, std::cos(angle) * 1.5f},
+                                  {std::sin(angle), 0.3f, std::cos(angle)}, {0.8f, 0.7f, 0.5f}, 6);
+            }
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::THUMP, event.p0, 1.0f);
+                sfx.PlayAt(Sound::SLAM, event.p0, 0.8f);
+                const Float distance = math::GetLength(event.p0 - cameraEye);
+                shake = std::max(shake, math::Clamp(1.0f - distance / 25.0f, 0.0f, 1.0f) * 0.8f);
+            }
+            break;
+        }
         if (style == 0)
         {
             effects.AddExplosion(event.p0 + FVec3{0.0f, 0.2f, 0.0f}, {0.6f, 0.5f, 0.4f}, 0.5f);
@@ -561,34 +618,67 @@ void GameScene::DrawDrops()
         {
             continue;
         }
-        const Float sway = height > 0.0f ? 0.15f * std::sin(realTime * 2.0f + static_cast<Float>(drop.id)) : 0.0f;
-        const FVec3 crate = base + FVec3{0.0f, 0.45f, 0.0f};
-        const Float spin = height > 0.0f ? sway : 0.3f * static_cast<Float>(drop.id);
-        // A wooden crate with glowing straps in the colour of what's inside.
-        renderer.DrawShape(MeshShape::CUBE, crate, {0.9f, 0.9f, 0.9f}, {0.5f, 0.34f, 0.18f}, 0.0f, spin, 0.0f, sway);
-        renderer.DrawShape(MeshShape::CUBE, crate, {0.94f, 0.16f, 0.94f}, color, 1.0f, spin, 0.0f, sway);
-        renderer.DrawShape(MeshShape::CUBE, crate, {0.16f, 0.94f, 0.94f}, color * 0.8f, 1.0f, spin, 0.0f, sway);
-        if (height > 0.0f)
-        {
-            // Under a parachute, with a beacon of light down to where it will land.
-            const FVec3 canopy = crate + FVec3{0.0f, 2.4f, 0.0f};
-            renderer.DrawShape(MeshShape::SPHERE, canopy, {2.6f, 1.1f, 2.6f}, color * 0.7f, 0.3f, realTime * 0.5f, 0.0f, sway);
-            for (int k = 0; k < 4; ++k)
-            {
-                const Float angle = static_cast<Float>(k) * 1.571f + 0.785f;
-                renderer.DrawBeam(crate + FVec3{0.0f, 0.4f, 0.0f},
-                                  canopy + FVec3{std::sin(angle) * 1.1f, -0.2f, std::cos(angle) * 1.1f}, 0.015f,
-                                  {0.9f, 0.9f, 0.85f}, 0.3f);
-            }
-            renderer.DrawBeam(drop.landing, crate, 0.08f, color, 1.0f);
-            renderer.DrawDecal(MeshShape::DISC, drop.landing + FVec3{0.0f, 0.03f, 0.0f}, {0.0f, 1.0f, 0.0f}, 1.4f,
-                               realTime, color * 0.6f, 0.2f);
-            continue;
-        }
-        // Landed: a hologram of what's inside spins over it.
-        const FVec3 icon = crate + FVec3{0.0f, 1.1f + 0.12f * std::sin(realTime * 2.5f + static_cast<Float>(drop.id)), 0.0f};
         const Float turn = realTime * 1.8f;
-        renderer.DrawGlow(icon, 1.3f, color, 0.25f);
+        FVec3 icon;
+        if (IsPowerPickup(drop.kind))
+        {
+            // Power-ups look nothing like the gun crates: a blazing orb on a pillar of light
+            // that reaches the sky, so they can be spotted from anywhere in the arena.
+            const Float pulse = 0.5f + 0.5f * std::sin(realTime * 5.0f + static_cast<Float>(drop.id));
+            icon = base + FVec3{0.0f, 1.3f + 0.2f * std::sin(realTime * 2.0f + static_cast<Float>(drop.id)), 0.0f};
+            renderer.DrawBeam(drop.landing, drop.landing + FVec3{0.0f, 60.0f, 0.0f}, 0.25f + 0.15f * pulse, color, 1.0f);
+            renderer.DrawBeam(drop.landing, drop.landing + FVec3{0.0f, 60.0f, 0.0f}, 0.08f, {1.0f, 1.0f, 1.0f}, 1.0f);
+            // A spinning ring of runes on the floor where it is (or will be).
+            const FVec3 floor = drop.landing + FVec3{0.0f, 0.05f, 0.0f};
+            renderer.DrawDecal(MeshShape::DISC, floor, {0.0f, 1.0f, 0.0f}, 2.4f, realTime, color * 0.8f, 0.3f);
+            for (int k = 0; k < 10; ++k)
+            {
+                const Float angle = static_cast<Float>(k) * 0.628f + realTime * 2.0f;
+                renderer.DrawShape(MeshShape::CUBE, floor + FVec3{std::sin(angle) * 1.8f, 0.08f, std::cos(angle) * 1.8f},
+                                   {0.18f, 0.08f, 0.35f}, color, 1.0f, angle);
+            }
+            // The orb: a see-through shell with the power's emblem inside, sparks circling it.
+            renderer.DrawGlow(icon, 1.6f + 0.4f * pulse, color, 0.55f);
+            renderer.DrawGlow(icon, 3.2f, color, 0.15f + 0.1f * pulse);
+            for (int k = 0; k < 6; ++k)
+            {
+                const Float angle = static_cast<Float>(k) * 1.047f + realTime * 3.0f;
+                const Float tilt = std::sin(angle * 2.0f + realTime) * 0.5f;
+                renderer.DrawShape(MeshShape::SPHERE, icon + FVec3{std::sin(angle) * 1.1f, tilt, std::cos(angle) * 1.1f},
+                                   {0.12f, 0.12f, 0.12f}, {1.0f, 1.0f, 1.0f}, 1.0f);
+            }
+            renderer.AddLight(DynamicLight{icon, color * (2.5f + 1.5f * pulse), 10.0f});
+        }
+        else
+        {
+            const Float sway = height > 0.0f ? 0.15f * std::sin(realTime * 2.0f + static_cast<Float>(drop.id)) : 0.0f;
+            const FVec3 crate = base + FVec3{0.0f, 0.45f, 0.0f};
+            const Float spin = height > 0.0f ? sway : 0.3f * static_cast<Float>(drop.id);
+            // A wooden crate with glowing straps in the colour of the gun inside.
+            renderer.DrawShape(MeshShape::CUBE, crate, {0.9f, 0.9f, 0.9f}, {0.5f, 0.34f, 0.18f}, 0.0f, spin, 0.0f, sway);
+            renderer.DrawShape(MeshShape::CUBE, crate, {0.94f, 0.16f, 0.94f}, color, 1.0f, spin, 0.0f, sway);
+            renderer.DrawShape(MeshShape::CUBE, crate, {0.16f, 0.94f, 0.94f}, color * 0.8f, 1.0f, spin, 0.0f, sway);
+            if (height > 0.0f)
+            {
+                // Under a parachute, with a beacon of light down to where it will land.
+                const FVec3 canopy = crate + FVec3{0.0f, 2.4f, 0.0f};
+                renderer.DrawShape(MeshShape::SPHERE, canopy, {2.6f, 1.1f, 2.6f}, color * 0.7f, 0.3f, realTime * 0.5f, 0.0f, sway);
+                for (int k = 0; k < 4; ++k)
+                {
+                    const Float angle = static_cast<Float>(k) * 1.571f + 0.785f;
+                    renderer.DrawBeam(crate + FVec3{0.0f, 0.4f, 0.0f},
+                                      canopy + FVec3{std::sin(angle) * 1.1f, -0.2f, std::cos(angle) * 1.1f}, 0.015f,
+                                      {0.9f, 0.9f, 0.85f}, 0.3f);
+                }
+                renderer.DrawBeam(drop.landing, crate, 0.08f, color, 1.0f);
+                renderer.DrawDecal(MeshShape::DISC, drop.landing + FVec3{0.0f, 0.03f, 0.0f}, {0.0f, 1.0f, 0.0f}, 1.4f,
+                                   realTime, color * 0.6f, 0.2f);
+                continue;
+            }
+            // Landed: a hologram of the gun inside spins over it.
+            icon = crate + FVec3{0.0f, 1.1f + 0.12f * std::sin(realTime * 2.5f + static_cast<Float>(drop.id)), 0.0f};
+            renderer.DrawGlow(icon, 1.3f, color, 0.25f);
+        }
         switch (drop.kind)
         {
         case PickupKind::WEAPON_BEES:

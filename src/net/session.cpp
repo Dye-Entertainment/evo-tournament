@@ -516,8 +516,10 @@ std::vector<UInt8> Session::BuildSnapshot(const World &world) const
             writer.Angle(world.hazardStates[h].yaw);
             writer.U8(static_cast<UInt8>(world.hazardStates[h].maw));
             const HazardState &state = world.hazardStates[h];
-            writer.U8(static_cast<UInt8>(static_cast<UInt8>(state.phase) | (state.gate ? 4 : 0) | (state.away ? 8 : 0)));
+            writer.U8(static_cast<UInt8>(static_cast<UInt8>(state.phase) | (state.gate ? 4 : 0) | (state.away ? 8 : 0) |
+                                         (state.rageTimer > 0.0f ? 16 : 0)));
             writer.U8(static_cast<UInt8>(std::clamp(state.phaseTime * 100.0f, 0.0f, 255.0f)));
+            writer.U16(static_cast<UInt16>(std::max<int>(state.health, 0)));
         }
     }
     // Monsters still in the arena.
@@ -901,7 +903,9 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
         }
         const UInt8 coming = reader.U8();
         const Float phase_time = static_cast<Float>(reader.U8()) / 100.0f;
-        const auto phase = static_cast<MonsterPhase>(coming % 3);
+        maw.health = static_cast<Int16>(reader.U16());
+        maw.rageTimer = (coming & 16) != 0 ? 1.0f : 0.0f;
+        const auto phase = static_cast<MonsterPhase>(coming % 4);
         if (phase != maw.phase || std::fabs(phase_time - maw.phaseTime) > 0.2f)
         {
             maw.phaseTime = phase_time;

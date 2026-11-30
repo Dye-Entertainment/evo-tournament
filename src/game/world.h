@@ -54,8 +54,8 @@ constexpr Float CHICKEN_SECONDS = 7.0f;
 // Titan power-up: how big the titan grows.
 constexpr Float TITAN_SCALE = 2.2f;
 // Glutton power-up: how far it pulls people in, and how close they get swallowed.
-constexpr Float GLUTTON_RADIUS = 10.0f;
-constexpr Float GLUTTON_BITE = 1.8f;
+constexpr Float GLUTTON_RADIUS = 14.0f;
+constexpr Float GLUTTON_BITE = 2.6f;
 // Monsters and the Maw come and go through gates (or in a puff of smoke) this fast.
 constexpr Float GATE_SECONDS = 1.6f;
 constexpr Float POOF_SECONDS = 0.35f;
@@ -577,6 +577,10 @@ struct HazardState
     Float phaseTime = 0.0f;
     // Host only: time until it leaves (or, while away, comes back).
     Float stayTimer = 40.0f;
+    // Killable: health, and while enraged it charges `rageTarget` (whoever hurt it last).
+    Int16 health = MAW_HEALTH;
+    Float rageTimer = 0.0f;
+    int rageTarget = -1;
     // Drawing: a smoothed head and the trail the body follows.
     FVec3 renderPosition;
     Float renderYaw = 0.0f;
@@ -710,6 +714,11 @@ class World final
     static Float MonsterPresence(const Monster &monster);
     [[nodiscard]]
     static Float MawPresence(const HazardState &state);
+    // Trace and blast targets numbered from here are Maws (hazard index added).
+    static constexpr int MAW_TARGET = 1000;
+    // Where a Maw can be hit: its head and the front of its body.
+    static primitive::AxisAlignedBox MawBounds(const HazardState &state);
+    static Bool MawShootable(const HazardState &state);
     // The box shots hit.
     [[nodiscard]]
     static primitive::AxisAlignedBox MonsterBounds(const Monster &monster);
@@ -769,7 +778,9 @@ class World final
     void MonsterLeave(Monster &monster, Bool gate);
     void EmitMonster(const Monster &monster, MonsterAction action, const FVec3 &p0, const FVec3 &p1 = FVec3{});
     // Hurts a monster; it dies (a Boomer goes off) when its health runs out.
+    // `index` is a monster index, or MAW_TARGET plus a hazard index for a Maw.
     void DamageMonster(size_t index, int attacker, Int16 amount);
+    void DamageMaw(size_t hazard, int attacker, Int16 amount);
     void BlowUpBoomer(const Monster &monster, int attacker);
     // The closest living player `from` can see within `range`, or -1.
     [[nodiscard]]

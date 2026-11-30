@@ -24,11 +24,14 @@ constexpr Float THUMPER_CRUSH = 2.4f;
 constexpr Float THUMPER_SHOCK = 7.0f;
 constexpr Float THUMPER_HALF = 1.1f;
 // Storm power-up: how often and how far the lightning reaches.
-constexpr Float STORM_INTERVAL = 1.0f;
-constexpr Float STORM_RANGE = 30.0f;
+constexpr Float STORM_INTERVAL = 0.5f;
+constexpr Float STORM_RANGE = 45.0f;
 constexpr Float STORM_CLOUD_HEIGHT = 3.4f;
 // A Meteor landing needs at least this much falling speed.
-constexpr Float METEOR_MIN_FALL = 10.0f;
+constexpr Float METEOR_MIN_FALL = 7.0f;
+// A Titan landing from a jump shakes the ground: everyone this close is flattened.
+constexpr Float TITAN_QUAKE_RADIUS = 5.0f;
+constexpr Float TITAN_QUAKE_FALL = 6.0f;
 
 UInt8 ToEventPlayer(const int player_id)
 {
@@ -47,14 +50,12 @@ Float PowerSeconds(const PowerKind kind)
     {
     case PowerKind::TITAN:
     case PowerKind::METEOR:
-        return 14.0f;
+        return 18.0f;
     case PowerKind::RAMPAGE:
-        return 10.0f;
     case PowerKind::OVERKILL:
-        return 12.0f;
     case PowerKind::STORM:
     case PowerKind::GLUTTON:
-        return 10.0f;
+        return 15.0f;
     default:
         return 0.0f;
     }
@@ -86,15 +87,15 @@ const Char *PowerHint(const PowerKind kind)
     switch (kind)
     {
     case PowerKind::TITAN:
-        return "You're huge. Walk over people to stomp them flat";
+        return "You're huge. Walk over people, or jump and land near them, to stomp them flat";
     case PowerKind::RAMPAGE:
         return "Run into people to splatter them";
     case PowerKind::OVERKILL:
         return "Every single hit is a kill shot";
     case PowerKind::STORM:
-        return "Lightning strikes your nearest enemy every second";
+        return "Lightning strikes your nearest enemy twice a second";
     case PowerKind::GLUTTON:
-        return "Everyone nearby gets pulled in and swallowed";
+        return "Everyone nearby gets pulled in and swallowed. Every meal heals";
     case PowerKind::METEOR:
         return "Jump high, land hard: the crater kills";
     default:
@@ -329,8 +330,77 @@ void World::MonsterLeave(Monster &monster, const Bool gate)
     EmitMonster(monster, gate ? MonsterAction::LEAVE_GATE : MonsterAction::LEAVE_POOF, monster.move.position);
 }
 
+primitive::AxisAlignedBox World::MawBounds(const HazardState &state)
+{
+    const FVec3 center = state.position + ForwardXZ(state.yaw) * 0.2f + FVec3{0.0f, 1.2f, 0.0f};
+    return primitive::AxisAlignedBox{center - FVec3{1.5f, 1.2f, 1.5f}, center + FVec3{1.5f, 1.3f, 1.5f}};
+}
+
+Bool World::MawShootable(const HazardState &state)
+{
+    return !state.away && state.health > 0 && MawPresence(state) > 0.5f;
+}
+
+void World::DamageMaw(const size_t hazard, const int attacker, const Int16 amount)
+{
+    if (hazard >= hazardStates.size() || amount <= 0)
+    {
+        return;
+    }
+    HazardState &state = hazardStates[hazard];
+    if (!MawShootable(state))
+    {
+        return;
+    }
+    state.health = static_cast<Int16>(state.health - amount);
+    // Furious: it goes after whoever hurt it last, twice as fast.
+    if (attacker >= 0 && attacker < MAX_PLAYERS && players[attacker].alive)
+    {
+        if (state.rageTimer <= 0.0f || state.rageTarget != attacker)
+        {
+            GameEvent event;
+            event.type = EventType::MONSTER;
+            event.a = static_cast<UInt8>(hazard);
+            event.b = static_cast<UInt8>(MonsterAction::WINDUP);
+            event.c = static_cast<UInt8>(MonsterKind::MAW);
+            event.p0 = state.position;
+            event.p1 = players[attacker].move.position;
+            EmitEvent(event);
+        }
+        state.rageTarget = attacker;
+        state.rageTimer = MAW_RAGE_SECONDS;
+        state.hunting = attacker;
+        state.huntTime = 0.0f;
+        state.ignoring = -1;
+    }
+    if (state.health > 0)
+    {
+        return;
+    }
+    // Slain. It drops away and a fresh one turns up a while later.
+    GameEvent event;
+    event.type = EventType::MONSTER;
+    event.a = static_cast<UInt8>(hazard);
+    event.b = static_cast<UInt8>(MonsterAction::DIE);
+    event.c = static_cast<UInt8>(MonsterKind::MAW);
+    event.p0 = state.position + FVec3{0.0f, 1.0f, 0.0f};
+    EmitEvent(event);
+    state.away = true;
+    state.phase = MonsterPhase::LEAVING;
+    state.hunting = -1;
+    state.rageTimer = 0.0f;
+    state.rageTarget = -1;
+    state.maw = MawState::IDLE;
+    state.stayTimer = random.NextRange(25.0f, 40.0f);
+}
+
 void World::DamageMonster(const size_t index, const int attacker, const Int16 amount)
 {
+    if (index >= static_cast<size_t>(MAW_TARGET))
+    {
+        DamageMaw(index - static_cast<size_t>(MAW_TARGET), attacker, amount);
+        return;
+    }
     if (index >= monsters.size())
     {
         return;
@@ -793,6 +863,9 @@ void World::StepMawComings(const size_t index, const Float delta_seconds)
                 state.maw = MawState::IDLE;
                 state.timer = 0.0f;
                 state.away = false;
+                state.health = MAW_HEALTH;
+                state.rageTimer = 0.0f;
+                state.rageTarget = -1;
                 state.phase = MonsterPhase::ARRIVING;
                 state.phaseTime = 0.0f;
                 state.gate = random.NextUnit() < 0.7f;
@@ -823,7 +896,7 @@ void World::StepMawComings(const size_t index, const Float delta_seconds)
         break;
     case MonsterPhase::ACTIVE:
         state.stayTimer -= delta_seconds;
-        if (state.stayTimer <= 0.0f && state.maw == MawState::IDLE)
+        if (state.stayTimer <= 0.0f && state.maw == MawState::IDLE && state.rageTimer <= 0.0f)
         {
             state.phase = MonsterPhase::LEAVING;
             state.phaseTime = 0.0f;
@@ -866,7 +939,7 @@ void World::StepDrops(const Float delta_seconds)
                         nextDropId = 1;
                     }
                     // A little over half are power-ups; the rest are the sky-only guns.
-                    if (random.NextUnit() < 0.55f)
+                    if (random.NextUnit() < 0.65f)
                     {
                         drop.kind = static_cast<PickupKind>(static_cast<int>(PickupKind::POWER_TITAN) + random.NextInt(0, 5));
                     }
@@ -913,7 +986,8 @@ void World::StepDrops(const Float delta_seconds)
             {
                 Player &player = players[i];
                 if (!player.active || !player.alive ||
-                    math::GetLength(player.move.position + FVec3{0.0f, 0.9f, 0.0f} - center) > 1.5f ||
+                    LengthXZ(player.move.position - drop.landing) > (IsPowerPickup(drop.kind) ? 2.4f : 1.8f) ||
+                    std::fabs(player.move.position.y + 0.9f - center.y) > 2.5f ||
                     !TryGivePickup(player, drop.kind))
                 {
                     continue;
@@ -964,6 +1038,27 @@ void World::StepPower(const int player_id, const Float delta_seconds)
             {
                 return;
             }
+        }
+        if (player.power == PowerKind::TITAN && player.fallPeak > TITAN_QUAKE_FALL)
+        {
+            // Ground pound.
+            for (int i = 0; i < MAX_PLAYERS; ++i)
+            {
+                Player &other = players[i];
+                const FVec3 offset = other.move.position - player.move.position;
+                if (i != player_id && other.active && other.alive && other.power != PowerKind::TITAN &&
+                    LengthXZ(offset) < TITAN_QUAKE_RADIUS && std::fabs(offset.y) < 2.5f)
+                {
+                    ContactKill(i, player_id, DamageSource::STOMP, 0);
+                }
+            }
+            GameEvent quake;
+            quake.type = EventType::CONTACT;
+            quake.a = static_cast<UInt8>(player_id);
+            quake.b = 3;
+            quake.c = NO_PLAYER;
+            quake.p0 = player.move.position;
+            EmitEvent(quake);
         }
         player.fallPeak = 0.0f;
     }
@@ -1022,6 +1117,24 @@ void World::StepPower(const int player_id, const Float delta_seconds)
                 return;
             }
         }
+        for (size_t h = 0; h < hazardStates.size() && h < arena.hazards.size(); ++h)
+        {
+            if (arena.hazards[h].kind != HazardKind::MAW || !MawShootable(hazardStates[h]))
+            {
+                continue;
+            }
+            const primitive::AxisAlignedBox box = MawBounds(hazardStates[h]);
+            const FVec3 center = (box.min + box.max) * 0.5f;
+            if (math::GetLength(center - me) < STORM_RANGE && arena.HasLineOfSight(cloud, center))
+            {
+                player.stormTimer = STORM_INTERVAL;
+                event.b = NO_PLAYER;
+                event.p1 = center;
+                EmitEvent(event);
+                DamageMaw(h, player_id, 150);
+                return;
+            }
+        }
         player.stormTimer = 0.25f;
         return;
     }
@@ -1039,7 +1152,7 @@ void World::StepPower(const int player_id, const Float delta_seconds)
         source = DamageSource::RAMPAGE;
         style = 1;
         // Only while charging along.
-        if (LengthXZ(player.move.velocity) < 4.0f)
+        if (LengthXZ(player.move.velocity) < 2.5f)
         {
             return;
         }
@@ -1062,11 +1175,11 @@ void World::StepPower(const int player_id, const Float delta_seconds)
         Bool touched = false;
         if (player.power == PowerKind::TITAN)
         {
-            touched = LengthXZ(offset) < 1.5f && offset.y > -0.6f && offset.y < 2.2f;
+            touched = LengthXZ(offset) < 2.4f && offset.y > -0.8f && offset.y < 2.8f;
         }
         else if (player.power == PowerKind::RAMPAGE)
         {
-            touched = LengthXZ(offset) < 1.3f && std::fabs(offset.y) < 1.8f;
+            touched = LengthXZ(offset) < 2.1f && std::fabs(offset.y) < 2.0f;
         }
         else
         {
@@ -1084,6 +1197,11 @@ void World::StepPower(const int player_id, const Float delta_seconds)
                                   FVec3{0.0f, 10.0f, 0.0f};
         }
         ContactKill(i, player_id, source, style);
+        if (player.power == PowerKind::GLUTTON)
+        {
+            // Every meal heals.
+            player.health = static_cast<Int16>(std::min(200, player.health + 50));
+        }
     }
     // Monsters don't survive it either.
     for (size_t m = 0; m < monsters.size(); ++m)
@@ -1098,6 +1216,22 @@ void World::StepPower(const int player_id, const Float delta_seconds)
         if (math::GetLength(closest - (me + FVec3{0.0f, 0.9f, 0.0f})) < (player.power == PowerKind::TITAN ? 2.0f : 1.4f))
         {
             DamageMonster(m, player_id, 1000);
+        }
+    }
+    // The Maw is too big to kill in one go, but it feels it.
+    for (size_t h = 0; h < hazardStates.size() && h < arena.hazards.size(); ++h)
+    {
+        if (arena.hazards[h].kind != HazardKind::MAW || !MawShootable(hazardStates[h]))
+        {
+            continue;
+        }
+        const primitive::AxisAlignedBox bounds = MawBounds(hazardStates[h]);
+        const FVec3 body = me + FVec3{0.0f, 0.9f, 0.0f};
+        const FVec3 closest{math::Clamp(body.x, bounds.min.x, bounds.max.x), math::Clamp(body.y, bounds.min.y, bounds.max.y),
+                            math::Clamp(body.z, bounds.min.z, bounds.max.z)};
+        if (math::GetLength(closest - body) < 1.0f)
+        {
+            DamageMaw(h, player_id, static_cast<Int16>(600.0f * delta_seconds));
         }
     }
 }

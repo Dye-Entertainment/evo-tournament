@@ -537,6 +537,50 @@ int ValidateMechanics()
         tick(0.05f);
     }
     check(world.monsters.empty(), "rails pop a gazer");
+
+    reset();
+    world.HostRespawn(a);
+    int owned = 0;
+    for (int w = 0; w < WEAPON_COUNT; ++w)
+    {
+        owned += world.players[a].hasWeapon[w] && world.players[a].ammo[w] > 0 ? 1 : 0;
+    }
+    check(owned == 3 && world.players[a].weapon != WeaponId::RIFLE, "respawn with two random guns");
+
+    reset();
+    for (size_t h = 0; h < world.arena.hazards.size(); ++h)
+    {
+        if (world.arena.hazards[h].kind != HazardKind::MAW)
+        {
+            continue;
+        }
+        HazardState &maw = world.hazardStates[h];
+        maw.away = false;
+        maw.phase = MonsterPhase::ACTIVE;
+        maw.phaseTime = 10.0f;
+        maw.stayTimer = 100.0f;
+        maw.health = MAW_HEALTH;
+        const primitive::AxisAlignedBox box = World::MawBounds(maw);
+        const FVec3 center = (box.min + box.max) * 0.5f;
+        const auto shoot = [&]()
+        {
+            Player &shooter = world.players[a];
+            shooter.weapon = WeaponId::RAIL;
+            shooter.hasWeapon[static_cast<int>(WeaponId::RAIL)] = true;
+            shooter.ammo[static_cast<int>(WeaponId::RAIL)] = 5;
+            world.HostFire(a, center + FVec3{0.0f, 2.5f, 0.0f}, {0.0f, -1.0f, 0.0f}, 1);
+        };
+        shoot();
+        check(maw.health < MAW_HEALTH && maw.health > 0 && maw.rageTarget == a && maw.rageTimer > 0.0f,
+              "shooting the maw enrages it");
+        world.players[a].move.position = maw.position + FVec3{30.0f, 0.0f, 0.0f};
+        tick(0.05f);
+        check(maw.hunting == a, "the maw charges whoever shot it");
+        maw.health = 5;
+        shoot();
+        check(maw.away && maw.health <= 0, "the maw can be killed");
+        break;
+    }
     return failures;
 }
 
@@ -589,6 +633,7 @@ int SimulateArena(const ArenaId arena_id)
     int monster_leaves = 0;
     int monster_deaths = 0;
     int monster_attacks = 0;
+    int maw_kills = 0;
     int ring_samples = 0;
     int sky_samples = 0;
     int altar_samples = 0;
@@ -628,6 +673,7 @@ int SimulateArena(const ArenaId arena_id)
                 monster_arrivals += action == MonsterAction::ARRIVE_GATE || action == MonsterAction::ARRIVE_POOF ? 1 : 0;
                 monster_leaves += action == MonsterAction::LEAVE_GATE || action == MonsterAction::LEAVE_POOF ? 1 : 0;
                 monster_deaths += action == MonsterAction::DIE ? 1 : 0;
+                maw_kills += action == MonsterAction::DIE && event.c == static_cast<UInt8>(MonsterKind::MAW) ? 1 : 0;
                 monster_attacks += action == MonsterAction::ATTACK || action == MonsterAction::LAND ? 1 : 0;
             }
             if (event.type == EventType::PICKUP)
@@ -762,8 +808,8 @@ int SimulateArena(const ArenaId arena_id)
     std::printf("\nweapon pickups dubstep %d cricket %d, dances %d\n",
                 pickups_by[static_cast<int>(PickupKind::WEAPON_DUBSTEP)],
                 pickups_by[static_cast<int>(PickupKind::WEAPON_CRICKET)], dances);
-    std::printf("chaos: drops %d taken %d powers %d, monsters in %d out %d died %d attacks %d\n", drops_fell,
-                drops_taken, powers, monster_arrivals, monster_leaves, monster_deaths, monster_attacks);
+    std::printf("chaos: drops %d taken %d powers %d, monsters in %d out %d died %d attacks %d, maws slain %d\n",
+                drops_fell, drops_taken, powers, monster_arrivals, monster_leaves, monster_deaths, monster_attacks, maw_kills);
     std::printf("kills by");
     for (int source = 0; source < static_cast<int>(DamageSource::COUNT); ++source)
     {

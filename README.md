@@ -37,7 +37,10 @@ or off.
 
 ### Weapons and pickups
 
-- **Pulse Rifle**: rapid hitscan rifle. You spawn with it.
+Every time you spawn you get the Pulse Rifle plus two other guns picked at random (any of
+them, sky-only guns included), with the random one in your hands.
+
+- **Pulse Rifle**: rapid hitscan rifle. You always spawn with it.
 - **Nova Launcher**: slow plasma orbs with splash damage and knockback. Useful for
   rocket-jumping (you take reduced self-damage).
 - **Rail Lance**: a slow-firing, hard-hitting beam. Headshots deal 1.75× damage.
@@ -81,9 +84,16 @@ or off.
 
 ### Sky drops
 
-Every 6 to 11 seconds a crate parachutes into a random spot, with a beam of light marking
-where it will land. It sits there for 30 seconds, blinking before it vanishes. Crates hold
-the four sky-only guns or one of six power-ups, and are the only way to get them.
+Every 6 to 11 seconds something falls out of the sky at a random spot. It sits there for 30
+seconds, blinking before it vanishes.
+
+- **Gun crates** are wooden crates on parachutes, with a hologram of the gun inside.
+- **Power-ups** (about two drops in three) look nothing like them: a glowing orb with the
+  power's emblem inside, sitting on a pillar of coloured light that reaches the sky, with a
+  ring of runes on the floor. A ★ marker with the power's name and distance shows on your
+  screen wherever it is, even through walls. Run through the ring to grab it.
+
+Crates are the only way to get the sky-only guns apart from spawning with them.
 
 Sky-only guns (each shares a key with an ordinary gun; press the key again to toggle):
 
@@ -97,18 +107,22 @@ Sky-only guns (each shares a key with an ordinary gun; press the key again to to
 - **Poultry Ray** (7, press again): turns the target into a chicken for seven seconds. A
   chicken can't shoot, throw, dodge or wall run, and dies to any hit at all.
 
-Power-ups last 10 to 14 seconds and blink as they run out. The HUD shows a bar for the one you
-have. Most of them kill by touch, and monsters don't survive them either:
+Power-ups last 15 to 18 seconds and blink as they run out. The HUD shows a bar for the one you
+have. Most of them kill by touch, and monsters don't survive them either (the Maw just takes a
+beating):
 
-- **Titan**: you grow to more than twice your size, take a third of the damage, and stomp
-  flat anyone you walk over.
-- **Rampage**: you run 70% faster and splatter anyone you run into, as long as you're moving.
+- **Titan**: you grow to more than twice your size and move faster. You take a fifth of the
+  damage and stomp flat anyone you walk over. Jump and land near people for a ground pound
+  that flattens everyone within five metres.
+- **Rampage**: you run twice as fast, take half damage, and splatter anyone you run into, as
+  long as you're moving.
 - **Overkill**: every hit from any weapon is a kill shot.
-- **Storm**: a thundercloud follows you and strikes your nearest visible enemy within 30 metres
-  once a second.
-- **Glutton**: everyone within ten metres is dragged towards you and swallowed whole.
-- **Meteor Boots**: lighter jumps, and a hard landing makes a huge burning crater that kills
-  anyone around you. You're immune to your own crater.
+- **Storm**: a thundercloud follows you and strikes your nearest visible enemy within 45 metres
+  twice a second.
+- **Glutton**: everyone within 14 metres is dragged towards you and swallowed whole. Every
+  meal heals you by 50.
+- **Meteor Boots**: moon jumps, and any landing from a real jump makes a huge burning crater
+  that kills anyone around you. You're immune to your own crater.
 
 ### Hazards
 
@@ -122,11 +136,18 @@ seconds, they get the frag; otherwise it counts as a suicide.
 - **The Maw** is a huge serpent that slithers around the ground floor. It hunts anyone it
   can see within about 25 metres, nearly as fast as you can run; when you're in front of its
   head it rears up, gapes and snaps shut, eating anyone in reach. It gives up on prey it
-  can't catch after a while. Get up high to escape it. It doesn't stay forever: every
+  can't catch after a while. Get up high to escape it. It can be killed, but it has 2000
+  health (a bar over it shows what's left once it's hurt). Every hit enrages it: it roars
+  and charges whoever hit it last at twice its normal speed, wherever they are, for eight
+  seconds. A slain Maw is replaced by a fresh one about half a minute later. It doesn't stay
+  forever: every
   half minute or so it sinks into a gate in the floor (or vanishes in a puff of smoke), and
   a little later it comes back somewhere else.
 
 ### Monsters
+
+Every monster can be shot, blown up, cut with the blade or killed with a power-up. When one
+gets hurt it turns on whoever hurt it last.
 
 Monsters come through purple gates in the floor, or pop out of a puff of smoke, at random
 spots every few seconds. After half a minute or so they leave the same way. They attack

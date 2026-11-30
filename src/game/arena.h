@@ -173,6 +173,11 @@ constexpr Float MAW_COOLDOWN = 1.2f;
 constexpr Float MAW_ROAM_SPEED = 4.5f;
 constexpr Float MAW_HUNT_SPEED = 7.2f;
 constexpr Float MAW_SIGHT = 24.0f;
+// The Maw can be killed, but it takes a lot: hurting it enrages it for a while, and it charges
+// whoever hit it last at double speed.
+constexpr int MAW_HEALTH = 2000;
+constexpr Float MAW_RAGE_SECONDS = 8.0f;
+constexpr Float MAW_RAGE_SPEEDUP = 2.0f;
 constexpr int MAW_SEGMENTS = 16;
 constexpr Float MAW_SEGMENT_SPACING = 0.8f;
 

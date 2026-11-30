@@ -344,6 +344,62 @@ void GameScene::FillHud()
         s.nameplates.push_back(plate);
     }
 
+    // A health bar over a hurt Maw.
+    for (size_t h = 0; h < world.hazardStates.size() && h < world.arena.hazards.size(); ++h)
+    {
+        const HazardState &maw = world.hazardStates[h];
+        if (world.arena.hazards[h].kind != HazardKind::MAW || maw.away || maw.health >= MAW_HEALTH || maw.health <= 0)
+        {
+            continue;
+        }
+        const FVec3 above = maw.renderPosition + FVec3{0.0f, 3.6f, 0.0f};
+        const Float distance = math::GetLength(above - cameraEye);
+        FVec2 screen_position;
+        if (distance > 50.0f || !renderer.Project(above, screen_position, width, height))
+        {
+            continue;
+        }
+        constexpr int BLOCKS = 12;
+        const int filled = std::clamp(static_cast<int>(std::ceil(static_cast<Float>(maw.health) * BLOCKS / MAW_HEALTH)), 1, BLOCKS);
+        UiNameplate plate;
+        plate.name = std::string(maw.rageTimer > 0.0f ? "ENRAGED MAW " : "THE MAW ");
+        for (int k = 0; k < BLOCKS; ++k)
+        {
+            plate.name += k < filled ? "\u2588" : "\u2591";
+        }
+        plate.color = maw.rageTimer > 0.0f ? "#ff3020" : "#e05080";
+        plate.alpha = math::Clamp((50.0f - distance) / 10.0f, 0.0f, 1.0f);
+        plate.size = 18.0f;
+        plate.x = screen_position.x / scale;
+        plate.y = screen_position.y / scale;
+        s.nameplates.push_back(plate);
+    }
+
+    // Power-ups are marked wherever they are, even through walls, with how far away they are.
+    for (const Drop &drop : world.drops)
+    {
+        if (!IsPowerPickup(drop.kind))
+        {
+            continue;
+        }
+        const FVec3 orb = drop.landing + FVec3{0.0f, World::DropHeight(drop) + 2.6f, 0.0f};
+        FVec2 screen_position;
+        if (!renderer.Project(orb, screen_position, width, height))
+        {
+            continue;
+        }
+        const Float distance = math::GetLength(orb - cameraEye);
+        UiNameplate plate;
+        plate.name = std::string("\u2605 ") + PowerName(PowerOf(drop.kind)) + "  " +
+                     std::to_string(static_cast<int>(distance)) + "m";
+        plate.color = Hex(PowerColor(PowerOf(drop.kind)));
+        plate.alpha = 0.75f + 0.25f * std::sin(realTime * 5.0f);
+        plate.size = math::Clamp(24.0f - distance * 0.1f, 17.0f, 24.0f);
+        plate.x = screen_position.x / scale;
+        plate.y = screen_position.y / scale;
+        s.nameplates.push_back(plate);
+    }
+
     if (s.alive)
     {
         s.crosshair = CrosshairName(player->weapon);

@@ -79,7 +79,7 @@ const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
     {0.0f, 0, 0.0f, DamageSource::BOWLING},
     {5.5f, 160, 24.0f, DamageSource::BOOMER},
     // A Meteor Boots crater: kills everyone near the landing (but not the jumper).
-    {6.5f, 400, 26.0f, DamageSource::METEOR},
+    {8.5f, 400, 30.0f, DamageSource::METEOR},
 };
 
 constexpr Float GRAVITY = 18.0f;
@@ -601,6 +601,23 @@ World::TraceResult World::Trace(
             result.headshot = false;
         }
     }
+    for (size_t h = 0; h < hazardStates.size() && h < arena.hazards.size(); ++h)
+    {
+        if (arena.hazards[h].kind != HazardKind::MAW || !MawShootable(hazardStates[h]))
+        {
+            continue;
+        }
+        Float distance = 0.0f;
+        FVec3 normal;
+        if (primitive::IntersectRay(MawBounds(hazardStates[h]), origin, direction, best, distance, normal) && distance < best)
+        {
+            best = distance;
+            result.hitPlayer = -1;
+            result.hitMonster = MAW_TARGET + static_cast<int>(h);
+            result.normal = normal;
+            result.headshot = false;
+        }
+    }
     result.end = origin + direction * best;
     return result;
 }
@@ -934,6 +951,23 @@ void World::HostRespawn(const int player_id)
     player.hasWeapon[static_cast<int>(WeaponId::RIFLE)] = true;
     player.ammo = {};
     player.ammo[static_cast<int>(WeaponId::RIFLE)] = GetWeaponDef(WeaponId::RIFLE).startAmmo;
+    // Every life starts with two random guns on top of the rifle, the first one in hand.
+    for (int given = 0; given < 2;)
+    {
+        const auto weapon = static_cast<WeaponId>(random.NextInt(1, WEAPON_COUNT - 1));
+        const int index = static_cast<int>(weapon);
+        if (player.hasWeapon[index])
+        {
+            continue;
+        }
+        player.hasWeapon[index] = true;
+        player.ammo[index] = GetWeaponDef(weapon).pickupAmmo;
+        if (given == 0)
+        {
+            player.weapon = weapon;
+        }
+        ++given;
+    }
     player.grenades = 2;
     player.mines = 1;
     player.throwCooldown = 0.5f;
@@ -1277,16 +1311,16 @@ MoveInput World::StatusMove(const Player &player, const MoveInput &input) const
     switch (player.power)
     {
     case PowerKind::RAMPAGE:
-        result.speedScale *= 1.7f;
+        result.speedScale *= 2.0f;
         break;
     case PowerKind::TITAN:
-        result.speedScale *= 1.15f;
+        result.speedScale *= 1.3f;
         break;
     case PowerKind::METEOR:
         // Moon jumps: floaty on the way up, normal on the way down so the landing hits hard.
         if (player.move.velocity.y > 0.0f)
         {
-            result.gravityScale *= 0.45f;
+            result.gravityScale *= 0.35f;
         }
         break;
     default:
@@ -1536,6 +1570,15 @@ Bool World::HostMelee(const int player_id, const FVec3 &origin, const FVec3 &dir
         players[target].move.velocity = players[target].move.velocity + direction * 6.0f;
         Kill(target, player_id, DamageSource::MELEE, false);
     }
+    else
+    {
+        // The blade cuts monsters too (and takes a chunk out of the Maw).
+        const TraceResult slash = Trace(origin, math::GetNormalized(direction), MELEE_RANGE + 0.5f, player_id);
+        if (slash.hitMonster >= 0)
+        {
+            DamageMonster(static_cast<size_t>(slash.hitMonster), player_id, slash.hitMonster >= MAW_TARGET ? 250 : 400);
+        }
+    }
     return true;
 }
 
@@ -1707,7 +1750,8 @@ void World::StepProjectiles(const Float delta_seconds)
     // loop over a stable list.
     std::vector<std::pair<Projectile, FVec3>> blasts;
     // Monster id, attacker, damage.
-    std::vector<std::tuple<UInt8, UInt8, Int16>> monster_damage;
+    // Monster id (or MAW_TARGET plus a hazard index), attacker, damage.
+    std::vector<std::tuple<int, UInt8, Int16>> monster_damage;
     for (Projectile projectile : projectiles)
     {
         projectile.life -= delta_seconds;
@@ -1854,11 +1898,32 @@ void World::StepProjectiles(const Float delta_seconds)
                 normal = monster_normal;
             }
         }
+        for (size_t h = 0; hits_players && distance > 0.0f && h < hazardStates.size() && h < arena.hazards.size(); ++h)
+        {
+            if (arena.hazards[h].kind != HazardKind::MAW || !MawShootable(hazardStates[h]))
+            {
+                continue;
+            }
+            Float maw_distance = 0.0f;
+            FVec3 maw_normal;
+            if (primitive::IntersectRay(MawBounds(hazardStates[h]), projectile.position, direction, best, maw_distance,
+                                        maw_normal) &&
+                maw_distance <= best)
+            {
+                best = maw_distance;
+                hit_monster = MAW_TARGET + static_cast<int>(h);
+                hit_player = -1;
+                hit_arena = false;
+                normal = maw_normal;
+            }
+        }
         const FVec3 contact = projectile.position + direction * std::max(0.0f, best - 0.05f);
         // Monster hits are applied after the sweep, so the list stays put while it runs.
         const auto hurt_monster = [&](const Int16 amount)
         {
-            monster_damage.emplace_back(monsters[static_cast<size_t>(hit_monster)].id, projectile.owner, amount);
+            monster_damage.emplace_back(hit_monster >= MAW_TARGET ? hit_monster
+                                                                  : static_cast<int>(monsters[static_cast<size_t>(hit_monster)].id),
+                                        projectile.owner, amount);
         };
 
         if (kind == ProjectileKind::BEE)
@@ -2158,6 +2223,11 @@ void World::StepProjectiles(const Float delta_seconds)
 
     for (const auto &[id, attacker, amount] : monster_damage)
     {
+        if (id >= MAW_TARGET)
+        {
+            DamageMaw(static_cast<size_t>(id - MAW_TARGET), attacker < MAX_PLAYERS ? attacker : -1, amount);
+            continue;
+        }
         for (size_t m = 0; m < monsters.size(); ++m)
         {
             if (monsters[m].id == id)
@@ -2278,6 +2348,22 @@ void World::Explode(const Projectile &projectile, const FVec3 &position)
             hurt.emplace_back(monster.id, static_cast<Int16>(static_cast<Float>(def.damage) * (1.0f - 0.5f * distance / def.radius)));
         }
     }
+    for (size_t h = 0; h < hazardStates.size() && h < arena.hazards.size(); ++h)
+    {
+        if (arena.hazards[h].kind != HazardKind::MAW || !MawShootable(hazardStates[h]))
+        {
+            continue;
+        }
+        const primitive::AxisAlignedBox bounds = MawBounds(hazardStates[h]);
+        const FVec3 closest{math::Clamp(position.x, bounds.min.x, bounds.max.x),
+                            math::Clamp(position.y, bounds.min.y, bounds.max.y),
+                            math::Clamp(position.z, bounds.min.z, bounds.max.z)};
+        const Float distance = math::GetLength(closest - position);
+        if (distance <= def.radius)
+        {
+            DamageMaw(h, owner, static_cast<Int16>(static_cast<Float>(def.damage) * (1.0f - 0.5f * distance / def.radius)));
+        }
+    }
     for (const auto &[id, amount] : hurt)
     {
         for (size_t m = 0; m < monsters.size(); ++m)
@@ -2351,9 +2437,14 @@ void World::Damage(
         // Everything hits like a truck: at least enough to drop a full-health player.
         dealt = static_cast<Int16>(std::min(1000, std::max(150, dealt * 10)));
     }
+    // Titans shrug most of it off; a rampage is hard to stop.
     if (player.power == PowerKind::TITAN)
     {
-        dealt = static_cast<Int16>(std::max(1, dealt / 3));
+        dealt = static_cast<Int16>(std::max(1, dealt / 5));
+    }
+    else if (player.power == PowerKind::RAMPAGE)
+    {
+        dealt = static_cast<Int16>(std::max(1, dealt / 2));
     }
     const auto absorbed = static_cast<Int16>(
         std::min<int>(player.armor, static_cast<int>(static_cast<Float>(dealt) * 2.0f / 3.0f))
@@ -2947,7 +3038,23 @@ void World::StepMaw(const size_t index, const Float delta_seconds)
         }
     }
 
+    // Enraged: it charges whoever hurt it last, wherever they are, and doesn't give up.
+    state.rageTimer = std::max(0.0f, state.rageTimer - delta_seconds);
+    if (state.rageTimer > 0.0f && state.rageTarget >= 0 && state.rageTarget < MAX_PLAYERS &&
+        players[state.rageTarget].active && players[state.rageTarget].alive)
+    {
+        state.hunting = state.rageTarget;
+    }
+    else if (state.rageTimer > 0.0f)
+    {
+        state.rageTimer = 0.0f;
+        state.rageTarget = -1;
+    }
     state.huntTime = state.hunting >= 0 && state.hunting == previous ? state.huntTime + delta_seconds : 0.0f;
+    if (state.rageTimer > 0.0f)
+    {
+        state.huntTime = 0.0f;
+    }
     if (state.huntTime > 7.0f)
     {
         state.ignoring = state.hunting;
@@ -2980,6 +3087,10 @@ void World::StepMaw(const size_t index, const Float delta_seconds)
     }
 
     Float speed = state.hunting >= 0 ? MAW_HUNT_SPEED : MAW_ROAM_SPEED;
+    if (state.rageTimer > 0.0f)
+    {
+        speed *= MAW_RAGE_SPEEDUP;
+    }
     if (state.maw == MawState::WINDUP)
     {
         speed = 0.0f;
