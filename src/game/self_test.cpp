@@ -1486,6 +1486,46 @@ int ValidateBotSwitches()
         unpaused = std::max(unpaused, std::sqrt(delta.x * delta.x + delta.z * delta.z));
     }
     check(unpaused > 1.0f, "unpaused bots get going again");
+
+    // A player finishes a paused Gillian bot, through the same tick the game runs.
+    for (int f = 0; f < FINISHER_COUNT; ++f)
+    {
+        World duel;
+        MatchSettings duel_settings;
+        duel_settings.botCount = 1;
+        duel.Initialize(duel_settings);
+        duel.botCharacter = static_cast<Int8>(CharacterId::GILLIAN);
+        duel.botsPaused = true;
+        const int me = duel.AddPlayer("Me", PlayerControl::LOCAL, -1);
+        const int bot = duel.AddPlayer("Bot", PlayerControl::BOT, -1);
+        duel.players[me].finisher = static_cast<UInt8>(f);
+        for (int frame = 0; frame < 60; ++frame)
+        {
+            duel.HostTick(STEP, MoveInput{}, FireRequest{});
+        }
+        Player &mine = duel.players[me];
+        Player &target = duel.players[bot];
+        // Stand right behind them, looking at them.
+        const FVec3 spot = target.move.position - FVec3{0.0f, 0.0f, 1.3f};
+        mine.move.position = spot;
+        mine.move.velocity = {};
+        mine.yaw = 0.0f;
+        mine.pitch = -0.1f;
+        FireRequest swing;
+        swing.melee = true;
+        swing.origin = World::PlayerEye(mine);
+        swing.direction = math::GetDirectionFromYawPitch(mine.yaw, mine.pitch);
+        swing.throwDirection = swing.direction;
+        duel.HostTick(STEP, MoveInput{}, swing);
+        const Bool started = World::Finishing(mine) && World::Finishing(target);
+        for (int frame = 0; frame < 60 * 5; ++frame)
+        {
+            duel.HostTick(STEP, MoveInput{}, FireRequest{});
+        }
+        std::printf("  %s on a paused Gillian bot: started %d, frags %d\n", FinisherName(static_cast<FinisherId>(f)),
+                    started ? 1 : 0, mine.frags);
+        check(started && mine.frags == 1, "  the finisher lands and kills");
+    }
     return failures;
 }
 

@@ -1957,6 +1957,10 @@ void GameScene::DrawWorld()
             Player victim;
             attacker.colorIndex = static_cast<UInt8>(f);
             victim.colorIndex = static_cast<UInt8>(f + 5);
+            if (pose_character != nullptr)
+            {
+                attacker.character = victim.character = static_cast<UInt8>(std::atoi(pose_character));
+            }
             for (Player *model : {&attacker, &victim})
             {
                 model->active = true;

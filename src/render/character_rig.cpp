@@ -302,6 +302,30 @@ void CharacterRig::Pose(const PlayerPose &pose, const FVec3 &base, const Float y
         place(at(TOES));
     }
 
+    // Limbs cut off by the lightsaber: everything from the upper arm (or leg) down shrinks to
+    // nothing at the shoulder (or hip), leaving a stump.
+    for (int side = 0; side < 2; ++side)
+    {
+        for (int limb = 0; limb < 2; ++limb)
+        {
+            const int bit = limb == 0 ? side : 2 + side;
+            if ((pose.severed & (1U << bit)) == 0)
+            {
+                continue;
+            }
+            const int first = limb == 0 ? UPPER_ARM : UPPER_LEG;
+            const int last = limb == 0 ? HAND : TOES;
+            const FVec3 root = position[static_cast<size_t>(SideJoint(side, first))];
+            for (int part = first; part <= last; ++part)
+            {
+                const auto j = static_cast<size_t>(SideJoint(side, part));
+                constexpr Float GONE = 0.001f;
+                rotation[j] = Basis{rotation[j].x * GONE, rotation[j].y * GONE, rotation[j].z * GONE};
+                position[j] = root;
+            }
+        }
+    }
+
     // Pose space to the world (relative to `base`): PoseToWorld is affine, so take its axes.
     const FVec3 origin = PoseToWorld(pose, base, yaw, {0.0f, 0.0f, 0.0f});
     const Basis world{PoseToWorld(pose, base, yaw, {1.0f, 0.0f, 0.0f}) - origin,
