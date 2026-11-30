@@ -50,6 +50,19 @@ enum class Sound : UInt8
     WHISTLE,
     TROMBONE,
     CRICKET,
+    GRAV_FIRE,
+    FLOAT_UP,
+    SLAM,
+    SHRINK,
+    SWAP,
+    SINGULARITY,
+    FREEZE,
+    SHATTER,
+    CLUCK_FIRE,
+    SWING,
+    SLASH,
+    SQUISH,
+    TELEPORT,
     COUNT
 };
 

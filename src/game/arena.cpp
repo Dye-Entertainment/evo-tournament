@@ -336,7 +336,7 @@ void Arena::AddJumpPad(const FVec3 &center, const FVec3 &direction, const FVec3 
     jumpPads.push_back(
         JumpPad{
             primitive::AxisAlignedBox{center - FVec3{1.0f, 0.0f, 1.0f}, center + FVec3{1.0f, 0.7f, 1.0f}},
-            direction * PAD_HORIZONTAL_SPEED + FVec3{0.0f, PAD_VERTICAL_SPEED, 0.0f}
+            direction * PAD_HORIZONTAL_SPEED + FVec3{0.0f, PAD_VERTICAL_SPEED, 0.0f}, false, FVec3{}
         }
     );
     lights.push_back(ArenaLight{center + FVec3{0.0f, 1.2f, 0.0f}, color * 0.9f, 7.0f});
@@ -598,6 +598,12 @@ void Arena::BuildBastion()
         {PickupKind::WEAPON_CRICKET, {0, CROWN_HEIGHT, 0}},
         {PickupKind::AMMO_CRICKET, {44, TOWER_HEIGHT, 0}},
         {PickupKind::AMMO_CRICKET, {-44, TOWER_HEIGHT, 0}},
+        {PickupKind::WEAPON_GRAV, {22, 0, -6}},
+        {PickupKind::WEAPON_SHRINK, {-22, 0, 6}},
+        {PickupKind::WEAPON_SWAP, {8, 0, 30}},
+        {PickupKind::WEAPON_SINGULARITY, {-8, 0, -30}},
+        {PickupKind::WEAPON_FREEZE, {22, 0, 6}},
+        {PickupKind::WEAPON_CLUCKER, {-22, 0, -6}},
     };
 
     // Bot navigation graph.
@@ -854,8 +860,9 @@ std::vector<int> Arena::FindPath(const int from, const int to) const
         }
         // Stepping onto a pad launches you, so from a pad's waypoint the only way on is where
         // the pad throws you: its one-way links.
-        const Bool on_pad = std::any_of(jumpPads.begin(), jumpPads.end(), [&](const JumpPad &pad)
-                                        { return primitive::Contains(pad.trigger, waypoints[current].position); });
+        const FVec3 here = waypoints[current].position;
+        const Bool on_pad = std::any_of(jumpPads.begin(), jumpPads.end(), [&here](const JumpPad &pad)
+                                        { return primitive::Contains(pad.trigger, here); });
         for (const int next : waypoints[current].links)
         {
             if (on_pad)

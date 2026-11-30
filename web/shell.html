@@ -156,12 +156,16 @@
     width: 48px; height: 48px; right: calc(46px + env(safe-area-inset-right)); bottom: 134px;
     background: rgba(255, 64, 48, 0.2); border-color: rgba(255, 64, 48, 0.6); font-size: 11px;
   }
+  #t-melee {
+    width: 52px; height: 52px; right: calc(198px + env(safe-area-inset-right)); bottom: 100px;
+    background: rgba(255, 60, 50, 0.2); border-color: rgba(255, 80, 70, 0.6); font-size: 11px;
+  }
   #t-weapons {
     position: absolute;
     right: calc(14px + env(safe-area-inset-right));
     top: calc(100px + env(safe-area-inset-top));
     display: grid;
-    grid-template-columns: repeat(3, 36px);
+    grid-template-columns: repeat(5, 36px);
     gap: 5px;
   }
   #t-weapons .tbtn { position: static; width: 36px; height: 36px; border-radius: 9px; font-size: 13px; }
@@ -240,9 +244,13 @@
     <div class="tbtn" data-code="Digit5" data-key="5">5</div>
     <div class="tbtn" data-code="Digit6" data-key="6">6</div>
     <div class="tbtn" data-code="Digit7" data-key="7">7</div>
+    <div class="tbtn" data-code="Digit8" data-key="8">8</div>
+    <div class="tbtn" data-code="Digit9" data-key="9">9</div>
+    <div class="tbtn" data-code="Digit0" data-key="0">0</div>
   </div>
   <div class="tbtn" id="t-gren" data-code="KeyG" data-key="g">GREN</div>
   <div class="tbtn" id="t-mine" data-code="KeyF" data-key="f">MINE</div>
+  <div class="tbtn" id="t-melee" data-code="KeyR" data-key="r">STAB</div>
   <div class="tbtn" id="t-dodge" data-code="ShiftLeft" data-key="Shift">DODGE</div>
   <div class="tbtn" id="t-jump" data-code="Space" data-key=" ">JUMP</div>
   <div class="tbtn" id="t-fire">FIRE</div>

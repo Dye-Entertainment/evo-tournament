@@ -266,10 +266,10 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 #ammo .name { position: absolute; left: 18dp; top: 10dp; font-size: 15dp; }
 #ammo .number { right: 18dp; text-align: right; }
 
-#slots { position: absolute; right: 24dp; bottom: 104dp; width: 230dp; height: 116dp; }
-.slot { position: absolute; top: 0; width: 72dp; height: 36dp; background-color: #08080e96; border-radius: 6dp; }
+#slots { position: absolute; right: 24dp; bottom: 104dp; width: 236dp; height: 156dp; }
+.slot { position: absolute; top: 0; width: 56dp; height: 36dp; background-color: #08080e96; border-radius: 6dp; }
 .slot.selected { background-color: #ff8c2878; }
-.slot .label { position: absolute; left: 5dp; top: 3dp; font-size: 11dp; margin: 0; }
+.slot .label { position: absolute; left: 4dp; top: 3dp; font-size: 10dp; margin: 0; }
 .slot .count { position: absolute; right: 6dp; top: 16dp; font-size: 14dp; }
 .slot.missing .label, .slot.missing .count { color: #6e6e78a0; }
 

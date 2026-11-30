@@ -45,6 +45,15 @@ const Char *CrosshairName(const WeaponId weapon)
         return "ripper";
     case WeaponId::CRICKET:
         return "cricket";
+    case WeaponId::GRAV:
+    case WeaponId::SINGULARITY:
+        return "nova";
+    case WeaponId::SHRINK:
+    case WeaponId::SWAP:
+    case WeaponId::FREEZE:
+        return "rail";
+    case WeaponId::CLUCKER:
+        return "ripper";
     default:
         return "rifle";
     }
@@ -349,10 +358,17 @@ void GameScene::FillHud()
             const auto id = static_cast<WeaponId>(w);
             slot.owned = player->hasWeapon[w];
             slot.selected = w == weapon;
-            slot.label = std::to_string(w + 1) + " " + DamageSourceName(SourceOf(id));
-            // Rows of three, the first row on top.
-            slot.x = (w % 3) * 78;
-            slot.y = (w / 3) * 40;
+            // Keys 1-7 hold one weapon each; 8, 9 and 0 hold two that the key toggles between.
+            static const Char *const KEYS[WEAPON_COUNT] = {"1", "2", "3", "4", "5", "6", "7",
+                                                           "8", "9", "0", "8", "9", "0"};
+            static const Char *const SHORT[WEAPON_COUNT] = {"PULSE",  "NOVA",   "RAIL", "SCATTER", "DUBSTEP",
+                                                            "RIPPER", "CRICKET", "GRAV", "SHRINK", "SWAP",
+                                                            "HOLE",   "FREEZE", "CLUCK"};
+            slot.label = std::string(KEYS[w]) + " " + SHORT[w];
+            // Rows of four in key order: the pairs sit side by side on the last rows.
+            static const int ORDER[WEAPON_COUNT] = {0, 1, 2, 3, 4, 5, 6, 7, 9, 11, 8, 10, 12};
+            slot.x = (ORDER[w] % 4) * 60;
+            slot.y = (ORDER[w] / 4) * 40;
             slot.color = slot.owned ? Hex(GetWeaponDef(id).color) : "#6e6e78";
             slot.ammo = slot.owned ? std::to_string(player->ammo[w]) : "-";
         }

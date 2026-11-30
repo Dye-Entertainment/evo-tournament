@@ -288,7 +288,8 @@
             <div>- Space - jump, press again in the air to double jump</div>
             <div>- Double-tap a direction or press Shift - dodge</div>
             <div>- Jump along a wall while holding W - wall run, Space to kick off</div>
-            <div>- 1 to 7 / mouse wheel / Q - switch weapons</div>
+            <div>- 1 to 0 / mouse wheel / Q - switch weapons (8, 9 and 0 hold two each: press again to toggle)</div>
+            <div>- R - melee blade: kills instantly at arm's length</div>
             <div>- G or right click - grenade,  F - proximity mine</div>
             <div>- Z X C V B N - emotes (E picks one at random)</div>
             <div>- Tab - scoreboard,  Esc - menu</div>

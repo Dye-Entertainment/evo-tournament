@@ -276,6 +276,168 @@ int ValidateSounds()
 
 namespace
 {
+// Runs each special weapon and the melee blade on two players and checks they do what they say.
+int ValidateMechanics()
+{
+    int failures = 0;
+    World world;
+    MatchSettings settings;
+    settings.botCount = 0;
+    settings.arena = ArenaId::BASTION;
+    world.Initialize(settings);
+    const int a = world.AddPlayer("A", PlayerControl::LOCAL, -1);
+    const int b = world.AddPlayer("B", PlayerControl::LOCAL, -1);
+    constexpr Float STEP = 1.0f / 60.0f;
+    const FVec3 spot{24.3f, 0.0f, 0.0f};
+    const auto place = [&](const int id, const FVec3 &position)
+    {
+        Player &player = world.players[id];
+        if (!player.alive)
+        {
+            world.HostRespawn(id);
+        }
+        player.move = MoveState{};
+        player.move.position = position;
+        player.move.onGround = true;
+        player.health = 100;
+        player.armor = 0;
+        player.freezeTimer = 0.0f;
+        player.shrinkTimer = 0.0f;
+        player.floatTimer = 0.0f;
+        player.meleeCooldown = 0.0f;
+    };
+    const auto reset = [&]()
+    {
+        place(a, spot);
+        place(b, spot + FVec3{0.0f, 0.0f, 6.0f});
+        world.projectiles.clear();
+        static_cast<void>(world.TakeNewEvents());
+    };
+    const auto tick = [&](const Float seconds)
+    {
+        for (int f = 0; f < static_cast<int>(seconds * 60.0f); ++f)
+        {
+            world.HostTick(STEP, MoveInput{}, FireRequest{});
+        }
+    };
+    const auto fire = [&](const WeaponId weapon)
+    {
+        Player &shooter = world.players[a];
+        shooter.weapon = weapon;
+        shooter.hasWeapon[static_cast<int>(weapon)] = true;
+        shooter.ammo[static_cast<int>(weapon)] = 5;
+        const FVec3 eye = World::PlayerEye(shooter);
+        const primitive::AxisAlignedBox box = World::HitBounds(world.players[b]);
+        world.HostFire(a, eye, math::GetNormalized((box.min + box.max) * 0.5f - eye), 1);
+    };
+    const auto killed_by = [&](const DamageSource source)
+    {
+        for (const GameEvent &event : world.TakeNewEvents())
+        {
+            if (event.type == EventType::KILL && event.b == b &&
+                static_cast<DamageSource>(event.c & 0x7F) == source)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto check = [&](const Bool ok, const Char *what)
+    {
+        std::printf("  %-34s %s\n", what, ok ? "ok" : "FAILED");
+        failures += ok ? 0 : 1;
+    };
+    std::printf("== weapon mechanics\n");
+
+    reset();
+    place(b, spot + FVec3{0.0f, 0.0f, 1.6f});
+    world.HostMelee(a, World::PlayerEye(world.players[a]), {0.0f, -0.2f, 1.0f});
+    check(!world.players[b].alive && killed_by(DamageSource::MELEE), "melee kills at arm's length");
+    reset();
+    place(b, spot + FVec3{0.0f, 0.0f, 4.0f});
+    world.HostMelee(a, World::PlayerEye(world.players[a]), {0.0f, 0.0f, 1.0f});
+    check(world.players[b].alive, "melee misses out of reach");
+
+    reset();
+    fire(WeaponId::FREEZE);
+    const Bool frozen = world.players[b].freezeTimer > 0.0f && world.players[b].alive;
+    tick(0.2f);
+    fire(WeaponId::RAIL);
+    check(frozen && !world.players[b].alive && killed_by(DamageSource::SHATTER), "freeze then shatter");
+
+    reset();
+    fire(WeaponId::SHRINK);
+    const Bool shrunk = world.players[b].shrinkTimer > 0.0f;
+    world.players[a].move.position = world.players[b].move.position + FVec3{0.2f, 0.3f, 0.0f};
+    tick(0.1f);
+    check(shrunk && !world.players[b].alive && killed_by(DamageSource::SQUASH), "shrink then squash");
+
+    reset();
+    const FVec3 before_a = world.players[a].move.position;
+    const FVec3 before_b = world.players[b].move.position;
+    fire(WeaponId::SWAP);
+    check(math::GetLength(world.players[a].move.position - before_b) < 0.1f &&
+              math::GetLength(world.players[b].move.position - before_a) < 0.1f,
+          "switcheroo swaps places");
+
+    reset();
+    Float peak = 0.0f;
+    world.players[a].weapon = WeaponId::GRAV;
+    {
+        Projectile orb;
+        orb.owner = static_cast<UInt8>(a);
+        orb.kind = ProjectileKind::GRAV;
+        orb.position = world.players[b].move.position + FVec3{0.0f, 1.0f, -1.2f};
+        orb.velocity = {0.0f, 0.0f, 20.0f};
+        orb.life = 2.0f;
+        orb.id = 999;
+        world.projectiles.push_back(orb);
+    }
+    for (int f = 0; f < 60 * 6; ++f)
+    {
+        world.HostTick(STEP, MoveInput{}, FireRequest{});
+        peak = std::max(peak, world.players[b].move.position.y);
+    }
+    check(peak > 5.0f && (!world.players[b].alive || world.players[b].health < 60), "grav lifter floats and slams");
+    std::printf("    rose %.1f m, health %d\n", peak, world.players[b].health);
+
+    reset();
+    {
+        Projectile hole;
+        hole.owner = static_cast<UInt8>(a);
+        hole.kind = ProjectileKind::SINGULARITY;
+        hole.position = world.players[b].move.position + FVec3{0.0f, 1.5f, 7.0f};
+        hole.resting = true;
+        hole.life = SINGULARITY_SECONDS;
+        hole.id = 998;
+        world.projectiles.push_back(hole);
+    }
+    const Float start_gap = 7.0f;
+    tick(1.0f);
+    const Float gap = math::GetLength(world.projectiles.empty() ? FVec3{} : world.projectiles[0].position -
+                                                                       world.players[b].move.position);
+    check(!world.players[b].alive || gap < start_gap - 2.0f, "singularity pulls players in");
+    tick(3.0f);
+    check(world.projectiles.empty(), "singularity collapses");
+
+    reset();
+    {
+        // A chicken launched off to the side should curve round into its prey.
+        Projectile chicken;
+        chicken.owner = static_cast<UInt8>(a);
+        chicken.kind = ProjectileKind::CHICKEN;
+        chicken.position = World::PlayerEye(world.players[a]);
+        chicken.velocity = math::GetNormalized(FVec3{0.5f, 0.0f, 1.0f}) * GetWeaponDef(WeaponId::CLUCKER).projectileSpeed;
+        chicken.life = 5.0f;
+        chicken.id = 997;
+        world.projectiles.push_back(chicken);
+    }
+    world.players[b].move.position = world.players[b].move.position + FVec3{0.0f, 0.0f, 6.0f};
+    tick(2.0f);
+    check(world.players[b].health < 100 || !world.players[b].alive, "cluckbuster chickens home in");
+    return failures;
+}
+
 int SimulateArena(const ArenaId arena_id)
 {
     World world;
@@ -396,7 +558,11 @@ int SimulateArena(const ArenaId arena_id)
                 std::printf("NaN position for %s\n", player.name.c_str());
                 ++failures;
             }
-            if (world.arena.IsBlocked(PlayerBounds(p + FVec3{0.0f, 0.01f, 0.0f})))
+            // Standing on a floor or pressed up against a ceiling (floating) is touching, not inside.
+            primitive::AxisAlignedBox inside = PlayerBounds(p);
+            inside.min.y += 0.01f;
+            inside.max.y -= 0.01f;
+            if (world.arena.IsBlocked(inside))
             {
                 std::printf("%s embedded in geometry at %.2f %.2f %.2f\n", player.name.c_str(), p.x, p.y, p.z);
                 ++failures;
@@ -526,6 +692,7 @@ int RunSelfTest()
 {
     int failures = ValidateSounds();
     failures += ValidateWallRun();
+    failures += ValidateMechanics();
     for (int arena = 0; arena < ARENA_COUNT; ++arena)
     {
         const int arena_failures = SimulateArena(static_cast<ArenaId>(arena));
@@ -655,6 +822,39 @@ int RunNetTest()
     if (client_world.players[remote_id].name != "Client" || client_world.players[0].name != "Host")
     {
         std::printf("roster names wrong\n");
+        ++failures;
+    }
+
+    // A melee swing from the client reaches the host, and a host-side warp (Switcheroo) moves the
+    // client, whose state from before the warp is then ignored.
+    int remote_melees = 0;
+    const FVec3 warp_target = host_world.players[remote_id].move.position + FVec3{3.0f, 0.0f, 0.0f};
+    for (int frame = 0; frame < 60; ++frame)
+    {
+        if (frame == 5 && client_world.players[remote_id].alive)
+        {
+            const Player &me = client_world.players[remote_id];
+            client.SendMelee(World::PlayerEye(me), math::GetDirectionFromYawPitch(me.yaw, 0.0f));
+        }
+        if (frame == 20 && host_world.players[remote_id].alive)
+        {
+            Player &remote = host_world.players[remote_id];
+            remote.move.position = warp_target;
+            remote.warpCount = static_cast<UInt8>(remote.warpCount + 1);
+        }
+        host_world.HostTick(STEP, MoveInput{}, FireRequest{});
+        host.Update(host_world, STEP);
+        for (const GameEvent &event : host_world.TakeNewEvents())
+        {
+            remote_melees += event.type == EventType::MELEE && event.a == remote_id ? 1 : 0;
+        }
+        client.Update(client_world, STEP);
+        static_cast<void>(client_world.TakeNewEvents());
+    }
+    const Float warp_error = math::GetLength(client_world.players[remote_id].move.position - warp_target);
+    std::printf("host saw %d melee swing(s), client landed %.2f m from its warp\n", remote_melees, warp_error);
+    if (client_world.players[remote_id].alive && (remote_melees != 1 || warp_error > 1.0f))
+    {
         ++failures;
     }
 

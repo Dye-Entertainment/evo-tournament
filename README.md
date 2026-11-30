@@ -20,7 +20,8 @@ multi-level arenas. It runs natively on Linux and in the browser.
 | Jump, double jump | Space (press again in the air) |
 | Dodge | Double-tap a direction, or Shift |
 | Wall run | Jump alongside a wall while holding forward; Space kicks off it |
-| Weapons | 1–7, mouse wheel, Q for the last weapon |
+| Weapons | 1–0, mouse wheel, Q for the last weapon. 8, 9 and 0 each hold two weapons: press again to toggle |
+| Melee blade | R: kills instantly at arm's length |
 | Throw grenade | G or right click |
 | Place proximity mine | F |
 | Emotes | Z Disco, X Chicken, C Flex, V Point and laugh, B Wave, N Play dead; E for a random one |
@@ -29,7 +30,7 @@ multi-level arenas. It runs natively on Linux and in the browser.
 
 On phones and tablets the browser version shows touch controls: drag on the left side to move
 (flick the stick twice for a dodge), swipe on the right side to aim, and use the FIRE, JUMP,
-DODGE, GREN, MINE, weapon 1–7, SCORES, EMOTE and pause buttons. Tap **PLAY** (or the arena) to start; aim speed follows
+DODGE, GREN, MINE, STAB, weapon 1–0, SCORES, EMOTE and pause buttons. Tap **PLAY** (or the arena) to start; aim speed follows
 the *Mouse sensitivity* option. Joining by typing a code needs a keyboard, but invite links
 (`?join=CODE`) work. Add `?touch=1` or `?touch=0` to the address to force the touch controls on
 or off.
@@ -52,6 +53,21 @@ or off.
 - **Cricket**: a comically small pistol that fires a tiny pellet with an enormous blast. It
   throws whoever it hits across the arena, and its recoil throws you backwards too. It sits on
   the highest perch in every arena.
+- **Grav Lifter** (8): a slow lavender orb. Everyone near where it bursts floats helplessly
+  upward for a couple of seconds, then gets slammed back down. The landing hurts by how far
+  they fell, and floating targets are easy to hit on the way.
+- **Singularity** (8, press again): lobs a black hole. Where it lands it pulls everyone within
+  13 metres in for three seconds, grinds up whoever reaches the core, then collapses with a bang.
+- **Shrink Ray** (9): shrinks the target to 40% for six seconds. Shrunk players are hard to hit
+  but deal half damage, and anyone full-sized who steps or lands on them squashes them flat.
+- **Freeze Ray** (9, press again): freezes the target in ice for 2.5 seconds. They can't move,
+  shoot or throw, and any solid hit (20 damage or more) shatters them.
+- **Switcheroo** (0): swaps places, and momentum, with whoever you hit. Handy for putting
+  someone in the lava or in front of the Maw.
+- **Cluckbuster** (0, press again): launches exploding chickens that home in on the nearest
+  enemy in front of them.
+- **Melee blade** (R): a lunging slash with an energy blade. Anyone in reach dies instantly,
+  frozen or not.
 - **Grenades** (G or right click): you spawn with two and can carry four. They bounce, roll
   and burst after about 2.4 seconds, blinking faster as the fuse runs down. The blast is big
   (six metres) and a near hit kills outright.

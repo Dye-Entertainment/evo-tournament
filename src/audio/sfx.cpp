@@ -31,6 +31,10 @@ const SoundInfo SOUND_INFO[static_cast<size_t>(Sound::COUNT)] = {
     {"chomp", 3},         {"spikes", 4},        {"sizzle", 4},       {"wub", 6},
     {"drop", 4},          {"disco", 4},         {"cluck", 4},        {"airhorn", 4},
     {"laugh", 4},         {"whistle", 4},       {"trombone", 4},     {"cricket", 4},
+    {"grav_fire", 4},     {"float_up", 4},      {"slam", 4},         {"shrink", 4},
+    {"swap", 3},          {"singularity", 3},   {"freeze", 4},       {"shatter", 4},
+    {"cluck_fire", 4},    {"swing", 4},         {"slash", 4},        {"squish", 3},
+    {"teleport", 4},
 };
 
 audio::AudioManager *GetAudio()

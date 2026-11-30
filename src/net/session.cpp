@@ -375,7 +375,8 @@ void Session::HostReceive(World &world, const int peer, const std::vector<UInt8>
         const UInt8 weapon = reader.U8();
         const UInt8 on_ground = reader.U8();
         const UInt8 emote = reader.U8();
-        if (reader.Failed() || spawn_count != player.spawnCount || !player.alive ||
+        const UInt8 warp_count = reader.U8();
+        if (reader.Failed() || spawn_count != player.spawnCount || warp_count != player.warpCount || !player.alive ||
             !IsSane(position) || !IsSane(velocity))
         {
             return;
@@ -423,7 +424,7 @@ void Session::HostReceive(World &world, const int peer, const std::vector<UInt8>
             return;
         }
         world.ConsumeShot(player);
-        const FVec3 eye = EyePosition(player.move);
+        const FVec3 eye = World::PlayerEye(player);
         if (math::GetLength(origin - eye) > 2.5f)
         {
             origin = eye;
@@ -456,6 +457,31 @@ void Session::HostReceive(World &world, const int peer, const std::vector<UInt8>
             origin = eye;
         }
         world.HostThrow(player_id, mine != 0, origin, direction);
+        return;
+    }
+    case MessageType::CLIENT_MELEE:
+    {
+        if (player_id < 0)
+        {
+            return;
+        }
+        Player &player = world.players[player_id];
+        FVec3 origin = reader.Vec3();
+        const FVec3 direction = math::GetNormalized(reader.Vec3());
+        if (reader.Failed() || !IsSane(origin) || math::GetLength(direction) < 0.5f)
+        {
+            return;
+        }
+        if (player.meleeCooldown < 0.25f)
+        {
+            player.meleeCooldown = 0.0f;
+        }
+        const FVec3 eye = World::PlayerEye(player);
+        if (math::GetLength(origin - eye) > 2.5f)
+        {
+            origin = eye;
+        }
+        world.HostMelee(player_id, origin, direction);
         return;
     }
     case MessageType::CLIENT_RESPAWN:
@@ -519,12 +545,12 @@ std::vector<UInt8> Session::BuildSnapshot(const World &world) const
         writer.I16(player.health);
         writer.I16(player.armor);
         writer.U8(static_cast<UInt8>(player.weapon));
-        UInt8 weapons = 0;
+        UInt16 weapons = 0;
         for (int w = 0; w < WEAPON_COUNT; ++w)
         {
-            weapons |= player.hasWeapon[w] ? static_cast<UInt8>(1 << w) : 0;
+            weapons = static_cast<UInt16>(weapons | (player.hasWeapon[w] ? (1 << w) : 0));
         }
-        writer.U8(weapons);
+        writer.U16(weapons);
         for (int w = 0; w < WEAPON_COUNT; ++w)
         {
             writer.I16(player.ammo[w]);
@@ -537,6 +563,10 @@ std::vector<UInt8> Session::BuildSnapshot(const World &world) const
         writer.U8(static_cast<UInt8>(player.emote));
         writer.U8(static_cast<UInt8>(std::clamp(player.emoteTime * 20.0f, 0.0f, 255.0f)));
         writer.U8(static_cast<UInt8>(std::clamp(player.danceTimer * 100.0f, 0.0f, 255.0f)));
+        writer.U8(static_cast<UInt8>(std::clamp(player.floatTimer * 50.0f, 0.0f, 255.0f)));
+        writer.U8(static_cast<UInt8>(std::clamp(player.shrinkTimer * 25.0f, 0.0f, 255.0f)));
+        writer.U8(static_cast<UInt8>(std::clamp(player.freezeTimer * 50.0f, 0.0f, 255.0f)));
+        writer.U8(player.warpCount);
     }
 
     const size_t projectile_count = std::min<size_t>(world.projectiles.size(), 64);
@@ -685,6 +715,7 @@ void Session::ClientUpdate(World &world, const Float delta_seconds)
         writer.U8(static_cast<UInt8>(player.weapon));
         writer.U8(player.move.onGround ? 1 : 0);
         writer.U8(static_cast<UInt8>(player.emote));
+        writer.U8(player.warpCount);
         transport->Send(0, writer.data);
     }
 }
@@ -859,7 +890,7 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
         const Int16 health = reader.I16();
         const Int16 armor = reader.I16();
         const UInt8 weapon = reader.U8();
-        const UInt8 weapons = reader.U8();
+        const UInt16 weapons = reader.U16();
         std::array<Int16, WEAPON_COUNT> ammo{};
         for (int w = 0; w < WEAPON_COUNT; ++w)
         {
@@ -873,6 +904,10 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
         const UInt8 emote = reader.U8();
         const Float emote_time = static_cast<Float>(reader.U8()) / 20.0f;
         const Float dance = static_cast<Float>(reader.U8()) / 100.0f;
+        const Float floating = static_cast<Float>(reader.U8()) / 50.0f;
+        const Float shrink = static_cast<Float>(reader.U8()) / 25.0f;
+        const Float freeze = static_cast<Float>(reader.U8()) / 50.0f;
+        const UInt8 warp_count = reader.U8();
         if (reader.Failed() || id >= MAX_PLAYERS)
         {
             return;
@@ -933,6 +968,30 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
             {
                 player.danceTimer = alive ? dance : 0.0f;
             }
+            // Status effects come from the host too.
+            const auto sync = [alive](Float &timer, const Float value)
+            {
+                if (value <= 0.0f || std::fabs(value - timer) > 0.15f)
+                {
+                    timer = alive ? value : 0.0f;
+                }
+            };
+            sync(player.floatTimer, floating);
+            sync(player.shrinkTimer, shrink);
+            sync(player.freezeTimer, freeze);
+            if (freeze > 0.0f)
+            {
+                player.emote = Emote::NONE;
+            }
+            // The host moved us (Switcheroo): take the new position.
+            if (warp_count != player.warpCount)
+            {
+                player.warpCount = warp_count;
+                player.move.position = position;
+                player.move.velocity = velocity;
+                player.move.onGround = false;
+                player.renderPosition = position;
+            }
             continue;
         }
 
@@ -963,6 +1022,14 @@ void Session::ApplySnapshot(World &world, const std::vector<UInt8> &data)
             player.emoteTime = emote_time;
         }
         player.danceTimer = dance;
+        player.floatTimer = floating;
+        player.shrinkTimer = shrink;
+        player.freezeTimer = freeze;
+        if (player.warpCount != warp_count)
+        {
+            player.warpCount = warp_count;
+            player.renderPosition = position;
+        }
         if ((flags & FLAG_FIRING) != 0)
         {
             player.fireFlash = 0.08f;
@@ -1088,6 +1155,19 @@ void Session::SendThrow(const Bool mine, const FVec3 &origin, const FVec3 &direc
     ByteWriter writer;
     writer.U8(static_cast<UInt8>(MessageType::CLIENT_THROW));
     writer.U8(mine ? 1 : 0);
+    writer.Vec3(origin);
+    writer.Vec3(direction);
+    transport->Send(0, writer.data);
+}
+
+void Session::SendMelee(const FVec3 &origin, const FVec3 &direction)
+{
+    if (mode != SessionMode::CLIENT || state != SessionState::ACTIVE || !transport)
+    {
+        return;
+    }
+    ByteWriter writer;
+    writer.U8(static_cast<UInt8>(MessageType::CLIENT_MELEE));
     writer.Vec3(origin);
     writer.Vec3(direction);
     transport->Send(0, writer.data);

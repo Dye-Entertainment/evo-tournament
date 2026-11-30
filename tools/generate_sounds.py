@@ -607,6 +607,158 @@ def sizzle():
     return out
 
 
+def grav_fire():
+    # A rising, warbling bloop.
+    n = samples(0.45)
+    a, b = Osc(), Osc()
+    out = []
+    for i in range(n):
+        t = i / n
+        f = 220 * (1 + 2.5 * t * t)
+        out.append(envelope(i, n, attack=0.01, curve=3) * (0.6 * a.sine(f * (1 + 0.05 * math.sin(i * 0.02))) + 0.3 * b.sine(f * 1.5)))
+    return out
+
+
+def float_up():
+    # Floaty shimmer that slowly climbs.
+    n = samples(0.9)
+    oscs = [Osc() for _ in range(4)]
+    out = []
+    for i in range(n):
+        t = i / n
+        x = sum(o.sine(f * (1 + 0.6 * t) * (1 + 0.01 * math.sin(i * 0.004 * (k + 1)))) for k, (o, f) in enumerate(zip(oscs, (440, 660, 880, 1320))))
+        out.append(math.sin(math.pi * t) * 0.25 * x)
+    return out
+
+
+def slam():
+    # A heavy body hitting the floor.
+    n = samples(0.5)
+    o, lp = Osc(), LowPass(600)
+    return [envelope(i, n, attack=0.001, curve=6) * (0.9 * math.tanh(2 * o.sine(sweep(90, 30, i, n))) + 0.7 * lp(noise())) for i in range(n)]
+
+
+def shrink():
+    # Descending cartoon zap.
+    n = samples(0.4)
+    a, b = Osc(), Osc()
+    out = []
+    for i in range(n):
+        f = sweep(1800, 300, i, n)
+        out.append(envelope(i, n, attack=0.003, curve=2.5) * (0.5 * a.square(f) * 0.4 + 0.5 * b.sine(f * 1.01 + 30 * math.sin(i * 0.05))))
+    return out
+
+
+def swap():
+    # Two whooshes passing each other with a ding.
+    n = samples(0.45)
+    lp1, lp2, o = LowPass(800), LowPass(800), Osc()
+    out = []
+    for i in range(n):
+        t = i / n
+        lp1.set(300 + 3000 * t)
+        lp2.set(3300 - 3000 * t)
+        x = math.sin(math.pi * t) * (lp1(noise()) + lp2(noise()))
+        if t > 0.45:
+            x += 0.5 * o.sine(1560) * math.exp(-8 * (t - 0.45))
+        out.append(x)
+    return out
+
+
+def singularity():
+    # A deep, sucking drone that falls in pitch.
+    n = samples(1.6)
+    a, b, lp = Osc(), Osc(), LowPass(400)
+    out = []
+    for i in range(n):
+        t = i / n
+        lp.set(200 + 1200 * (1 - t))
+        tone = a.saw(sweep(110, 40, i, n)) + 0.6 * b.saw(sweep(113, 41, i, n))
+        out.append(math.sin(math.pi * min(1.0, t * 1.2)) ** 0.6 * (lp(tone) + 0.4 * lp(noise())))
+    return out
+
+
+def freeze():
+    # Crackling ice with a glassy shimmer.
+    n = samples(0.5)
+    a, b, hp = Osc(), Osc(), LowPass(9000)
+    out = []
+    for i in range(n):
+        crack = noise() * (1.0 if rng.random() < 0.05 else 0.15)
+        ring = 0.3 * a.sine(2900 + 400 * math.sin(i * 0.002)) + 0.2 * b.sine(4100)
+        out.append(envelope(i, n, attack=0.005, curve=3) * (hp(crack) + ring))
+    return out
+
+
+def shatter():
+    # Glass breaking: a sharp crack and a shower of tinkling bits.
+    n = samples(0.8)
+    out = [0.0] * n
+    lp = LowPass(7000)
+    for i in range(n):
+        out[i] += math.exp(-30 * i / n) * lp(noise())
+    for _ in range(26):
+        start = rng.randint(0, n - samples(0.1))
+        freq = rng.uniform(2500, 6000)
+        o = Osc()
+        m = samples(rng.uniform(0.03, 0.09))
+        for i in range(m):
+            out[start + i] += 0.25 * envelope(i, m, attack=0.001, curve=6) * o.sine(freq)
+    return out
+
+
+def cluck_fire():
+    # A startled squawk and a launch thump.
+    n = samples(0.35)
+    o, th = Osc(), Osc()
+    out = []
+    for i in range(n):
+        t = i / n
+        f = 900 + 500 * math.sin(t * 40) * (1 - t)
+        x = 0.6 * math.tanh(3 * o.saw(f)) * envelope(i, n, attack=0.004, curve=5)
+        x += 0.6 * th.sine(sweep(120, 50, i, n)) * math.exp(-12 * t)
+        out.append(x)
+    return out
+
+
+def swing():
+    # Blade whoosh with an electric buzz.
+    n = samples(0.3)
+    lp, o = LowPass(800), Osc()
+    out = []
+    for i in range(n):
+        t = i / n
+        lp.set(300 + 4000 * math.sin(math.pi * t))
+        out.append(math.sin(math.pi * t) ** 1.5 * (lp(noise()) + 0.25 * o.saw(sweep(180, 260, i, n))))
+    return out
+
+
+def slash():
+    # The blade connecting: a wet slice and a sizzle.
+    n = samples(0.4)
+    lp, hp = LowPass(1500), LowPass(8000)
+    o = Osc()
+    out = []
+    for i in range(n):
+        t = i / n
+        out.append(math.exp(-10 * t) * (0.8 * lp(noise()) + 0.4 * o.sine(sweep(600, 200, i, n))) + 0.3 * math.exp(-4 * t) * hp(noise()) * (1.0 if rng.random() < 0.3 else 0.2))
+    return out
+
+
+def squish():
+    # Cartoon splat.
+    n = samples(0.3)
+    o, lp = Osc(), LowPass(900)
+    return [envelope(i, n, attack=0.002, curve=5) * (0.8 * o.sine(sweep(400, 90, i, n)) + 0.6 * lp(noise())) for i in range(n)]
+
+
+def teleport():
+    # Short sparkly blip.
+    n = samples(0.25)
+    a = Osc()
+    return [envelope(i, n, attack=0.002, curve=4) * a.sine(sweep(600, 2400, i, n)) for i in range(n)]
+
+
 SOUNDS = {
     "rifle": (rifle, 0.55),
     "nova_fire": (nova_fire, 0.8),
@@ -648,6 +800,19 @@ SOUNDS = {
     "whistle": (whistle, 0.6),
     "trombone": (trombone, 0.7),
     "cricket": (cricket, 0.95),
+    "grav_fire": (grav_fire, 0.6),
+    "float_up": (float_up, 0.55),
+    "slam": (slam, 0.9),
+    "shrink": (shrink, 0.6),
+    "swap": (swap, 0.7),
+    "singularity": (singularity, 0.85),
+    "freeze": (freeze, 0.6),
+    "shatter": (shatter, 0.9),
+    "cluck_fire": (cluck_fire, 0.7),
+    "swing": (swing, 0.6),
+    "slash": (slash, 0.85),
+    "squish": (squish, 0.8),
+    "teleport": (teleport, 0.5),
 }
 
 if __name__ == "__main__":

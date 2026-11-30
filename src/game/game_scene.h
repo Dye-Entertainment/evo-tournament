@@ -47,7 +47,9 @@ struct InputFrame
     DodgeDirection dodge = DodgeDirection::NONE;
     Bool fireHeld = false;
     Bool firePressed = false;
-    int selectWeapon = -1;
+    // Number key slot 0-9; slots 8, 9 and 0 each hold two weapons.
+    int selectSlot = -1;
+    Bool melee = false;
     Bool throwGrenade = false;
     Bool placeMine = false;
     int cycleWeapon = 0;
@@ -114,6 +116,8 @@ class GameScene final : public core::Scene
     void DrawMaw(const Hazard &hazard, const HazardState &state);
     void DrawGrenade(const FVec3 &center, Float spin, const FVec3 &light, Float blink);
     void DrawMine(const FVec3 &center, Float spin, const FVec3 &light, Float blink);
+    // Starts the local player's melee swing animation and sound.
+    void StartLocalSwing();
     void HandleShot(int shooter, WeaponId weapon, const FVec3 &origin, const FVec3 &end, UInt8 pellet_seed);
     void PlayLocalMoveSounds();
     void UpdateRenderState(Float delta_seconds);

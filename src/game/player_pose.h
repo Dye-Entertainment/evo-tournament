@@ -30,6 +30,9 @@ struct PlayerPose
     // Where the gun sits; hidden while acting something out.
     Bool showGun = true;
     FVec3 gun;
+    // Melee: the blade in the left hand, from the grip to its tip.
+    Bool blade = false;
+    FVec3 bladeTip;
 };
 
 [[nodiscard]]

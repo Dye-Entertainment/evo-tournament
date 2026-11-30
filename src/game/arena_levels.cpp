@@ -219,6 +219,12 @@ void Arena::BuildFoundry()
         {PickupKind::WEAPON_CRICKET, {0, GANTRY, 0}},
         {PickupKind::AMMO_CRICKET, {20, GANTRY, 0}},
         {PickupKind::AMMO_CRICKET, {-20, GANTRY, 0}},
+        {PickupKind::WEAPON_GRAV, {20, 0, 4}},
+        {PickupKind::WEAPON_SHRINK, {-20, 0, -4}},
+        {PickupKind::WEAPON_SWAP, {31, RING, 12}},
+        {PickupKind::WEAPON_SINGULARITY, {-31, RING, -12}},
+        {PickupKind::WEAPON_FREEZE, {8, RING, 31}},
+        {PickupKind::WEAPON_CLUCKER, {-8, RING, -31}},
     };
 
     // Bot navigation graph.
@@ -477,6 +483,12 @@ void Arena::BuildFrostspire()
         {PickupKind::WEAPON_CRICKET, {0, MONOLITH, -10}},
         {PickupKind::AMMO_CRICKET, {36, 0, -6}},
         {PickupKind::AMMO_CRICKET, {-36, 0, 6}},
+        {PickupKind::WEAPON_GRAV, {20, 0, -10}},
+        {PickupKind::WEAPON_SHRINK, {-20, 0, 10}},
+        {PickupKind::WEAPON_SWAP, {6, 0, -18}},
+        {PickupKind::WEAPON_SINGULARITY, {-6, 0, 18}},
+        {PickupKind::WEAPON_FREEZE, {28, 0, -12}},
+        {PickupKind::WEAPON_CLUCKER, {-28, 0, 12}},
     };
 
     // Bot navigation graph.

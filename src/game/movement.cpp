@@ -369,8 +369,18 @@ void StepMovement(
     }
     else
     {
-        state.velocity.y -= GRAVITY * delta_seconds;
+        state.velocity.y -= GRAVITY * input.gravityScale * delta_seconds;
     }
+    if (input.gravityScale < 0.0f)
+    {
+        // Floating: drift upward, slowly losing sideways speed.
+        state.velocity.y = std::min(state.velocity.y, input.maxRise);
+        const Float damp = std::max(0.0f, 1.0f - 1.5f * delta_seconds);
+        state.velocity.x *= damp;
+        state.velocity.z *= damp;
+        state.onGround = false;
+    }
+    state.velocity = state.velocity + input.push * delta_seconds;
     const Float falling_speed = -state.velocity.y;
 
     const FVec3 motion = state.velocity * delta_seconds;

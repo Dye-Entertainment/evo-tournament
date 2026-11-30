@@ -25,6 +25,24 @@ const WeaponDef WEAPON_DEFS[WEAPON_COUNT] = {
     // backwards.
     {"Cricket", 0.9f, 0, 10, 0, 4, false, 0.0f, 75.0f, 0.0f, 0, 0.0f, 1.0f,
      FVec3{0.75f, 0.88f, 1.0f}, 1, 0.0f, ProjectileKind::CRICKET},
+    // A slow orb that sets everyone near its burst floating, then slams them down.
+    {"Grav Lifter", 1.0f, 0, 12, 0, 5, false, 0.0f, 24.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{0.78f, 0.5f, 1.0f}, 1, 0.0f, ProjectileKind::GRAV},
+    // Shrinks the target: tiny, weak, and squashable.
+    {"Shrink Ray", 0.7f, 10, 20, 0, 8, true, 0.0f, 0.0f, 0.0f, 0, 2.0f, 1.0f,
+     FVec3{1.0f, 0.45f, 0.85f}},
+    // Swaps places (and momentum) with whoever it hits.
+    {"Switcheroo", 1.2f, 0, 10, 0, 5, true, 0.0f, 0.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{0.3f, 1.0f, 0.8f}},
+    // Lobs a black hole that pulls everyone in, then collapses with a bang.
+    {"Singularity", 2.0f, 0, 6, 0, 3, false, 0.0f, 20.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{0.35f, 0.4f, 1.0f}, 1, 0.0f, ProjectileKind::SINGULARITY},
+    // Freezes the target solid; a frozen player shatters from any decent hit.
+    {"Freeze Ray", 1.0f, 15, 20, 0, 8, true, 0.0f, 0.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{0.55f, 0.85f, 1.0f}},
+    // Launches homing exploding chickens.
+    {"Cluckbuster", 0.75f, 0, 16, 0, 6, false, 0.0f, 15.0f, 0.0f, 0, 0.0f, 1.0f,
+     FVec3{1.0f, 0.92f, 0.55f}, 1, 0.0f, ProjectileKind::CHICKEN},
 };
 
 const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
@@ -35,12 +53,26 @@ const BlastDef BLAST_DEFS[static_cast<int>(ProjectileKind::COUNT)] = {
     {5.0f, 160, 24.0f, DamageSource::MINE},
     {0.0f, 0, 0.0f, DamageSource::RIPPER},
     {3.4f, 70, 36.0f, DamageSource::CRICKET},
+    // The grav field: barely hurts, but everyone in it floats.
+    {6.0f, 10, 0.0f, DamageSource::GRAV},
+    {5.5f, 110, 22.0f, DamageSource::SINGULARITY},
+    {3.6f, 85, 14.0f, DamageSource::CLUCKER},
 };
 
 constexpr Float GRAVITY = 18.0f;
 constexpr Float THROW_COOLDOWN = 0.6f;
 constexpr Float GRENADE_FUSE = 2.4f;
 constexpr Float CRICKET_LIFETIME = 1.5f;
+constexpr Float GRAV_LIFETIME = 3.0f;
+constexpr Float CHICKEN_LIFETIME = 5.0f;
+constexpr Float CHICKEN_TURN_RATE = 2.6f;
+constexpr Float CHICKEN_SIGHT = 30.0f;
+// Floating rises this fast at most, and the slam comes down this fast.
+constexpr Float FLOAT_RISE = 4.5f;
+// Black hole core: where it hurts, how much, and how often.
+constexpr Float CORE_RADIUS = 1.8f;
+constexpr Int16 CORE_DAMAGE = 9;
+constexpr Float CORE_TICK = 0.2f;
 constexpr Float MINE_ARM_SECONDS = 0.7f;
 constexpr Float MINE_TRIGGER_RADIUS = 2.6f;
 constexpr Float MINE_LIFETIME = 120.0f;
@@ -109,6 +141,24 @@ const Char *DamageSourceName(const DamageSource source)
         return "SPIKES";
     case DamageSource::MAW:
         return "MAW";
+    case DamageSource::GRAV:
+        return "GRAV";
+    case DamageSource::SHRINK:
+        return "SHRINK";
+    case DamageSource::SWAP:
+        return "SWAP";
+    case DamageSource::SINGULARITY:
+        return "SINGULARITY";
+    case DamageSource::FREEZE:
+        return "FREEZE";
+    case DamageSource::CLUCKER:
+        return "CLUCK";
+    case DamageSource::MELEE:
+        return "BLADE";
+    case DamageSource::SQUASH:
+        return "SQUASH";
+    case DamageSource::SHATTER:
+        return "SHATTER";
     default:
         return "PULSE";
     }
@@ -117,7 +167,8 @@ const Char *DamageSourceName(const DamageSource source)
 Bool IsExplosive(const DamageSource source)
 {
     return source == DamageSource::NOVA || source == DamageSource::DUBSTEP || source == DamageSource::CRICKET ||
-           source == DamageSource::GRENADE || source == DamageSource::MINE;
+           source == DamageSource::GRENADE || source == DamageSource::MINE || source == DamageSource::SINGULARITY ||
+           source == DamageSource::CLUCKER;
 }
 
 FVec3 DamageSourceColor(const DamageSource source)
@@ -141,6 +192,18 @@ FVec3 DamageSourceColor(const DamageSource source)
     if (source == DamageSource::MAW)
     {
         return {0.85f, 0.2f, 0.45f};
+    }
+    if (source == DamageSource::MELEE)
+    {
+        return {1.0f, 0.3f, 0.3f};
+    }
+    if (source == DamageSource::SQUASH)
+    {
+        return GetWeaponDef(WeaponId::SHRINK).color;
+    }
+    if (source == DamageSource::SHATTER)
+    {
+        return GetWeaponDef(WeaponId::FREEZE).color;
     }
     return GetWeaponDef(static_cast<WeaponId>(source)).color;
 }
@@ -184,7 +247,14 @@ Float PickupRespawnTime(const PickupKind kind)
     case PickupKind::WEAPON_RIPPER:
         return 12.0f;
     case PickupKind::WEAPON_CRICKET:
+    case PickupKind::WEAPON_SINGULARITY:
         return 20.0f;
+    case PickupKind::WEAPON_GRAV:
+    case PickupKind::WEAPON_SHRINK:
+    case PickupKind::WEAPON_SWAP:
+    case PickupKind::WEAPON_FREEZE:
+    case PickupKind::WEAPON_CLUCKER:
+        return 15.0f;
     case PickupKind::GRENADES:
         return 18.0f;
     case PickupKind::MINES:
@@ -230,6 +300,18 @@ const Char *PickupName(const PickupKind kind)
         return "Cricket Pellets";
     case PickupKind::AMMO_RIPPER:
         return "Ripper Discs";
+    case PickupKind::WEAPON_GRAV:
+        return "Grav Lifter";
+    case PickupKind::WEAPON_SHRINK:
+        return "Shrink Ray";
+    case PickupKind::WEAPON_SWAP:
+        return "Switcheroo";
+    case PickupKind::WEAPON_SINGULARITY:
+        return "Singularity";
+    case PickupKind::WEAPON_FREEZE:
+        return "Freeze Ray";
+    case PickupKind::WEAPON_CLUCKER:
+        return "Cluckbuster";
     case PickupKind::GRENADES:
         return "Grenades";
     case PickupKind::MINES:
@@ -344,7 +426,7 @@ void World::HostTick(
 Bool World::CanFire(const Player &player) const
 {
     const int weapon = static_cast<int>(player.weapon);
-    return player.alive && player.danceTimer <= 0.0f && player.fireCooldown <= 0.0f && player.hasWeapon[weapon] &&
+    return player.alive && !Helpless(player) && player.fireCooldown <= 0.0f && player.hasWeapon[weapon] &&
            player.ammo[weapon] > 0 && match.phase == MatchPhase::PLAYING;
 }
 
@@ -391,7 +473,7 @@ World::TraceResult World::Trace(
             continue;
         }
         const primitive::AxisAlignedBox bounds =
-            primitive::GetExpanded(PlayerBounds(player.move.position), FVec3{0.08f, 0.05f, 0.08f});
+            primitive::GetExpanded(HitBounds(player), FVec3{0.08f, 0.05f, 0.08f});
         Float distance = 0.0f;
         FVec3 normal;
         if (primitive::IntersectRay(bounds, origin, direction, best, distance, normal) &&
@@ -401,7 +483,7 @@ World::TraceResult World::Trace(
             result.hitPlayer = i;
             result.normal = normal;
             const Float hit_height = origin.y + direction.y * distance - player.move.position.y;
-            result.headshot = hit_height > PLAYER_HEAD_LINE;
+            result.headshot = hit_height > PLAYER_HEAD_LINE * (player.shrinkTimer > 0.0f ? SHRINK_SCALE : 1.0f);
         }
     }
     result.end = origin + direction * best;
@@ -487,6 +569,37 @@ void World::HostFire(
         const TraceResult trace = Trace(origin, direction, MAX_TRACE_DISTANCE, player_id);
         shot.p1 = trace.end;
         EmitEvent(shot);
+        if (trace.hitPlayer >= 0 && shooter.weapon == WeaponId::SWAP)
+        {
+            // Trade places, and momentum, with the target.
+            Player &target = players[trace.hitPlayer];
+            const FVec3 here = shooter.move.position;
+            const FVec3 here_velocity = shooter.move.velocity;
+            const FVec3 there = target.move.position;
+            const FVec3 there_velocity = target.move.velocity;
+            target.lastDamageFrom = static_cast<Int16>(player_id);
+            target.lastDamageTime = time;
+            Warp(player_id, there, there_velocity);
+            Warp(trace.hitPlayer, here, here_velocity);
+            GameEvent swap;
+            swap.type = EventType::SWAP;
+            swap.a = static_cast<UInt8>(player_id);
+            swap.b = static_cast<UInt8>(trace.hitPlayer);
+            swap.p0 = here;
+            swap.p1 = there;
+            EmitEvent(swap);
+            return;
+        }
+        if (trace.hitPlayer >= 0 && shooter.weapon == WeaponId::SHRINK)
+        {
+            StartStatus(trace.hitPlayer, player_id, StatusKind::SHRINK);
+        }
+        if (trace.hitPlayer >= 0 && shooter.weapon == WeaponId::FREEZE)
+        {
+            Damage(trace.hitPlayer, player_id, def.damage, DamageSource::FREEZE, false);
+            StartStatus(trace.hitPlayer, player_id, StatusKind::FREEZE);
+            return;
+        }
         if (trace.hitPlayer >= 0)
         {
             const Float multiplier = trace.headshot ? def.headshotMultiplier : 1.0f;
@@ -502,6 +615,19 @@ void World::HostFire(
     if (def.projectile == ProjectileKind::DISC)
     {
         life = DISC_LIFETIME;
+    }
+    else if (def.projectile == ProjectileKind::GRAV)
+    {
+        life = GRAV_LIFETIME;
+    }
+    else if (def.projectile == ProjectileKind::CHICKEN)
+    {
+        life = CHICKEN_LIFETIME;
+        velocity = velocity + FVec3{0.0f, 3.0f, 0.0f};
+    }
+    else if (def.projectile == ProjectileKind::SINGULARITY)
+    {
+        velocity = velocity + FVec3{0.0f, 5.0f, 0.0f};
     }
     else if (def.projectile == ProjectileKind::CRICKET)
     {
@@ -539,7 +665,7 @@ UInt16 World::SpawnProjectile(
 
 Bool World::CanThrow(const Player &player, const Bool mine) const
 {
-    return player.alive && player.danceTimer <= 0.0f && player.throwCooldown <= 0.0f &&
+    return player.alive && !Helpless(player) && player.throwCooldown <= 0.0f &&
            match.phase == MatchPhase::PLAYING &&
            (mine ? player.mines : player.grenades) > 0;
 }
@@ -635,6 +761,12 @@ void World::HostRespawn(const int player_id)
     player.lockTarget = -1;
     player.lockTime = 0.0f;
     player.burnTimer = 0.0f;
+    player.floatTimer = 0.0f;
+    player.slamming = false;
+    player.shrinkTimer = 0.0f;
+    player.freezeTimer = 0.0f;
+    player.meleeCooldown = 0.0f;
+    player.meleeTime = 10.0f;
     player.emote = Emote::NONE;
     player.emoteTime = 0.0f;
     player.spawnCount = static_cast<UInt8>(player.spawnCount + 1);
@@ -707,6 +839,8 @@ void World::StepPlayers(
         player.fireCooldown = std::max(0.0f, player.fireCooldown - delta_seconds);
         player.throwCooldown = std::max(0.0f, player.throwCooldown - delta_seconds);
         player.fireFlash = std::max(0.0f, player.fireFlash - delta_seconds);
+        player.meleeCooldown = std::max(0.0f, player.meleeCooldown - delta_seconds);
+        player.meleeTime += delta_seconds;
 
         if (!player.alive)
         {
@@ -752,7 +886,12 @@ void World::StepPlayers(
             player.healthDecayTimer = 0.0f;
         }
 
-        const Bool dancing = player.danceTimer > 0.0f;
+        const Bool dancing = Helpless(player);
+        StepStatus(i, delta_seconds);
+        if (!player.alive)
+        {
+            continue;
+        }
         if (player.emote != Emote::NONE)
         {
             player.emoteTime += delta_seconds;
@@ -765,14 +904,18 @@ void World::StepPlayers(
         if (player.control == PlayerControl::LOCAL)
         {
             MoveEvents events;
-            const MoveInput input = dancing ? MoveInput{0.0f, 0.0f, local_input.yaw} : local_input;
+            const MoveInput input = StatusMove(player, local_input);
             if (player.emote != Emote::NONE && (input.forward != 0.0f || input.right != 0.0f || input.jump ||
                                                 input.dodge != DodgeDirection::NONE || local_fire.fire ||
-                                                local_fire.throwGrenade || local_fire.placeMine))
+                                                local_fire.throwGrenade || local_fire.placeMine || local_fire.melee))
             {
                 HostEmote(i, Emote::NONE);
             }
             StepMovement(player.move, input, delta_seconds, arena, events);
+            if (local_fire.melee)
+            {
+                HostMelee(i, local_fire.origin, local_fire.throwDirection);
+            }
             localMoveEvents = events;
             if (local_fire.fire && CanFire(player))
             {
@@ -791,11 +934,15 @@ void World::StepPlayers(
             UpdateBot(*this, i, delta_seconds, input, fire);
             if (dancing)
             {
-                input = MoveInput{0.0f, 0.0f, input.yaw};
                 fire = FireRequest{};
             }
+            input = StatusMove(player, input);
             MoveEvents events;
             StepMovement(player.move, input, delta_seconds, arena, events);
+            if (fire.melee)
+            {
+                HostMelee(i, fire.origin, fire.throwDirection);
+            }
             if (fire.fire && CanFire(player))
             {
                 ConsumeShot(player);
@@ -812,7 +959,7 @@ void World::StepPlayers(
         {
             Kill(i, i, SourceOf(player.weapon), false);
         }
-        if (player.alive && dancing)
+        if (player.alive && player.danceTimer > 0.0f)
         {
             player.danceTimer -= delta_seconds;
             if (player.danceTimer <= 0.0f)
@@ -825,7 +972,350 @@ void World::StepPlayers(
 
 Bool World::CanEmote(const Player &player) const
 {
-    return player.alive && player.danceTimer <= 0.0f && match.phase == MatchPhase::PLAYING;
+    return player.alive && !Helpless(player) && player.floatTimer <= 0.0f && match.phase == MatchPhase::PLAYING;
+}
+
+Bool World::Helpless(const Player &player)
+{
+    return player.danceTimer > 0.0f || player.freezeTimer > 0.0f;
+}
+
+FVec3 World::PlayerEye(const Player &player)
+{
+    FVec3 eye = EyePosition(player.move);
+    if (player.shrinkTimer > 0.0f)
+    {
+        eye.y = player.move.position.y + PLAYER_EYE_HEIGHT * SHRINK_SCALE;
+    }
+    return eye;
+}
+
+primitive::AxisAlignedBox World::HitBounds(const Player &player)
+{
+    if (player.shrinkTimer <= 0.0f)
+    {
+        return PlayerBounds(player.move.position);
+    }
+    const FVec3 p = player.move.position;
+    const Float half = PLAYER_HALF_WIDTH * SHRINK_SCALE;
+    return {{p.x - half, p.y, p.z - half}, {p.x + half, p.y + PLAYER_HEIGHT * SHRINK_SCALE, p.z + half}};
+}
+
+void World::StepStatusTimers(Player &player, const Float delta_seconds)
+{
+    player.shrinkTimer = std::max(0.0f, player.shrinkTimer - delta_seconds);
+    player.freezeTimer = std::max(0.0f, player.freezeTimer - delta_seconds);
+}
+
+MoveInput World::StatusMove(const Player &player, const MoveInput &input) const
+{
+    MoveInput result = input;
+    if (Helpless(player))
+    {
+        result = MoveInput{};
+        result.yaw = input.yaw;
+    }
+    if (player.floatTimer > 0.0f)
+    {
+        // Drifting helplessly up: a little steering, no jumping or dodging.
+        result.forward *= 0.25f;
+        result.right *= 0.25f;
+        result.jump = false;
+        result.dodge = DodgeDirection::NONE;
+        result.allowWallRun = false;
+        result.gravityScale = -0.3f;
+        result.maxRise = FLOAT_RISE;
+    }
+    // Black holes pull everyone in reach towards their core, lifting them off their feet.
+    const FVec3 center = player.move.position + FVec3{0.0f, 0.9f, 0.0f};
+    for (const Projectile &projectile : projectiles)
+    {
+        if (projectile.kind != ProjectileKind::SINGULARITY || !projectile.resting)
+        {
+            continue;
+        }
+        const FVec3 to = projectile.position - center;
+        const Float distance = math::GetLength(to);
+        if (distance > SINGULARITY_RADIUS || distance < 0.3f)
+        {
+            continue;
+        }
+        const Float strength = 1.0f - distance / SINGULARITY_RADIUS;
+        const FVec3 direction = to * (1.0f / distance);
+        result.push = result.push + direction * (14.0f + 38.0f * strength) +
+                      FVec3{0.0f, PLAYER_GRAVITY * 0.9f * std::min(1.0f, strength * 2.0f), 0.0f};
+        result.jump = false;
+        result.dodge = DodgeDirection::NONE;
+    }
+    return result;
+}
+
+void World::StartStatus(const int victim, const int attacker, const StatusKind kind)
+{
+    Player &player = players[victim];
+    if (!player.active || !player.alive)
+    {
+        return;
+    }
+    switch (kind)
+    {
+    case StatusKind::FLOAT:
+        player.floatTimer = FLOAT_SECONDS;
+        player.floatBy = static_cast<Int16>(attacker);
+        player.slamming = false;
+        break;
+    case StatusKind::SHRINK:
+        player.shrinkTimer = SHRINK_SECONDS;
+        break;
+    case StatusKind::FREEZE:
+        player.freezeTimer = FREEZE_SECONDS;
+        player.emote = Emote::NONE;
+        break;
+    case StatusKind::SLAM:
+        break;
+    }
+    if (attacker >= 0 && attacker != victim)
+    {
+        player.lastDamageFrom = static_cast<Int16>(attacker);
+        player.lastDamageTime = time;
+    }
+    GameEvent event;
+    event.type = EventType::STATUS;
+    event.a = static_cast<UInt8>(victim);
+    event.b = ToEventPlayer(attacker);
+    event.c = static_cast<UInt8>(kind);
+    event.p0 = player.move.position;
+    EmitEvent(event);
+}
+
+void World::Warp(const int player_id, const FVec3 &position, const FVec3 &velocity)
+{
+    Player &player = players[player_id];
+    player.move.position = position;
+    player.move.velocity = velocity;
+    player.move.onGround = false;
+    player.renderPosition = position;
+    player.warpCount = static_cast<UInt8>(player.warpCount + 1);
+    player.brain.path.clear();
+    player.brain.hasGoal = false;
+}
+
+void World::StepStatus(const int player_id, const Float delta_seconds)
+{
+    Player &player = players[player_id];
+    StepStatusTimers(player, delta_seconds);
+
+    // Floating ends in a slam back down; the landing hurts by how far it fell.
+    if (player.floatTimer > 0.0f)
+    {
+        player.floatTimer -= delta_seconds;
+        if (player.floatTimer <= 0.0f)
+        {
+            player.floatTimer = 0.0f;
+            player.slamming = true;
+            player.slamFrom = player.move.position.y;
+            // Remote players slam themselves when the event reaches them.
+            if (player.control != PlayerControl::REMOTE)
+            {
+                player.move.velocity.y = -SLAM_SPEED;
+                player.move.onGround = false;
+            }
+            GameEvent event;
+            event.type = EventType::STATUS;
+            event.a = static_cast<UInt8>(player_id);
+            event.b = ToEventPlayer(player.floatBy);
+            event.c = static_cast<UInt8>(StatusKind::SLAM);
+            event.p0 = player.move.position;
+            EmitEvent(event);
+        }
+    }
+    else if (player.slamming && (player.move.onGround || player.move.position.y < player.slamFrom - 40.0f))
+    {
+        player.slamming = false;
+        const Float drop = player.slamFrom - player.move.position.y;
+        if (drop > 1.0f)
+        {
+            const int attacker = player.floatBy >= 0 && players[player.floatBy].active ? player.floatBy : -1;
+            const auto amount = static_cast<Int16>(std::min(150.0f, 10.0f + drop * 7.5f));
+            Damage(player_id, attacker, amount, DamageSource::GRAV, false);
+            GameEvent event;
+            event.type = EventType::EXPLOSION;
+            event.a = ToEventPlayer(attacker);
+            event.b = static_cast<UInt8>(ProjectileKind::GRAV);
+            event.c = 1;
+            event.p0 = player.move.position;
+            EmitEvent(event);
+            if (!player.alive)
+            {
+                return;
+            }
+        }
+    }
+
+    // Black hole cores grind up whoever gets sucked in.
+    player.coreTick = std::max(0.0f, player.coreTick - delta_seconds);
+    if (player.coreTick <= 0.0f)
+    {
+        const FVec3 center = player.move.position + FVec3{0.0f, 0.9f, 0.0f};
+        for (const Projectile &projectile : projectiles)
+        {
+            if (projectile.kind == ProjectileKind::SINGULARITY && projectile.resting &&
+                math::GetLength(projectile.position - center) < CORE_RADIUS)
+            {
+                player.coreTick = CORE_TICK;
+                Damage(player_id, projectile.owner, CORE_DAMAGE, DamageSource::SINGULARITY, false);
+                if (!player.alive)
+                {
+                    return;
+                }
+                break;
+            }
+        }
+    }
+
+    // Shrunk players get squashed by anyone full-sized landing on or walking over them.
+    if (player.shrinkTimer > 0.0f)
+    {
+        for (int i = 0; i < MAX_PLAYERS; ++i)
+        {
+            const Player &other = players[i];
+            if (i == player_id || !other.active || !other.alive || other.shrinkTimer > 0.0f)
+            {
+                continue;
+            }
+            const FVec3 offset = other.move.position - player.move.position;
+            const Float rise = offset.y;
+            if (LengthXZ(offset) < 0.75f && rise > -0.3f && rise < 1.1f && other.move.velocity.y <= 0.5f)
+            {
+                Kill(player_id, i, DamageSource::SQUASH, false);
+                return;
+            }
+        }
+    }
+}
+
+Bool World::CanMelee(const Player &player) const
+{
+    return player.alive && !Helpless(player) && player.meleeCooldown <= 0.0f && match.phase == MatchPhase::PLAYING;
+}
+
+int World::MeleeTarget(const int attacker, const FVec3 &origin, const FVec3 &direction) const
+{
+    int best = -1;
+    Float best_distance = MELEE_RANGE;
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        const Player &player = players[i];
+        if (i == attacker || !player.active || !player.alive)
+        {
+            continue;
+        }
+        const primitive::AxisAlignedBox bounds = HitBounds(player);
+        const FVec3 closest{math::Clamp(origin.x, bounds.min.x, bounds.max.x),
+                            math::Clamp(origin.y, bounds.min.y, bounds.max.y),
+                            math::Clamp(origin.z, bounds.min.z, bounds.max.z)};
+        const FVec3 to = closest - origin;
+        const Float distance = math::GetLength(to);
+        if (distance >= best_distance)
+        {
+            continue;
+        }
+        // In front of the swing: a wide arc up close.
+        if (distance > 0.4f && math::GetDotProduct(to * (1.0f / distance), direction) < 0.45f)
+        {
+            continue;
+        }
+        if (!arena.HasLineOfSight(origin, (bounds.min + bounds.max) * 0.5f))
+        {
+            continue;
+        }
+        best = i;
+        best_distance = distance;
+    }
+    return best;
+}
+
+Bool World::HostMelee(const int player_id, const FVec3 &origin, const FVec3 &direction)
+{
+    Player &player = players[player_id];
+    if (!CanMelee(player))
+    {
+        return false;
+    }
+    player.meleeCooldown = MELEE_COOLDOWN;
+    player.meleeTime = 0.0f;
+    player.emote = Emote::NONE;
+    // Lunge into the swing; remote players lunge on their own machine.
+    if (player.control != PlayerControl::REMOTE)
+    {
+        FVec3 lunge = direction;
+        lunge.y = 0.0f;
+        const Float length = math::GetLength(lunge);
+        if (length > 0.1f)
+        {
+            player.move.velocity = player.move.velocity + lunge * (MELEE_LUNGE / length);
+        }
+    }
+    GameEvent event;
+    event.type = EventType::MELEE;
+    event.a = static_cast<UInt8>(player_id);
+    event.p0 = origin;
+    event.p1 = direction;
+    EmitEvent(event);
+    const int target = MeleeTarget(player_id, origin, direction);
+    if (target >= 0)
+    {
+        players[target].move.velocity = players[target].move.velocity + direction * 6.0f;
+        Kill(target, player_id, DamageSource::MELEE, false);
+    }
+    return true;
+}
+
+void World::SteerChicken(Projectile &projectile, const Float delta_seconds) const
+{
+    const Float speed = math::GetLength(projectile.velocity);
+    if (speed < 0.1f)
+    {
+        return;
+    }
+    const FVec3 heading = projectile.velocity * (1.0f / speed);
+    int best = -1;
+    Float best_score = 1e9f;
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        const Player &player = players[i];
+        if (i == projectile.owner || !player.active || !player.alive)
+        {
+            continue;
+        }
+        const FVec3 to = player.move.position + FVec3{0.0f, 0.8f, 0.0f} - projectile.position;
+        const Float distance = math::GetLength(to);
+        if (distance > CHICKEN_SIGHT || distance < 0.01f)
+        {
+            continue;
+        }
+        const Float facing = math::GetDotProduct(to * (1.0f / distance), heading);
+        if (facing < 0.0f || !arena.HasLineOfSight(projectile.position, player.move.position + FVec3{0.0f, 0.8f, 0.0f}))
+        {
+            continue;
+        }
+        const Float score = distance * (2.0f - facing);
+        if (score < best_score)
+        {
+            best_score = score;
+            best = i;
+        }
+    }
+    FVec3 wanted = heading;
+    if (best >= 0)
+    {
+        wanted = math::GetNormalized(players[best].move.position + FVec3{0.0f, 0.8f, 0.0f} - projectile.position);
+    }
+    // Turn towards the prey at a limited rate, with a bit of flapping wobble.
+    const Float turn = std::min(1.0f, CHICKEN_TURN_RATE * delta_seconds);
+    FVec3 direction = math::GetNormalized(heading + (wanted - heading) * turn);
+    direction.y += std::sin(projectile.age * 9.0f + static_cast<Float>(projectile.id)) * 0.6f * delta_seconds;
+    projectile.velocity = math::GetNormalized(direction) * speed;
 }
 
 int World::DubstepTarget(const int shooter, const FVec3 &origin, const FVec3 &direction) const
@@ -991,8 +1481,23 @@ void World::StepProjectiles(const Float delta_seconds)
             continue;
         }
 
+        if (kind == ProjectileKind::SINGULARITY && projectile.resting)
+        {
+            // An open black hole: collapses with a bang when its time is up.
+            if (projectile.life <= 0.0f)
+            {
+                blasts.emplace_back(projectile, projectile.position);
+                continue;
+            }
+            survivors.push_back(projectile);
+            continue;
+        }
+        if (kind == ProjectileKind::CHICKEN)
+        {
+            SteerChicken(projectile, delta_seconds);
+        }
         const Bool falls = kind == ProjectileKind::GRENADE ||
-                           kind == ProjectileKind::MINE;
+                           kind == ProjectileKind::MINE || kind == ProjectileKind::SINGULARITY;
         if (projectile.resting)
         {
             if (projectile.life <= 0.0f)
@@ -1034,7 +1539,7 @@ void World::StepProjectiles(const Float delta_seconds)
                 continue;
             }
             const primitive::AxisAlignedBox bounds = primitive::GetExpanded(
-                PlayerBounds(player.move.position), FVec3{0.15f, 0.1f, 0.15f}
+                HitBounds(player), FVec3{0.15f, 0.1f, 0.15f}
             );
             Float player_distance = 0.0f;
             FVec3 player_normal;
@@ -1099,7 +1604,40 @@ void World::StepProjectiles(const Float delta_seconds)
             continue;
         }
 
-        if (kind == ProjectileKind::NOVA || kind == ProjectileKind::CRICKET)
+        if (kind == ProjectileKind::SINGULARITY)
+        {
+            if (hit_arena || hit_player >= 0 || projectile.life <= 0.0f)
+            {
+                // Opens where it lands, hovering a little off the surface.
+                projectile.position = (hit_arena || hit_player >= 0 ? contact : projectile.position) +
+                                      normal * 0.8f + FVec3{0.0f, 0.7f, 0.0f};
+                RayHit ceiling;
+                if (arena.RayCast(projectile.position, {0.0f, 1.0f, 0.0f}, 0.5f, ceiling))
+                {
+                    projectile.position.y -= 0.5f - ceiling.distance;
+                }
+                projectile.velocity = FVec3{};
+                projectile.resting = true;
+                projectile.armed = true;
+                projectile.age = 0.0f;
+                projectile.life = SINGULARITY_SECONDS;
+                GameEvent event;
+                event.type = EventType::BOUNCE;
+                event.b = static_cast<UInt8>(kind);
+                event.c = 1;
+                event.p0 = projectile.position;
+                event.p1 = normal;
+                EmitEvent(event);
+                survivors.push_back(projectile);
+                continue;
+            }
+            projectile.position = projectile.position + motion;
+            survivors.push_back(projectile);
+            continue;
+        }
+
+        if (kind == ProjectileKind::NOVA || kind == ProjectileKind::CRICKET || kind == ProjectileKind::GRAV ||
+            kind == ProjectileKind::CHICKEN)
         {
             if (hit_arena || hit_player >= 0 || projectile.life <= 0.0f)
             {
@@ -1197,7 +1735,9 @@ void World::Explode(const Projectile &projectile, const FVec3 &position)
     for (Projectile &other : projectiles)
     {
         if (other.id == projectile.id || GetBlastDef(other.kind).radius <= 0.0f ||
-            other.kind == ProjectileKind::NOVA || other.kind == ProjectileKind::CRICKET)
+            other.kind == ProjectileKind::NOVA || other.kind == ProjectileKind::CRICKET ||
+            other.kind == ProjectileKind::GRAV || other.kind == ProjectileKind::CHICKEN ||
+            other.kind == ProjectileKind::SINGULARITY)
         {
             continue;
         }
@@ -1215,7 +1755,7 @@ void World::Explode(const Projectile &projectile, const FVec3 &position)
         {
             continue;
         }
-        const primitive::AxisAlignedBox bounds = PlayerBounds(player.move.position);
+        const primitive::AxisAlignedBox bounds = HitBounds(player);
         const FVec3 closest{
             math::Clamp(position.x, bounds.min.x, bounds.max.x),
             math::Clamp(position.y, bounds.min.y, bounds.max.y),
@@ -1232,6 +1772,14 @@ void World::Explode(const Projectile &projectile, const FVec3 &position)
             continue;
         }
         const Bool self = i == projectile.owner;
+        if (projectile.kind == ProjectileKind::GRAV)
+        {
+            // Everyone in the field, the shooter included, starts to float.
+            ApplyImpulse(i, FVec3{0.0f, 6.0f, 0.0f});
+            Damage(i, projectile.owner, self ? 0 : def.damage, def.source, false);
+            StartStatus(i, projectile.owner, StatusKind::FLOAT);
+            continue;
+        }
         // Grenades and mines keep their punch further out.
         const Bool thrown = projectile.kind == ProjectileKind::GRENADE || projectile.kind == ProjectileKind::MINE;
         const Float scale = 1.0f - (thrown ? 0.5f : 0.65f) * (distance / def.radius);
@@ -1284,11 +1832,23 @@ void World::Damage(
     {
         return;
     }
+    // A frozen player shatters from any solid hit.
+    if (player.freezeTimer > 0.0f && amount >= SHATTER_DAMAGE)
+    {
+        Kill(victim, attacker, DamageSource::SHATTER, false);
+        return;
+    }
+    // Shrunk attackers hit like it.
+    Int16 dealt = amount;
+    if (attacker >= 0 && attacker != victim && players[attacker].shrinkTimer > 0.0f && !IsHazard(source))
+    {
+        dealt = static_cast<Int16>(std::max(1, amount / 2));
+    }
     const auto absorbed = static_cast<Int16>(
-        std::min<int>(player.armor, static_cast<int>(static_cast<Float>(amount) * 2.0f / 3.0f))
+        std::min<int>(player.armor, static_cast<int>(static_cast<Float>(dealt) * 2.0f / 3.0f))
     );
     player.armor = static_cast<Int16>(player.armor - absorbed);
-    player.health = static_cast<Int16>(player.health - (amount - absorbed));
+    player.health = static_cast<Int16>(player.health - (dealt - absorbed));
     if (!IsHazard(source))
     {
         player.lastDamageFrom = static_cast<Int16>(attacker);
@@ -1299,7 +1859,7 @@ void World::Damage(
     event.type = EventType::HIT;
     event.a = ToEventPlayer(attacker);
     event.b = static_cast<UInt8>(victim);
-    event.c = static_cast<UInt8>(std::min<int>(amount, 255));
+    event.c = static_cast<UInt8>(std::min<int>(dealt, 255));
     event.p0 = player.move.position + FVec3{0.0f, 1.2f, 0.0f};
     // Where the damage came from, so clients can spray blood away from it.
     event.p1 = attacker >= 0 && attacker != victim && !IsHazard(source)
@@ -1319,6 +1879,8 @@ void World::Kill(const int victim, const int attacker, const DamageSource source
     player.alive = false;
     player.deadTime = 0.0f;
     player.danceTimer = 0.0f;
+    player.floatTimer = 0.0f;
+    player.slamming = false;
     player.emote = Emote::NONE;
     player.wantsRespawn = false;
     player.health = std::min<Int16>(player.health, 0);
@@ -1468,6 +2030,18 @@ Bool World::TryGivePickup(Player &player, const PickupKind kind)
         return give_weapon(WeaponId::CRICKET);
     case PickupKind::AMMO_CRICKET:
         return give_ammo(WeaponId::CRICKET, GetWeaponDef(WeaponId::CRICKET).pickupAmmo);
+    case PickupKind::WEAPON_GRAV:
+        return give_weapon(WeaponId::GRAV);
+    case PickupKind::WEAPON_SHRINK:
+        return give_weapon(WeaponId::SHRINK);
+    case PickupKind::WEAPON_SWAP:
+        return give_weapon(WeaponId::SWAP);
+    case PickupKind::WEAPON_SINGULARITY:
+        return give_weapon(WeaponId::SINGULARITY);
+    case PickupKind::WEAPON_FREEZE:
+        return give_weapon(WeaponId::FREEZE);
+    case PickupKind::WEAPON_CLUCKER:
+        return give_weapon(WeaponId::CLUCKER);
     case PickupKind::GRENADES:
         if (player.grenades >= MAX_GRENADES)
         {

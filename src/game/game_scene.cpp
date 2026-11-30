@@ -42,6 +42,10 @@ enum KeySlot
     KEY_5,
     KEY_6,
     KEY_7,
+    KEY_8,
+    KEY_9,
+    KEY_0,
+    KEY_R,
     KEY_G,
     KEY_F,
     KEY_Q,
@@ -66,6 +70,7 @@ const input::KeyboardKey KEY_MAP[KEY_COUNT] = {
     input::KeyboardKey::D,     input::KeyboardKey::Space,  input::KeyboardKey::LShift,
     input::KeyboardKey::Num1,  input::KeyboardKey::Num2,   input::KeyboardKey::Num3,
     input::KeyboardKey::Num4,  input::KeyboardKey::Num5,   input::KeyboardKey::Num6,  input::KeyboardKey::Num7,
+    input::KeyboardKey::Num8,  input::KeyboardKey::Num9,   input::KeyboardKey::Num0,  input::KeyboardKey::R,
     input::KeyboardKey::G,     input::KeyboardKey::F,      input::KeyboardKey::Q,     input::KeyboardKey::Tab,    input::KeyboardKey::Escape,
     input::KeyboardKey::Up,    input::KeyboardKey::Down,   input::KeyboardKey::Left,
     input::KeyboardKey::Right, input::KeyboardKey::Z,     input::KeyboardKey::X,
@@ -96,6 +101,12 @@ Sound PickupSound(const PickupKind kind)
     case PickupKind::WEAPON_DUBSTEP:
     case PickupKind::WEAPON_RIPPER:
     case PickupKind::WEAPON_CRICKET:
+    case PickupKind::WEAPON_GRAV:
+    case PickupKind::WEAPON_SHRINK:
+    case PickupKind::WEAPON_SWAP:
+    case PickupKind::WEAPON_SINGULARITY:
+    case PickupKind::WEAPON_FREEZE:
+    case PickupKind::WEAPON_CLUCKER:
         return Sound::PICKUP_WEAPON;
     default:
         return Sound::PICKUP_AMMO;
@@ -132,6 +143,18 @@ FVec3 PickupColor(const PickupKind kind)
     case PickupKind::WEAPON_CRICKET:
     case PickupKind::AMMO_CRICKET:
         return GetWeaponDef(WeaponId::CRICKET).color;
+    case PickupKind::WEAPON_GRAV:
+        return GetWeaponDef(WeaponId::GRAV).color;
+    case PickupKind::WEAPON_SHRINK:
+        return GetWeaponDef(WeaponId::SHRINK).color;
+    case PickupKind::WEAPON_SWAP:
+        return GetWeaponDef(WeaponId::SWAP).color;
+    case PickupKind::WEAPON_SINGULARITY:
+        return GetWeaponDef(WeaponId::SINGULARITY).color;
+    case PickupKind::WEAPON_FREEZE:
+        return GetWeaponDef(WeaponId::FREEZE).color;
+    case PickupKind::WEAPON_CLUCKER:
+        return GetWeaponDef(WeaponId::CLUCKER).color;
     case PickupKind::GRENADES:
         return DamageSourceColor(DamageSource::GRENADE);
     case PickupKind::MINES:
@@ -263,16 +286,16 @@ InputFrame GameScene::ReadInput(const Float delta_seconds)
     frame.scoreboard = keys[KEY_TAB];
     frame.escape = pressed(KEY_ESCAPE);
     frame.lastWeapon = pressed(KEY_Q);
-    const int weapon_keys[] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7};
-    static_assert(sizeof(weapon_keys) / sizeof(weapon_keys[0]) == WEAPON_COUNT);
-    for (int w = 0; w < WEAPON_COUNT; ++w)
+    const int weapon_keys[] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0};
+    for (int w = 0; w < 10; ++w)
     {
         if (pressed(weapon_keys[w]))
         {
-            frame.selectWeapon = w;
+            frame.selectSlot = w;
             break;
         }
     }
+    frame.melee = pressed(KEY_R);
     frame.throwGrenade = pressed(KEY_G) || (alt_fire && !previousAltFire);
     frame.placeMine = pressed(KEY_F) && !frame.throwGrenade;
     // Z X C V B N pick an emote; E plays a random one.
@@ -634,8 +657,10 @@ Bool GameScene::AutoSwitchIfEmpty(Player &player)
     {
         return false;
     }
-    const WeaponId order[] = {WeaponId::RAIL, WeaponId::DUBSTEP, WeaponId::SCATTER, WeaponId::NOVA,
-                              WeaponId::RIPPER, WeaponId::CRICKET, WeaponId::RIFLE};
+    const WeaponId order[] = {WeaponId::RAIL,    WeaponId::DUBSTEP, WeaponId::SCATTER, WeaponId::NOVA,
+                              WeaponId::RIPPER,  WeaponId::FREEZE,  WeaponId::CLUCKER, WeaponId::CRICKET,
+                              WeaponId::SHRINK,  WeaponId::GRAV,    WeaponId::SINGULARITY, WeaponId::SWAP,
+                              WeaponId::RIFLE};
     for (const WeaponId weapon : order)
     {
         const int index = static_cast<int>(weapon);
@@ -650,9 +675,30 @@ Bool GameScene::AutoSwitchIfEmpty(Player &player)
 
 void GameScene::HandleWeaponInput(Player &player, const InputFrame &input)
 {
-    if (input.selectWeapon >= 0)
+    if (input.selectSlot >= 0)
     {
-        SelectWeapon(player, static_cast<WeaponId>(input.selectWeapon));
+        // Keys 1-7 pick one weapon each; 8, 9 and 0 hold a pair and toggle between them.
+        static const WeaponId PAIRS[3][2] = {{WeaponId::GRAV, WeaponId::SINGULARITY},
+                                             {WeaponId::SHRINK, WeaponId::FREEZE},
+                                             {WeaponId::SWAP, WeaponId::CLUCKER}};
+        if (input.selectSlot < 7)
+        {
+            SelectWeapon(player, static_cast<WeaponId>(input.selectSlot));
+        }
+        else
+        {
+            const WeaponId *pair = PAIRS[input.selectSlot - 7];
+            const Bool has_first = player.hasWeapon[static_cast<int>(pair[0])];
+            const Bool has_second = player.hasWeapon[static_cast<int>(pair[1])];
+            if (has_second && (player.weapon == pair[0] || !has_first))
+            {
+                SelectWeapon(player, pair[1]);
+            }
+            else
+            {
+                SelectWeapon(player, pair[0]);
+            }
+        }
     }
     if (input.lastWeapon)
     {
@@ -702,10 +748,15 @@ void GameScene::UpdateLocalPlayerHost(const Float delta_seconds, const InputFram
             move.jump = input.jump;
             move.dodge = input.dodge;
             move.allowWallRun = true;
-            fire.origin = EyePosition(player.move);
+            fire.origin = World::PlayerEye(player);
             fire.direction = math::GetDirectionFromYawPitch(player.yaw, player.pitch);
             fire.throwDirection = fire.direction;
             fire.throwGrenade = input.throwGrenade;
+            if (input.melee && world.CanMelee(player))
+            {
+                fire.melee = true;
+                StartLocalSwing();
+            }
             fire.placeMine = input.placeMine;
             if (input.fireHeld && fireArmed)
             {
@@ -750,6 +801,9 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
             continue;
         }
         other.danceTimer = std::max(0.0f, other.danceTimer - delta_seconds);
+        other.floatTimer = std::max(0.0f, other.floatTimer - delta_seconds);
+        other.meleeTime += delta_seconds;
+        World::StepStatusTimers(other, delta_seconds);
         if (other.emote != Emote::NONE)
         {
             other.emoteTime += delta_seconds;
@@ -785,6 +839,10 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
     Player &player = world.players[session.localPlayer];
     player.fireCooldown = std::max(0.0f, player.fireCooldown - delta_seconds);
     player.throwCooldown = std::max(0.0f, player.throwCooldown - delta_seconds);
+    player.meleeCooldown = std::max(0.0f, player.meleeCooldown - delta_seconds);
+    player.meleeTime += delta_seconds;
+    player.floatTimer = std::max(0.0f, player.floatTimer - delta_seconds);
+    World::StepStatusTimers(player, delta_seconds);
     ApplyLook(player, input);
     respawnRequestTimer = std::max(0.0f, respawnRequestTimer - delta_seconds);
     if (!player.alive)
@@ -802,9 +860,8 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
     }
     MoveInput move;
     move.yaw = player.yaw;
-    const Bool dancing = player.danceTimer > 0.0f;
     player.danceTimer = std::max(0.0f, player.danceTimer - delta_seconds);
-    if (!menuOpen && !dancing)
+    if (!menuOpen)
     {
         move.forward = input.forward;
         move.right = input.right;
@@ -812,13 +869,14 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
         move.dodge = input.dodge;
         move.allowWallRun = true;
     }
+    move = world.StatusMove(player, move);
     // Emotes run locally and reach the host with the next state update.
     if (player.emote != Emote::NONE)
     {
         player.emoteTime += delta_seconds;
         if (player.emoteTime >= EmoteDuration(player.emote) || move.forward != 0.0f || move.right != 0.0f ||
             move.jump || move.dodge != DodgeDirection::NONE || (input.fireHeld && fireArmed && !menuOpen) ||
-            input.throwGrenade || input.placeMine)
+            input.throwGrenade || input.placeMine || input.melee)
         {
             player.emote = Emote::NONE;
         }
@@ -832,10 +890,26 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
     StepMovement(player.move, move, delta_seconds, world.arena, events);
     world.localMoveEvents = events;
 
+    if (!menuOpen && input.melee && world.CanMelee(player))
+    {
+        // Swing and lunge right away; the host decides who it kills.
+        player.meleeCooldown = MELEE_COOLDOWN;
+        player.emote = Emote::NONE;
+        const FVec3 direction = math::GetDirectionFromYawPitch(player.yaw, player.pitch);
+        FVec3 lunge = direction;
+        lunge.y = 0.0f;
+        if (math::GetLength(lunge) > 0.1f)
+        {
+            player.move.velocity = player.move.velocity + math::GetNormalized(lunge) * MELEE_LUNGE;
+        }
+        StartLocalSwing();
+        session.SendMelee(World::PlayerEye(player), direction);
+    }
+
     if (!menuOpen && input.fireHeld && fireArmed && world.CanFire(player))
     {
         world.ConsumeShot(player);
-        const FVec3 origin = EyePosition(player.move);
+        const FVec3 origin = World::PlayerEye(player);
         const FVec3 direction = world.ApplySpread(
             player, math::GetDirectionFromYawPitch(player.yaw, player.pitch), world.random.Next()
         );
@@ -885,7 +959,7 @@ void GameScene::UpdateLocalPlayerClient(const Float delta_seconds, const InputFr
             {
                 player.grenades = static_cast<Int16>(player.grenades - 1);
             }
-            session.SendThrow(input.placeMine, EyePosition(player.move),
+            session.SendThrow(input.placeMine, World::PlayerEye(player),
                               math::GetDirectionFromYawPitch(player.yaw, player.pitch));
         }
         else if (player.throwCooldown <= 0.0f)
@@ -937,6 +1011,16 @@ void GameScene::ProcessEvents()
     }
 }
 
+void GameScene::StartLocalSwing()
+{
+    if (session.localPlayer < 0)
+    {
+        return;
+    }
+    world.players[session.localPlayer].meleeTime = 0.0f;
+    sfx.Play(Sound::SWING, 0.8f);
+}
+
 void GameScene::HandleShot(
     const int shooter, const WeaponId weapon, const FVec3 &origin, const FVec3 &end, const UInt8 pellet_seed
 )
@@ -952,6 +1036,7 @@ void GameScene::HandleShot(
                  : weapon == WeaponId::DUBSTEP ? 0.08f
                  : weapon == WeaponId::SCATTER ? 1.4f
                  : weapon == WeaponId::CRICKET ? 3.0f
+                 : weapon == WeaponId::SINGULARITY ? 1.8f
                                                : 1.0f;
         if (weapon == WeaponId::CRICKET)
         {
@@ -1035,6 +1120,53 @@ void GameScene::HandleShot(
     {
         sound = Sound::CRICKET;
     }
+    else if (weapon == WeaponId::SHRINK)
+    {
+        // A pink corkscrew of rings.
+        const FVec3 axis = end - muzzle;
+        effects.AddBeam(muzzle, end, def.color, 0.05f, 0.25f);
+        const FVec3 direction = math::GetNormalized(axis + FVec3{0.0f, 0.0001f, 0.0f});
+        const FVec3 side = math::GetNormalized(math::GetCrossProduct(direction, FVec3{0.0f, 1.0f, 0.0f}) + FVec3{0.0f, 0.001f, 0.0f});
+        const FVec3 lift = math::GetCrossProduct(side, direction);
+        FVec3 previous = muzzle;
+        constexpr int PIECES = 24;
+        for (int k = 1; k <= PIECES; ++k)
+        {
+            const Float t = static_cast<Float>(k) / static_cast<Float>(PIECES);
+            const Float angle = t * 30.0f;
+            const FVec3 point = muzzle + axis * t + (side * std::cos(angle) + lift * std::sin(angle)) * 0.12f;
+            effects.AddBeam(previous, point, {1.0f, 0.8f, 0.95f}, 0.025f, 0.3f);
+            previous = point;
+        }
+        effects.AddSparks(end, -direction, def.color, 8);
+        sound = Sound::SHRINK;
+    }
+    else if (weapon == WeaponId::SWAP)
+    {
+        effects.AddBeam(muzzle, end, def.color, 0.07f, 0.35f);
+        effects.AddBeam(muzzle, end, {1.0f, 0.5f, 0.3f}, 0.03f, 0.35f);
+        effects.AddSparks(end, math::GetNormalized(origin - end), def.color, 6);
+        sound = Sound::SWAP;
+    }
+    else if (weapon == WeaponId::FREEZE)
+    {
+        effects.AddBeam(muzzle, end, def.color, 0.1f, 0.4f);
+        effects.AddBeam(muzzle, end, {1.0f, 1.0f, 1.0f}, 0.03f, 0.3f);
+        effects.AddSparks(end, math::GetNormalized(origin - end), {0.9f, 0.97f, 1.0f}, 14);
+        sound = Sound::FREEZE;
+    }
+    else if (weapon == WeaponId::GRAV)
+    {
+        sound = Sound::GRAV_FIRE;
+    }
+    else if (weapon == WeaponId::SINGULARITY)
+    {
+        sound = Sound::NOVA_FIRE;
+    }
+    else if (weapon == WeaponId::CLUCKER)
+    {
+        sound = Sound::CLUCK_FIRE;
+    }
     else if (weapon == WeaponId::RIPPER)
     {
         sound = Sound::RIPPER;
@@ -1087,6 +1219,53 @@ void GameScene::HandleEvent(const GameEvent &event)
         if (kind == ProjectileKind::BASS)
         {
             color = {0.35f, 1.0f, 0.55f};
+        }
+        else if (kind == ProjectileKind::GRAV)
+        {
+            if (event.c == 1)
+            {
+                // Someone slammed into the floor after floating.
+                effects.AddExplosion(event.p0, {0.6f, 0.5f, 0.45f}, 0.45f);
+                effects.AddSparks(event.p0, {0.0f, 1.0f, 0.0f}, {0.8f, 0.7f, 0.6f}, 20);
+                if (!demo)
+                {
+                    sfx.PlayAt(Sound::SLAM, event.p0, 1.0f);
+                    const Float distance = math::GetLength(event.p0 - cameraEye);
+                    shake = std::max(shake, math::Clamp(1.0f - distance / 10.0f, 0.0f, 1.0f) * 0.5f);
+                }
+                break;
+            }
+            // A soft lavender pop: the field, not a fireball.
+            const FVec3 grav = GetWeaponDef(WeaponId::GRAV).color;
+            effects.AddExplosion(event.p0, grav, 0.6f);
+            for (int k = 0; k < 6; ++k)
+            {
+                const Float angle = static_cast<Float>(k) * 1.047f;
+                effects.AddSparks(event.p0, {std::sin(angle), 0.8f, std::cos(angle)}, grav, 6);
+            }
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::FLOAT_UP, event.p0, 1.0f);
+            }
+            break;
+        }
+        else if (kind == ProjectileKind::SINGULARITY)
+        {
+            color = {0.5f, 0.45f, 1.0f};
+            effects.AddExplosion(event.p0, {0.1f, 0.1f, 0.2f}, scale * 0.8f);
+        }
+        else if (kind == ProjectileKind::CHICKEN)
+        {
+            // Feathers everywhere.
+            for (int k = 0; k < 5; ++k)
+            {
+                const Float angle = static_cast<Float>(k) * 1.256f;
+                effects.AddSparks(event.p0, {std::sin(angle), 0.9f, std::cos(angle)}, {1.0f, 1.0f, 0.95f}, 10);
+            }
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::CLUCK, event.p0, 0.9f);
+            }
         }
         else if (kind == ProjectileKind::CRICKET)
         {
@@ -1155,6 +1334,16 @@ void GameScene::HandleEvent(const GameEvent &event)
         if (kind == ProjectileKind::DISC)
         {
             effects.AddSparks(event.p0, event.p1, GetWeaponDef(WeaponId::RIPPER).color, event.c != 0 ? 10 : 5);
+        }
+        if (kind == ProjectileKind::SINGULARITY)
+        {
+            // The black hole tears open.
+            effects.AddExplosion(event.p0, GetWeaponDef(WeaponId::SINGULARITY).color, 0.5f);
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::SINGULARITY, event.p0, 1.0f);
+            }
+            break;
         }
         if (!demo)
         {
@@ -1255,6 +1444,107 @@ void GameScene::HandleEvent(const GameEvent &event)
         }
         break;
     }
+    case EventType::MELEE:
+    {
+        const int attacker = event.a % MAX_PLAYERS;
+        if (attacker == local && local >= 0)
+        {
+            // Already swung locally.
+            break;
+        }
+        world.players[attacker].meleeTime = 0.0f;
+        if (!demo)
+        {
+            sfx.PlayAt(Sound::SWING, event.p0, 0.8f);
+        }
+        break;
+    }
+    case EventType::STATUS:
+    {
+        const int victim = event.a % MAX_PLAYERS;
+        const int attacker = event.b == 255 ? -1 : event.b;
+        const auto kind = static_cast<StatusKind>(event.c);
+        Player &player = world.players[victim];
+        const Bool client = session.mode == net::SessionMode::CLIENT;
+        Sound sound = Sound::EMPTY;
+        const Char *title = nullptr;
+        const Char *subtitle = "";
+        FVec3 tint{1.0f, 1.0f, 1.0f};
+        switch (kind)
+        {
+        case StatusKind::FLOAT:
+            player.floatTimer = std::max(player.floatTimer, FLOAT_SECONDS - 0.1f);
+            player.emote = Emote::NONE;
+            title = "ZERO G";
+            subtitle = "What goes up...";
+            tint = GetWeaponDef(WeaponId::GRAV).color;
+            break;
+        case StatusKind::SHRINK:
+            player.shrinkTimer = std::max(player.shrinkTimer, SHRINK_SECONDS - 0.1f);
+            sound = Sound::SHRINK;
+            title = "SHRUNK!";
+            subtitle = "Don't get stepped on";
+            tint = GetWeaponDef(WeaponId::SHRINK).color;
+            effects.AddSparks(event.p0 + FVec3{0.0f, 0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}, tint, 16);
+            break;
+        case StatusKind::FREEZE:
+            player.freezeTimer = std::max(player.freezeTimer, FREEZE_SECONDS - 0.1f);
+            player.emote = Emote::NONE;
+            title = "FROZEN SOLID";
+            subtitle = "One good hit and you shatter";
+            tint = GetWeaponDef(WeaponId::FREEZE).color;
+            effects.AddSparks(event.p0 + FVec3{0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.9f, 0.97f, 1.0f}, 20);
+            break;
+        case StatusKind::SLAM:
+            player.floatTimer = 0.0f;
+            if (client && victim == local && local >= 0)
+            {
+                // The host leaves our own slam to us.
+                player.move.velocity.y = -SLAM_SPEED;
+                player.move.velocity.x = 0.0f;
+                player.move.velocity.z = 0.0f;
+                player.move.onGround = false;
+            }
+            break;
+        }
+        if (demo)
+        {
+            break;
+        }
+        if (sound != Sound::EMPTY)
+        {
+            sfx.PlayAt(sound, event.p0, 0.9f);
+        }
+        if (title != nullptr && victim == local && local >= 0)
+        {
+            banner = Banner{title, subtitle, tint, realTime + 1.8f};
+        }
+        else if (title != nullptr && attacker == local && local >= 0 && kind != StatusKind::FLOAT)
+        {
+            banner = Banner{std::string(title) == "SHRUNK!" ? "SHRANK " + PlayerName(victim) : "FROZE " + PlayerName(victim),
+                            kind == StatusKind::FREEZE ? "Now hit them!" : "Go step on them!", tint, realTime + 1.5f};
+        }
+        break;
+    }
+    case EventType::SWAP:
+    {
+        const FVec3 color = GetWeaponDef(WeaponId::SWAP).color;
+        effects.AddSpawnColumn(event.p0, color);
+        effects.AddSpawnColumn(event.p1, color);
+        effects.AddBeam(event.p0 + FVec3{0.0f, 1.0f, 0.0f}, event.p1 + FVec3{0.0f, 1.0f, 0.0f}, color, 0.05f, 0.5f);
+        if (!demo)
+        {
+            sfx.PlayAt(Sound::TELEPORT, event.p0, 0.9f);
+            sfx.PlayAt(Sound::TELEPORT, event.p1, 0.9f);
+            if ((event.a == local || event.b == local) && local >= 0)
+            {
+                banner = Banner{"SWITCHEROO!", event.a == local ? "Swapped with " + PlayerName(event.b)
+                                                                : "Swapped with " + PlayerName(event.a),
+                                color, realTime + 1.5f};
+            }
+        }
+        break;
+    }
     case EventType::MINE_ARMED:
         if (!demo)
         {
@@ -1270,9 +1560,35 @@ void GameScene::HandleEvent(const GameEvent &event)
         const Bool headshot = (event.c & 0x80) != 0;
         const FVec3 color = victim < MAX_PLAYERS ? PlayerColor(world.players[victim].colorIndex) : FVec3{1, 1, 1};
         // A point-blank Scattergun blast tears a player apart like an explosion does.
-        effects.AddGibs(event.p0, event.p1, color, headshot,
-                        IsExplosive(weapon) || weapon == DamageSource::SCATTER || weapon == DamageSource::MAW ||
-                            weapon == DamageSource::SPIKES);
+        if (weapon == DamageSource::SHATTER)
+        {
+            // Bursts into ice: chunks of the body plus a spray of frosty shards.
+            effects.AddGibs(event.p0, event.p1, {0.7f, 0.9f, 1.0f}, false, true);
+            for (int k = 0; k < 6; ++k)
+            {
+                const Float angle = static_cast<Float>(k) * 1.047f;
+                effects.AddSparks(event.p0 + FVec3{0.0f, 1.0f, 0.0f}, {std::sin(angle), 0.6f, std::cos(angle)},
+                                  {0.85f, 0.95f, 1.0f}, 12);
+            }
+            if (!demo)
+            {
+                sfx.PlayAt(Sound::SHATTER, event.p0, 1.0f);
+            }
+        }
+        else
+        {
+            effects.AddGibs(event.p0, event.p1, color, headshot,
+                            IsExplosive(weapon) || weapon == DamageSource::SCATTER || weapon == DamageSource::MAW ||
+                                weapon == DamageSource::SPIKES || weapon == DamageSource::SQUASH);
+        }
+        if (!demo && weapon == DamageSource::SQUASH)
+        {
+            sfx.PlayAt(Sound::SQUISH, event.p0, 1.0f);
+        }
+        if (!demo && weapon == DamageSource::MELEE)
+        {
+            sfx.PlayAt(Sound::SLASH, event.p0, 1.0f);
+        }
         if (victim < MAX_PLAYERS)
         {
             world.players[victim].alive = false;
@@ -1597,7 +1913,7 @@ void GameScene::UpdateCamera(const Float delta_seconds)
         const Float bob = player->move.onGround ? std::sin(bobPhase * 2.0f) * 0.035f *
                                                       math::Clamp(speed / 9.5f, 0.0f, 1.0f)
                                                 : 0.0f;
-        cameraEye = EyePosition(player->move) + FVec3{0.0f, bob - landDip, 0.0f};
+        cameraEye = World::PlayerEye(*player) + FVec3{0.0f, bob - landDip, 0.0f};
         // Lean the view away from the wall while wall running.
         const FVec3 tilt_target =
             player->move.wallRunning ? player->move.wallNormal * WALL_RUN_CAMERA_TILT : FVec3{0.0f, 0.0f, 0.0f};

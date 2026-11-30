@@ -22,15 +22,50 @@ Float TurnToward(const Float current, const Float desired, const Float max_step)
     return math::GetWrappedAngle(current + math::Clamp(delta, -max_step, max_step));
 }
 
-WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float distance)
+WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float distance, const Player *target)
 {
     const auto usable = [&bot](const WeaponId weapon)
     {
         const int index = static_cast<int>(weapon);
         return bot.hasWeapon[index] && bot.ammo[index] > 0;
     };
-    if (has_target)
+    if (has_target && target != nullptr)
     {
+        const Bool frozen = target->freezeTimer > 0.0f;
+        const Bool shrunk = target->shrinkTimer > 0.0f;
+        // Frozen: hit them hard with anything that shatters.
+        if (frozen)
+        {
+            const WeaponId hard[] = {WeaponId::RAIL, WeaponId::SCATTER, WeaponId::RIPPER, WeaponId::NOVA,
+                                     WeaponId::CLUCKER};
+            for (const WeaponId weapon : hard)
+            {
+                if (usable(weapon) && (distance > 4.0f || (weapon != WeaponId::NOVA && weapon != WeaponId::CLUCKER)))
+                {
+                    return weapon;
+                }
+            }
+        }
+        if (!frozen && distance > 4.0f && distance < 30.0f && usable(WeaponId::FREEZE))
+        {
+            return WeaponId::FREEZE;
+        }
+        if (!frozen && !shrunk && distance > 4.0f && distance < 25.0f && usable(WeaponId::SHRINK))
+        {
+            return WeaponId::SHRINK;
+        }
+        if (distance > 8.0f && distance < 30.0f && usable(WeaponId::SINGULARITY))
+        {
+            return WeaponId::SINGULARITY;
+        }
+        if (!frozen && distance > 6.0f && distance < 30.0f && usable(WeaponId::GRAV) && target->floatTimer <= 0.0f)
+        {
+            return WeaponId::GRAV;
+        }
+        if (distance > 5.0f && distance < 30.0f && usable(WeaponId::CLUCKER))
+        {
+            return WeaponId::CLUCKER;
+        }
         if (distance < 7.0f && usable(WeaponId::SCATTER))
         {
             return WeaponId::SCATTER;
@@ -59,11 +94,20 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
         {
             return WeaponId::SCATTER;
         }
+        if (usable(WeaponId::RIFLE) && !frozen)
+        {
+            return WeaponId::RIFLE;
+        }
+        if (distance > 10.0f && usable(WeaponId::SWAP))
+        {
+            return WeaponId::SWAP;
+        }
         if (usable(WeaponId::RIFLE))
         {
             return WeaponId::RIFLE;
         }
-        const WeaponId fallback[] = {WeaponId::RAIL, WeaponId::RIPPER, WeaponId::SCATTER, WeaponId::CRICKET};
+        const WeaponId fallback[] = {WeaponId::RAIL, WeaponId::RIPPER, WeaponId::SCATTER, WeaponId::CRICKET,
+                                     WeaponId::FREEZE, WeaponId::SHRINK};
         for (const WeaponId weapon : fallback)
         {
             if (usable(weapon))
@@ -81,8 +125,8 @@ WeaponId ChooseWeapon(const Player &bot, const Bool has_target, const Float dist
         }
         return bot.weapon;
     }
-    const WeaponId order[] = {WeaponId::NOVA,   WeaponId::SCATTER, WeaponId::RAIL,
-                              WeaponId::RIPPER, WeaponId::DUBSTEP, WeaponId::CRICKET};
+    const WeaponId order[] = {WeaponId::NOVA,   WeaponId::SCATTER, WeaponId::RAIL,    WeaponId::RIPPER,
+                              WeaponId::DUBSTEP, WeaponId::FREEZE, WeaponId::CLUCKER, WeaponId::CRICKET};
     for (const WeaponId weapon : order)
     {
         if (usable(weapon))
@@ -142,6 +186,18 @@ Float PickupDesire(const Player &bot, const PickupKind kind)
         return weapon_desire(WeaponId::CRICKET) * 1.6f;
     case PickupKind::AMMO_CRICKET:
         return ammo_desire(WeaponId::CRICKET);
+    case PickupKind::WEAPON_GRAV:
+        return weapon_desire(WeaponId::GRAV) * 0.8f;
+    case PickupKind::WEAPON_SHRINK:
+        return weapon_desire(WeaponId::SHRINK) * 0.8f;
+    case PickupKind::WEAPON_SWAP:
+        return weapon_desire(WeaponId::SWAP) * 0.6f;
+    case PickupKind::WEAPON_SINGULARITY:
+        return weapon_desire(WeaponId::SINGULARITY) * 1.2f;
+    case PickupKind::WEAPON_FREEZE:
+        return weapon_desire(WeaponId::FREEZE) * 0.9f;
+    case PickupKind::WEAPON_CLUCKER:
+        return weapon_desire(WeaponId::CLUCKER) * 0.9f;
     case PickupKind::GRENADES:
         return bot.grenades < MAX_GRENADES ? 1.0f + 0.5f * static_cast<Float>(MAX_GRENADES - bot.grenades) : 0.0f;
     case PickupKind::MINES:
@@ -238,7 +294,7 @@ void ChooseGoal(World &world, Player &bot)
 void Perceive(World &world, const int player_id, Player &bot)
 {
     BotBrain &brain = bot.brain;
-    const FVec3 eye = EyePosition(bot.move);
+    const FVec3 eye = World::PlayerEye(bot);
     const FVec3 view = math::GetDirectionFromYawPitch(bot.yaw, bot.pitch);
     int best = -1;
     Float best_score = 1e9f;
@@ -304,7 +360,7 @@ void UpdateBot(
     Player &bot = world.players[player_id];
     BotBrain &brain = bot.brain;
     const Arena &arena = world.arena;
-    const FVec3 eye = EyePosition(bot.move);
+    const FVec3 eye = World::PlayerEye(bot);
 
     brain.thinkTimer -= delta_seconds;
     brain.reactionTimer -= delta_seconds;
@@ -350,7 +406,7 @@ void UpdateBot(
         world.HostEmote(player_id, Emote::NONE);
     }
 
-    bot.weapon = ChooseWeapon(bot, target_visible, target_distance);
+    bot.weapon = ChooseWeapon(bot, target_visible, target_distance, target);
 
     if (!brain.hasGoal || brain.repathTimer <= 0.0f)
     {
@@ -436,6 +492,12 @@ void UpdateBot(
         else if (bot.weapon == WeaponId::RIPPER)
         {
             preferred = 12.0f;
+        }
+        // Shrunk or frozen prey up close: run in to squash or stab them.
+        if (target != nullptr && (target->shrinkTimer > 0.0f || target->freezeTimer > 0.0f) &&
+            LengthXZ(to_enemy) < 14.0f)
+        {
+            preferred = 0.0f;
         }
         const Float horizontal_distance = LengthXZ(to_enemy);
         Float approach = 0.0f;
@@ -538,9 +600,10 @@ void UpdateBot(
     if (target_visible && target != nullptr)
     {
         aim_point = target->move.position + FVec3{0.0f, 1.15f, 0.0f};
-        if (bot.weapon == WeaponId::NOVA)
+        if (bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::GRAV || bot.weapon == WeaponId::SINGULARITY ||
+            bot.weapon == WeaponId::CLUCKER)
         {
-            const Float travel = target_distance / GetWeaponDef(WeaponId::NOVA).projectileSpeed;
+            const Float travel = target_distance / GetWeaponDef(bot.weapon).projectileSpeed;
             FVec3 lead = target->move.velocity * (travel * brain.skill);
             lead.y = 0.0f;
             aim_point = target->move.position + lead;
@@ -675,14 +738,30 @@ void UpdateBot(
     brain.burstPause -= delta_seconds;
     if (target_visible && target != nullptr && brain.reactionTimer <= 0.0f && brain.burstPause <= 0.0f)
     {
-        if ((bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::CRICKET) && target_distance < 3.5f)
+        // Close enough to stab: bots go for the blade now and then.
+        if (target_distance < MELEE_RANGE + 0.3f && world.CanMelee(bot) &&
+            world.random.NextUnit() < delta_seconds * (1.0f + 3.0f * brain.skill))
+        {
+            fire.melee = true;
+            fire.origin = eye;
+            fire.throwDirection = math::GetNormalized(target->move.position + FVec3{0.0f, 0.9f, 0.0f} - eye);
+            return;
+        }
+        const Bool splashes = bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::CRICKET ||
+                              bot.weapon == WeaponId::GRAV || bot.weapon == WeaponId::SINGULARITY ||
+                              bot.weapon == WeaponId::CLUCKER;
+        if (splashes && target_distance < (bot.weapon == WeaponId::SINGULARITY ? 7.0f : 3.5f))
         {
             return;
         }
         const FVec3 view = math::GetDirectionFromYawPitch(bot.yaw, bot.pitch);
         const FVec3 exact = math::GetNormalized(aim_point - eye);
         Float tolerance = 0.12f;
-        if (bot.weapon == WeaponId::NOVA || bot.weapon == WeaponId::CRICKET)
+        if (bot.weapon == WeaponId::CLUCKER)
+        {
+            tolerance = 0.25f;
+        }
+        else if (splashes)
         {
             tolerance = 0.09f;
         }

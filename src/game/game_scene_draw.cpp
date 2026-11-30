@@ -78,6 +78,60 @@ std::vector<Part> WeaponParts(const WeaponId weapon)
             {{0.0f, 0.033f, -0.01f}, {0.012f, 0.012f, 0.09f}, color, 1.0f, MeshShape::CUBE},
             {{0.0f, -0.045f, -0.03f}, {0.03f, 0.06f, 0.035f}, DARK, 0.0f, MeshShape::CUBE},
         };
+    case WeaponId::GRAV:
+        // A stubby emitter with three floating rings around a glowing core.
+        return {
+            {{0.0f, 0.0f, -0.06f}, {0.1f, 0.1f, 0.26f}, {0.2f, 0.16f, 0.28f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.0f, 0.14f}, {0.11f, 0.11f, 0.11f}, color, 1.0f, MeshShape::SPHERE},
+            {{0.0f, 0.0f, 0.07f}, {0.2f, 0.2f, 0.02f}, color * 0.6f, 0.7f, MeshShape::CUBE},
+            {{0.0f, 0.0f, 0.12f}, {0.16f, 0.16f, 0.02f}, color * 0.7f, 0.8f, MeshShape::CUBE},
+            {{0.0f, 0.0f, 0.17f}, {0.12f, 0.12f, 0.02f}, color * 0.8f, 0.9f, MeshShape::CUBE},
+            {{0.0f, -0.09f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+        };
+    case WeaponId::SHRINK:
+        // A retro ray gun: round body, thin barrel, a dish at the end.
+        return {
+            {{0.0f, 0.0f, -0.04f}, {0.13f, 0.13f, 0.2f}, {0.85f, 0.85f, 0.9f}, 0.1f, MeshShape::SPHERE},
+            {{0.0f, 0.0f, 0.1f}, {0.025f, 0.025f, 0.2f}, GUNMETAL, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.0f, 0.21f}, {0.12f, 0.12f, 0.025f}, color, 1.0f, MeshShape::SPHERE},
+            {{0.0f, 0.07f, -0.04f}, {0.04f, 0.04f, 0.04f}, color, 1.0f, MeshShape::SPHERE},
+            {{0.0f, -0.09f, -0.08f}, {0.05f, 0.11f, 0.07f}, {0.6f, 0.2f, 0.5f}, 0.0f, MeshShape::CUBE},
+        };
+    case WeaponId::SWAP:
+        // Two arrows chasing each other around a barrel.
+        return {
+            {{0.0f, 0.0f, 0.0f}, {0.08f, 0.09f, 0.34f}, {0.14f, 0.22f, 0.22f}, 0.0f, MeshShape::CUBE},
+            {{0.06f, 0.04f, 0.06f}, {0.025f, 0.025f, 0.24f}, color, 1.0f, MeshShape::CUBE},
+            {{-0.06f, -0.02f, 0.06f}, {0.025f, 0.025f, 0.24f}, {1.0f, 0.5f, 0.3f}, 1.0f, MeshShape::CUBE},
+            {{0.0f, 0.0f, 0.2f}, {0.09f, 0.09f, 0.04f}, color, 1.0f, MeshShape::SPHERE},
+            {{0.0f, -0.09f, -0.1f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+        };
+    case WeaponId::SINGULARITY:
+        // A heavy launcher holding a black sphere ringed with blue light.
+        return {
+            {{0.0f, 0.0f, -0.06f}, {0.15f, 0.13f, 0.3f}, {0.12f, 0.12f, 0.18f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.02f, 0.15f}, {0.17f, 0.17f, 0.17f}, {0.02f, 0.02f, 0.03f}, 0.0f, MeshShape::SPHERE},
+            {{0.0f, 0.02f, 0.15f}, {0.24f, 0.02f, 0.24f}, color, 1.0f, MeshShape::SPHERE},
+            {{0.08f, 0.06f, -0.06f}, {0.03f, 0.03f, 0.22f}, color * 0.7f, 0.6f, MeshShape::CUBE},
+            {{0.0f, -0.1f, -0.14f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+        };
+    case WeaponId::FREEZE:
+        // A frosty canister feeding an icy nozzle.
+        return {
+            {{0.0f, 0.0f, -0.02f}, {0.08f, 0.08f, 0.36f}, {0.7f, 0.82f, 0.9f}, 0.1f, MeshShape::CUBE},
+            {{0.0f, 0.07f, -0.06f}, {0.09f, 0.09f, 0.18f}, color, 0.6f, MeshShape::CUBE},
+            {{0.0f, 0.0f, 0.2f}, {0.06f, 0.06f, 0.09f}, {0.9f, 0.97f, 1.0f}, 1.0f, MeshShape::CUBE},
+            {{0.0f, -0.09f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+        };
+    case WeaponId::CLUCKER:
+        // A wooden crate launcher with a chicken peeking out of the barrel.
+        return {
+            {{0.0f, 0.0f, -0.04f}, {0.15f, 0.15f, 0.32f}, {0.55f, 0.38f, 0.2f}, 0.0f, MeshShape::CUBE},
+            {{0.0f, 0.02f, 0.14f}, {0.1f, 0.1f, 0.1f}, {0.97f, 0.95f, 0.9f}, 0.15f, MeshShape::SPHERE},
+            {{0.0f, 0.08f, 0.16f}, {0.03f, 0.04f, 0.05f}, {0.95f, 0.15f, 0.12f}, 0.4f, MeshShape::CUBE},
+            {{0.0f, 0.02f, 0.2f}, {0.03f, 0.025f, 0.04f}, {1.0f, 0.7f, 0.1f}, 0.4f, MeshShape::CUBE},
+            {{0.0f, -0.1f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
+        };
     case WeaponId::RAIL:
         return {
             {{0.0f, 0.0f, -0.02f}, {0.06f, 0.08f, 0.56f}, {0.22f, 0.17f, 0.28f}, 0.0f, MeshShape::CUBE},
@@ -117,6 +171,14 @@ Float MuzzleDistance(const WeaponId weapon)
         return 0.32f;
     case WeaponId::CRICKET:
         return 0.11f;
+    case WeaponId::GRAV:
+    case WeaponId::SHRINK:
+    case WeaponId::SWAP:
+        return 0.24f;
+    case WeaponId::SINGULARITY:
+    case WeaponId::FREEZE:
+    case WeaponId::CLUCKER:
+        return 0.26f;
     default:
         return 0.4f;
     }
@@ -169,7 +231,41 @@ void GameScene::DrawViewmodel()
     const FVec3 position =
         cameraEye + (right * (0.16f + sway) + up * (-0.15f + lift - recoil * 0.012f) +
                      forward * (0.34f - recoil * 0.05f));
-    DrawWeaponModel(player->weapon, position, cameraYaw, cameraPitch + recoil * 0.06f, 0.75f);
+    // During a swing the gun dips out of the way and the blade slashes across the view.
+    const Float swing = player->meleeTime / MELEE_SWING;
+    Float dip = 0.0f;
+    if (swing < 1.0f)
+    {
+        dip = std::sin(std::min(1.0f, swing * 1.3f) * math::PI);
+        const Float t = swing;
+        Float a = 0.0f;
+        if (t < 0.2f)
+        {
+            a = -0.3f * (t / 0.2f);
+        }
+        else if (t < 0.45f)
+        {
+            const Float k = (t - 0.2f) / 0.25f;
+            a = -0.3f + 1.6f * k * k * (3.0f - 2.0f * k);
+        }
+        else
+        {
+            a = 1.3f + 0.4f * (t - 0.45f) / 0.55f;
+        }
+        // The hand sweeps from upper left to lower right; the blade points along the sweep.
+        const Float fade = t < 0.75f ? 1.0f : 1.0f - (t - 0.75f) / 0.25f;
+        const FVec3 hand = cameraEye + forward * 0.42f + right * (-0.28f + 0.42f * a) + up * (0.12f - 0.2f * a) +
+                           up * (-0.35f * (1.0f - fade));
+        const FVec3 blade_direction =
+            math::GetNormalized(forward * 0.7f + right * (0.6f - 0.4f * a) + up * (0.5f - 0.3f * a));
+        const FVec3 tip = hand + blade_direction * 0.42f;
+        renderer.DrawShape(MeshShape::CUBE, hand - blade_direction * 0.05f, {0.05f, 0.05f, 0.05f}, {0.1f, 0.1f, 0.12f});
+        renderer.DrawBeam(hand, tip, 0.035f, {1.0f, 0.25f, 0.2f}, 1.0f);
+        renderer.DrawBeam(hand, tip, 0.012f, {1.0f, 0.95f, 0.9f}, 1.0f);
+        renderer.DrawGlow((hand + tip) * 0.5f, 0.25f, {1.0f, 0.3f, 0.2f}, 0.35f * fade);
+    }
+    const FVec3 dipped = position + up * (-0.25f * dip) + right * (0.08f * dip);
+    DrawWeaponModel(player->weapon, dipped, cameraYaw, cameraPitch + recoil * 0.06f - dip * 0.6f, 0.75f);
 }
 
 void GameScene::DrawPlayer(const Player &player)
@@ -205,6 +301,12 @@ void GameScene::DrawPlayer(const Player &player)
         suit = FVec3{0.5f + 0.5f * std::cos(6.283f * hue), 0.5f + 0.5f * std::cos(6.283f * (hue - 0.333f)),
                      0.5f + 0.5f * std::cos(6.283f * (hue - 0.667f))};
         suit_glow = 0.35f + 0.65f * math::Clamp(1.0f - player.danceTimer / 0.6f, 0.0f, 1.0f);
+    }
+    const Bool frozen = player.freezeTimer > 0.0f;
+    if (frozen)
+    {
+        suit = FVec3{0.6f, 0.85f, 1.0f};
+        suit_glow = 0.3f;
     }
 
     // A box in pose space standing along `up` (also pose space).
@@ -274,7 +376,7 @@ void GameScene::DrawPlayer(const Player &player)
     if (pose.showGun)
     {
         const FVec3 gun_position = W(pose.gun);
-        DrawWeaponModel(player.weapon, gun_position, yaw, player.renderPitch, 1.4f);
+        DrawWeaponModel(player.weapon, gun_position, yaw, player.renderPitch, 1.4f * k);
         if (player.fireFlash > 0.0f)
         {
             const FVec3 muzzle = gun_position + math::GetDirectionFromYawPitch(yaw, player.renderPitch) * 0.65f;
@@ -300,6 +402,42 @@ void GameScene::DrawPlayer(const Player &player)
             renderer.DrawGlow(ball + direction * 0.25f, 0.18f, hue, 0.6f);
         }
         renderer.DrawGlow(W(chest), 1.6f * k, suit, 0.18f + 0.3f * suit_glow);
+    }
+    if (pose.blade)
+    {
+        // An energy blade: a dark hilt and a hot red edge with a glow trail.
+        const FVec3 grip = W(pose.hand[1]);
+        const FVec3 tip = W(pose.bladeTip);
+        renderer.DrawBeam(grip, tip, 0.07f * k, {1.0f, 0.25f, 0.2f}, 1.0f);
+        renderer.DrawBeam(grip, tip, 0.025f * k, {1.0f, 0.9f, 0.85f}, 1.0f);
+        renderer.DrawGlow((grip + tip) * 0.5f, 0.6f * k, {1.0f, 0.3f, 0.2f}, 0.4f);
+    }
+    if (frozen)
+    {
+        // Encased in ice: jagged shards over the body and a frosty halo.
+        static const FVec3 SHARDS[] = {{0.3f, 0.5f, 0.2f},  {-0.3f, 0.7f, -0.1f}, {0.1f, 1.2f, 0.3f},
+                                       {-0.2f, 1.5f, 0.2f}, {0.35f, 1.4f, -0.2f}, {-0.35f, 0.25f, 0.15f},
+                                       {0.0f, 1.85f, 0.0f}, {0.2f, 0.9f, -0.3f}};
+        for (size_t n = 0; n < sizeof(SHARDS) / sizeof(SHARDS[0]); ++n)
+        {
+            const Float fn = static_cast<Float>(n);
+            renderer.DrawShape(MeshShape::CUBE, W(SHARDS[n]), FVec3{0.22f, 0.4f, 0.22f} * k, {0.75f, 0.92f, 1.0f},
+                               0.35f, twist + fn * 0.9f, 0.4f * std::sin(fn * 2.0f), 0.5f * std::cos(fn * 1.3f),
+                               SurfaceStyle{1.0f, armor.sun});
+        }
+        renderer.DrawGlow(W(FVec3{0.0f, 0.95f, 0.0f}), 1.5f * k, {0.6f, 0.9f, 1.0f}, 0.3f);
+    }
+    if (player.floatTimer > 0.0f)
+    {
+        // Caught in the grav field: a lavender bubble with rings spinning round it.
+        const FVec3 color = GetWeaponDef(WeaponId::GRAV).color;
+        const FVec3 middle = W(FVec3{0.0f, 0.95f, 0.0f});
+        renderer.DrawGlow(middle, 1.6f * k, color, 0.3f);
+        for (int n = 0; n < 2; ++n)
+        {
+            renderer.DrawShape(MeshShape::SPHERE, middle, FVec3{2.0f, 0.04f, 2.0f} * k, color, 1.0f,
+                               realTime * (n == 0 ? 3.0f : -2.0f), n == 0 ? 0.5f : -0.4f, 0.0f);
+        }
     }
     if (player.emote == Emote::PLAY_DEAD && pose.lie > 0.8f)
     {
@@ -380,6 +518,24 @@ void GameScene::DrawPickups()
         case PickupKind::WEAPON_CRICKET:
             // It's small even as a pickup.
             DrawWeaponModel(WeaponId::CRICKET, center, spin, 0.0f, 2.4f);
+            break;
+        case PickupKind::WEAPON_GRAV:
+            DrawWeaponModel(WeaponId::GRAV, center, spin, 0.0f, 2.0f);
+            break;
+        case PickupKind::WEAPON_SHRINK:
+            DrawWeaponModel(WeaponId::SHRINK, center, spin, 0.0f, 2.0f);
+            break;
+        case PickupKind::WEAPON_SWAP:
+            DrawWeaponModel(WeaponId::SWAP, center, spin, 0.0f, 2.0f);
+            break;
+        case PickupKind::WEAPON_SINGULARITY:
+            DrawWeaponModel(WeaponId::SINGULARITY, center, spin, 0.0f, 2.0f);
+            break;
+        case PickupKind::WEAPON_FREEZE:
+            DrawWeaponModel(WeaponId::FREEZE, center, spin, 0.0f, 2.0f);
+            break;
+        case PickupKind::WEAPON_CLUCKER:
+            DrawWeaponModel(WeaponId::CLUCKER, center, spin, 0.0f, 2.0f);
             break;
         case PickupKind::GRENADES:
             for (int i = 0; i < 2; ++i)
@@ -728,6 +884,85 @@ void GameScene::DrawProjectiles()
             renderer.DrawGlow(p, 0.8f, color, 0.6f);
             break;
         }
+        case ProjectileKind::GRAV:
+        {
+            // A wobbling lavender orb with three motes circling it.
+            const FVec3 color = GetWeaponDef(WeaponId::GRAV).color;
+            const Float pulse = 0.42f + 0.06f * std::sin(realTime * 12.0f + seed);
+            renderer.DrawShape(MeshShape::SPHERE, p, {pulse, pulse, pulse}, color, 1.0f);
+            for (int k = 0; k < 3; ++k)
+            {
+                const Float angle = realTime * 7.0f + static_cast<Float>(k) * 2.094f;
+                const FVec3 mote = p + FVec3{std::sin(angle) * 0.5f, std::cos(angle * 1.3f) * 0.3f, std::cos(angle) * 0.5f};
+                renderer.DrawShape(MeshShape::SPHERE, mote, {0.1f, 0.1f, 0.1f}, {1.0f, 0.9f, 1.0f}, 1.0f);
+            }
+            renderer.DrawGlow(p, 1.6f, color, 0.45f);
+            break;
+        }
+        case ProjectileKind::SINGULARITY:
+        {
+            const FVec3 color = GetWeaponDef(WeaponId::SINGULARITY).color;
+            if (!projectile.resting)
+            {
+                renderer.DrawShape(MeshShape::SPHERE, p, {0.4f, 0.4f, 0.4f}, {0.02f, 0.02f, 0.03f}, 0.0f);
+                renderer.DrawShape(MeshShape::SPHERE, p, {0.7f, 0.05f, 0.7f}, color, 1.0f, realTime * 6.0f);
+                renderer.DrawGlow(p, 1.0f, color, 0.4f);
+                break;
+            }
+            // An open black hole: a dark core, a spinning accretion disc, and debris spiralling in.
+            const Float grow = std::min(1.0f, projectile.age * 4.0f + 0.3f);
+            const Float core = (1.0f + 0.08f * std::sin(realTime * 20.0f)) * grow;
+            renderer.DrawGlow(p, 5.0f * grow, color, 0.25f);
+            renderer.DrawShape(MeshShape::SPHERE, p, {core, core, core}, {0.0f, 0.0f, 0.0f}, 0.0f);
+            renderer.DrawShape(MeshShape::SPHERE, p, {2.8f * grow, 0.06f, 2.8f * grow}, color, 1.0f,
+                               realTime * 3.0f, 0.35f, 0.0f);
+            renderer.DrawShape(MeshShape::SPHERE, p, {2.0f * grow, 0.08f, 2.0f * grow}, {0.9f, 0.6f, 1.0f}, 1.0f,
+                               -realTime * 4.0f, 0.35f, 0.0f);
+            for (int k = 0; k < 14; ++k)
+            {
+                const Float fk = static_cast<Float>(k);
+                const Float phase = std::fmod(realTime * 0.7f + fk * 0.0714f, 1.0f);
+                const Float radius = (1.0f - phase) * 6.0f + 0.4f;
+                const Float angle = fk * 2.4f + phase * 9.0f;
+                const FVec3 mote = p + FVec3{std::sin(angle) * radius, std::sin(fk * 1.7f) * radius * 0.35f,
+                                             std::cos(angle) * radius};
+                const Float size = 0.06f + 0.1f * phase;
+                renderer.DrawShape(MeshShape::CUBE, mote, {size, size, size}, color * (0.5f + phase), 1.0f, angle);
+            }
+            break;
+        }
+        case ProjectileKind::CHICKEN:
+        {
+            // A furious chicken, flapping for its life, with a lit fuse on its back.
+            Float yaw = 0.0f;
+            Float pitch = 0.0f;
+            if (math::GetLength(projectile.velocity) > 0.1f)
+            {
+                math::GetYawPitchFromDirection(projectile.velocity, yaw, pitch);
+            }
+            const FVec3 forward = ForwardXZ(yaw);
+            const FVec3 right = RightXZ(yaw);
+            const FVec3 up{0.0f, 1.0f, 0.0f};
+            const FVec3 white{0.97f, 0.95f, 0.9f};
+            renderer.DrawShape(MeshShape::SPHERE, p, {0.42f, 0.38f, 0.55f}, white, 0.15f, yaw, pitch * 0.5f);
+            const FVec3 head = p + forward * 0.3f + up * 0.22f;
+            renderer.DrawShape(MeshShape::SPHERE, head, {0.24f, 0.26f, 0.24f}, white, 0.15f, yaw);
+            renderer.DrawShape(MeshShape::CUBE, head + up * 0.15f, {0.05f, 0.1f, 0.14f}, {0.95f, 0.15f, 0.12f}, 0.4f, yaw);
+            renderer.DrawShape(MeshShape::CUBE, head + forward * 0.15f, {0.07f, 0.05f, 0.1f}, {1.0f, 0.7f, 0.1f}, 0.4f, yaw);
+            renderer.DrawShape(MeshShape::CUBE, head + forward * 0.08f - up * 0.1f, {0.04f, 0.08f, 0.04f}, {0.95f, 0.15f, 0.12f}, 0.4f, yaw);
+            const Float flap = std::sin(realTime * 28.0f + seed) * 0.8f;
+            for (int k = 0; k < 2; ++k)
+            {
+                const Float side = k == 0 ? 1.0f : -1.0f;
+                const FVec3 wing = p + right * (0.26f * side) + up * (0.05f + 0.1f * flap);
+                renderer.DrawShape(MeshShape::CUBE, wing, {0.3f, 0.04f, 0.26f}, white * 0.92f, 0.1f, yaw, 0.0f,
+                                   flap * side);
+            }
+            const FVec3 fuse = p - forward * 0.25f + up * 0.25f;
+            renderer.DrawShape(MeshShape::SPHERE, fuse, {0.08f, 0.08f, 0.08f}, {1.0f, 0.8f, 0.3f}, 1.0f);
+            renderer.DrawGlow(fuse, 0.5f + 0.2f * std::sin(realTime * 40.0f + seed), {1.0f, 0.6f, 0.2f}, 0.6f);
+            break;
+        }
         case ProjectileKind::GRENADE:
         {
             // Blinks faster as the fuse burns down.
@@ -798,6 +1033,14 @@ void GameScene::DrawWorld()
         else if (projectile.kind == ProjectileKind::DISC)
         {
             renderer.AddLight(DynamicLight{projectile.position, GetWeaponDef(WeaponId::RIPPER).color, 4.5f});
+        }
+        else if (projectile.kind == ProjectileKind::GRAV)
+        {
+            renderer.AddLight(DynamicLight{projectile.position, GetWeaponDef(WeaponId::GRAV).color, 6.0f});
+        }
+        else if (projectile.kind == ProjectileKind::SINGULARITY && projectile.resting)
+        {
+            renderer.AddLight(DynamicLight{projectile.position, GetWeaponDef(WeaponId::SINGULARITY).color * 1.5f, 10.0f});
         }
     }
     for (int i = 0; i < MAX_PLAYERS; ++i)

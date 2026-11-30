@@ -31,6 +31,24 @@ constexpr Float DUBSTEP_RANGE = 45.0f;
 constexpr Float DUBSTEP_RECHARGE = 1.0f;
 // Cricket: the shooter is thrown back this hard.
 constexpr Float CRICKET_RECOIL = 14.0f;
+// Grav Lifter: how long its victims float before being slammed back down.
+constexpr Float FLOAT_SECONDS = 2.6f;
+// Shrink Ray: how long a victim stays small, and how small.
+constexpr Float SLAM_SPEED = 28.0f;
+constexpr Float SHRINK_SECONDS = 6.0f;
+constexpr Float SHRINK_SCALE = 0.4f;
+// Freeze Ray: how long a victim stays frozen, and the hit that shatters them.
+constexpr Float FREEZE_SECONDS = 2.5f;
+constexpr Int16 SHATTER_DAMAGE = 20;
+// Singularity: how long the black hole pulls, how far, and how hard.
+constexpr Float SINGULARITY_SECONDS = 3.0f;
+constexpr Float SINGULARITY_RADIUS = 13.0f;
+// Melee: an instant kill at arm's length.
+constexpr Float MELEE_RANGE = 2.5f;
+constexpr Float MELEE_COOLDOWN = 0.9f;
+// How long the swing animation runs.
+constexpr Float MELEE_SWING = 0.42f;
+constexpr Float MELEE_LUNGE = 7.0f;
 
 enum class WeaponId : UInt8
 {
@@ -41,6 +59,12 @@ enum class WeaponId : UInt8
     DUBSTEP,
     RIPPER,
     CRICKET,
+    GRAV,
+    SHRINK,
+    SWAP,
+    SINGULARITY,
+    FREEZE,
+    CLUCKER,
     COUNT
 };
 
@@ -59,6 +83,12 @@ enum class ProjectileKind : UInt8
     DISC,
     // Cricket pellet: tiny, fast, and bursts with enormous knockback.
     CRICKET,
+    // Grav Lifter orb: bursts into a field that sets everyone in it floating.
+    GRAV,
+    // Lobbed; where it lands it opens a black hole that pulls everyone in, then collapses.
+    SINGULARITY,
+    // An exploding chicken that homes in on the nearest enemy.
+    CHICKEN,
     COUNT
 };
 
@@ -96,11 +126,22 @@ enum class DamageSource : UInt8
     DUBSTEP,
     RIPPER,
     CRICKET,
+    GRAV,
+    SHRINK,
+    SWAP,
+    SINGULARITY,
+    FREEZE,
+    CLUCKER,
     GRENADE,
     MINE,
     LAVA,
     SPIKES,
     MAW,
+    MELEE,
+    // Stepped on while shrunk.
+    SQUASH,
+    // Hit hard while frozen.
+    SHATTER,
     COUNT
 };
 
@@ -223,6 +264,23 @@ struct Player
     // Set on fire by lava: keeps burning for a moment after climbing out.
     Float burnTimer = 0.0f;
     Float burnTick = 0.0f;
+    // Grav Lifter: floating helplessly upward until this runs out, then slammed down. While the
+    // slam is on its way `slamFrom` holds the height it started from (host only).
+    Float floatTimer = 0.0f;
+    Int16 floatBy = -1;
+    Bool slamming = false;
+    Float slamFrom = 0.0f;
+    // Shrink Ray and Freeze Ray.
+    Float shrinkTimer = 0.0f;
+    Float freezeTimer = 0.0f;
+    // Singularity core damage ticks.
+    Float coreTick = 0.0f;
+    // Melee: cooldown, and time since the last swing started (for the animation).
+    Float meleeCooldown = 0.0f;
+    Float meleeTime = 10.0f;
+    // Bumped whenever the host moves the player (Switcheroo), so the owning client takes the new
+    // position and the host ignores state the client sent from before the move.
+    UInt8 warpCount = 0;
     // The emote being acted out and how long it has been playing.
     Emote emote = Emote::NONE;
     Float emoteTime = 0.0f;
@@ -280,7 +338,21 @@ enum class EventType : UInt8
     // a = player, b = Emote
     EMOTE,
     // a = victim, b = attacker: the victim starts dancing
-    DANCE
+    DANCE,
+    // a = player, p0 = origin, p1 = direction: a melee swing
+    MELEE,
+    // a = victim, b = attacker, c = StatusKind: a status effect starts
+    STATUS,
+    // a = shooter, b = target: they swapped places; p0 and p1 are the two positions
+    SWAP
+};
+
+enum class StatusKind : UInt8
+{
+    FLOAT,
+    SHRINK,
+    FREEZE,
+    SLAM
 };
 
 enum class HazardAction : UInt8
@@ -369,6 +441,7 @@ struct FireRequest
     Bool fire = false;
     Bool throwGrenade = false;
     Bool placeMine = false;
+    Bool melee = false;
     FVec3 origin;
     FVec3 direction;
     // Unspread view direction for grenades and mines.
@@ -400,6 +473,27 @@ class World final
     void HostEmote(int player_id, Emote emote);
     [[nodiscard]]
     Bool CanEmote(const Player &player) const;
+    [[nodiscard]]
+    Bool CanMelee(const Player &player) const;
+    // Swings the melee blade: kills the first player in reach. True if it swung.
+    Bool HostMelee(int player_id, const FVec3 &origin, const FVec3 &direction);
+    // The player in melee reach of `origin` along `direction`, or -1.
+    [[nodiscard]]
+    int MeleeTarget(int attacker, const FVec3 &origin, const FVec3 &direction) const;
+    // Can't move, fire or act: dancing or frozen.
+    [[nodiscard]]
+    static Bool Helpless(const Player &player);
+    // Bends a player's movement input to their status: frozen, floating, pulled by black holes.
+    [[nodiscard]]
+    MoveInput StatusMove(const Player &player, const MoveInput &input) const;
+    // Where a player sees and shoots from (low down when shrunk).
+    [[nodiscard]]
+    static FVec3 PlayerEye(const Player &player);
+    // The box shots hit: smaller when shrunk.
+    [[nodiscard]]
+    static primitive::AxisAlignedBox HitBounds(const Player &player);
+    // Counts down status timers that both the host and clients track.
+    static void StepStatusTimers(Player &player, Float delta_seconds);
     // The player a Dubstep beam from `origin` along `direction` locks onto, or -1.
     [[nodiscard]]
     int DubstepTarget(int shooter, const FVec3 &origin, const FVec3 &direction) const;
@@ -454,6 +548,13 @@ class World final
     void StepMaw(size_t index, Float delta_seconds);
     // Players who climbed out of lava keep burning for a moment.
     void StepBurning(Float delta_seconds);
+    // Floating, slams, shrink squashes and black-hole cores.
+    void StepStatus(int player_id, Float delta_seconds);
+    // Steers homing chickens towards their prey.
+    void SteerChicken(Projectile &projectile, Float delta_seconds) const;
+    void StartStatus(int victim, int attacker, StatusKind kind);
+    // Moves a player somewhere else (Switcheroo), keeping their client in step.
+    void Warp(int player_id, const FVec3 &position, const FVec3 &velocity);
     // Whether a maw's head can be at `p`: on open floor, clear of walls, lava and spikes.
     [[nodiscard]]
     Bool MawCanStand(const FVec3 &p) const;

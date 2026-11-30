@@ -28,6 +28,12 @@ enum class PickupKind : UInt8
     MINES,
     WEAPON_CRICKET,
     AMMO_CRICKET,
+    WEAPON_GRAV,
+    WEAPON_SHRINK,
+    WEAPON_SWAP,
+    WEAPON_SINGULARITY,
+    WEAPON_FREEZE,
+    WEAPON_CLUCKER,
     COUNT
 };
 

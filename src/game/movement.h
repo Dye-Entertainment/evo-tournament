@@ -43,6 +43,11 @@ struct MoveInput
     Bool jump = false;
     DodgeDirection dodge = DodgeDirection::NONE;
     Bool allowWallRun = false;
+    // Status effects: gravity is scaled (negative floats upward, capped at `maxRise`), and `push`
+    // is an extra acceleration (black holes).
+    Float gravityScale = 1.0f;
+    Float maxRise = 1000.0f;
+    FVec3 push;
 };
 
 struct MoveEvents

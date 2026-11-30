@@ -282,6 +282,65 @@ void DubstepDance(PlayerPose &pose, const Float t, const Float seed)
     }
     pose.scale = 1.0f + 0.3f * urgency * urgency;
 }
+void Floating(PlayerPose &pose, const Float t)
+{
+    // Flailing helplessly: arms windmilling, legs kicking.
+    for (int s = 0; s < 2; ++s)
+    {
+        const Float side = s == 0 ? 1.0f : -1.0f;
+        const Float a = t * 9.0f + static_cast<Float>(s) * math::PI;
+        pose.hand[s] = {(0.55f + 0.15f * std::cos(a)) * side, 1.75f + 0.3f * std::sin(a), 0.15f * std::cos(a)};
+        pose.foot[s] = {0.2f * side, 0.15f + 0.15f * std::sin(t * 12.0f + static_cast<Float>(s) * math::PI),
+                        0.2f * std::cos(t * 12.0f + static_cast<Float>(s) * math::PI)};
+    }
+    pose.headNod = -0.3f + 0.1f * std::sin(t * 5.0f);
+    pose.roll = 0.15f * std::sin(t * 2.3f);
+}
+
+void Frozen(PlayerPose &pose)
+{
+    // Caught mid-flinch: arms up in front of the face.
+    pose.hand[0] = {0.22f, 1.62f, 0.32f};
+    pose.hand[1] = {-0.18f, 1.5f, 0.36f};
+    pose.foot[0] = {0.2f, 0.04f, 0.15f};
+    pose.foot[1] = {-0.18f, 0.04f, -0.12f};
+    BendUpper(pose, -0.12f, 0.05f);
+    pose.headNod = -0.2f;
+}
+
+void Swing(PlayerPose &pose, const Float t)
+{
+    // Wind up over the left shoulder, slash across to the right, then recover.
+    const FVec3 rest{-0.3f, 1.05f, 0.25f};
+    const FVec3 wind{-0.55f, 1.75f, -0.1f};
+    const FVec3 strike{0.45f, 1.15f, 0.8f};
+    FVec3 hand;
+    Float lean = 0.0f;
+    if (t < 0.2f)
+    {
+        hand = Lerp(rest, wind, Smooth(t / 0.2f));
+        lean = -0.1f * Smooth(t / 0.2f);
+    }
+    else if (t < 0.45f)
+    {
+        const Float k = Smooth((t - 0.2f) / 0.25f);
+        hand = Lerp(wind, strike, k);
+        lean = -0.1f + 0.4f * k;
+    }
+    else
+    {
+        const Float k = Smooth((t - 0.45f) / 0.55f);
+        hand = Lerp(strike, rest, k);
+        lean = 0.3f * (1.0f - k);
+    }
+    pose.hand[1] = hand;
+    pose.elbowSet[1] = false;
+    pose.spin += lean * 0.8f;
+    BendUpper(pose, lean * 0.5f, 0.0f);
+    pose.blade = true;
+    const FVec3 out = math::GetNormalized(hand - (pose.shoulder[1] + FVec3{0.0f, -0.2f, 0.0f}));
+    pose.bladeTip = pose.hand[1] + math::GetNormalized(out + FVec3{0.0f, 0.4f, 0.3f}) * 0.62f;
+}
 } // namespace
 
 PlayerPose ComputePose(const Player &player)
@@ -291,7 +350,17 @@ PlayerPose ComputePose(const Player &player)
     const FVec3 aim{0.0f, std::sin(pitch), std::cos(pitch)};
     pose.gun = FVec3{0.26f, 1.27f, 0.0f} + aim * 0.3f;
 
-    if (player.danceTimer > 0.0f)
+    if (player.freezeTimer > 0.0f)
+    {
+        pose.showGun = false;
+        Frozen(pose);
+    }
+    else if (player.floatTimer > 0.0f)
+    {
+        pose.showGun = false;
+        Floating(pose, FLOAT_SECONDS - player.floatTimer);
+    }
+    else if (player.danceTimer > 0.0f)
     {
         pose.showGun = false;
         DubstepDance(pose, DANCE_SECONDS - player.danceTimer, static_cast<Float>(player.colorIndex) * 1.7f);
@@ -339,6 +408,14 @@ PlayerPose ComputePose(const Player &player)
         pose.hand[0] = pose.gun - aim * 0.12f + FVec3{0.0f, -0.05f, 0.0f};
         pose.hand[1] = pose.gun + aim * 0.2f + FVec3{-0.1f, -0.04f, 0.0f};
         pose.headNod = pitch * 0.5f;
+        if (player.meleeTime < MELEE_SWING)
+        {
+            Swing(pose, player.meleeTime / MELEE_SWING);
+        }
+    }
+    if (player.shrinkTimer > 0.0f)
+    {
+        pose.scale *= SHRINK_SCALE;
     }
 
     // Elbows and knees: emotes may set the elbows; otherwise they bend out and down.

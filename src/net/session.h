@@ -18,7 +18,7 @@ using ::net::TransportEvent;
 using ::net::TransportEventType;
 using ::net::UsesRoomCodes;
 
-constexpr UInt8 PROTOCOL_VERSION = 7;
+constexpr UInt8 PROTOCOL_VERSION = 8;
 
 [[nodiscard]]
 const ::net::TransportSettings &GetTransportSettings();
@@ -37,7 +37,8 @@ enum class MessageType : UInt8
     CLIENT_FIRE,
     CLIENT_RESPAWN,
     BYE,
-    CLIENT_THROW
+    CLIENT_THROW,
+    CLIENT_MELEE
 };
 
 enum class SessionMode : UInt8
@@ -67,6 +68,7 @@ class Session final
     void SendFire(WeaponId weapon, const FVec3 &origin, const FVec3 &direction, UInt8 pellet_seed);
     // Throws a grenade, or with `mine` places a proximity mine.
     void SendThrow(Bool mine, const FVec3 &origin, const FVec3 &direction);
+    void SendMelee(const FVec3 &origin, const FVec3 &direction);
     void SendRespawnRequest();
     // Host and offline only: adds or removes bots to reach `count` and applies `skill` to all of them.
     void SetBots(World &world, int count, Float skill);
