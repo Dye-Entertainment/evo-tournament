@@ -1,8 +1,8 @@
 diff --git a/src/backend/fastgltf/resource/readers/gltf/fastgltf_mesh_loader.h b/src/backend/fastgltf/resource/readers/gltf/fastgltf_mesh_loader.h
-index e86999b..02b8587 100644
+index dc53de1..3e85d6e 100644
 --- a/src/backend/fastgltf/resource/readers/gltf/fastgltf_mesh_loader.h
 +++ b/src/backend/fastgltf/resource/readers/gltf/fastgltf_mesh_loader.h
-@@ -14,42 +14,40 @@ void LoadMesh(const fastgltf::Mesh &mesh, const fastgltf::Asset &asset, LoadedDa
+@@ -15,42 +15,39 @@ void LoadMesh(const fastgltf::Mesh &mesh, const fastgltf::Asset &asset, LoadedDa
  
          for (auto &attribute : it->attributes)
          {
@@ -38,16 +38,15 @@ index e86999b..02b8587 100644
 -                    VertexAttribute{ VertexAttribute::Semantic::Tangent,  VertexAttribute::Type::Float4};
 -            }
 -            else
-+            if (attribute.name != "POSITION" && attribute.name != "NORMAL" && attribute.name != "TEXCOORD_0" &&
-+                attribute.name != "JOINTS_0" && attribute.name != "WEIGHTS_0" && attribute.name != "TANGENT")
++            if (attribute.name != "POSITION" && attribute.name != "NORMAL" &&
++                attribute.name != "TEXCOORD_0" && attribute.name != "JOINTS_0" &&
++                attribute.name != "WEIGHTS_0" && attribute.name != "TANGENT")
              {
                  LOGERROR("NOT SUPPORTED ATTRIBUTE %s", attribute.name.c_str());
              }
          }
-+        // The layout, and so each attribute's shader location, follows this fixed order rather than
-+        // the order the file lists the attributes in: the shaders expect position at 0, normal at 1,
-+        // UV at 2, bone ids at 3 and weights at 4.
-+        const auto has = [&](const Char *name) { return it->findAttribute(name) != it->attributes.end(); };
++        const auto has = [&](const Char *name)
++        { return it->findAttribute(name) != it->attributes.end(); };
 +        if (has("POSITION"))
 +        {
 +            layout += VertexAttribute{VertexAttribute::Semantic::Position, VertexAttribute::Type::Float3};
@@ -73,13 +72,13 @@ index e86999b..02b8587 100644
 +            layout += VertexAttribute{VertexAttribute::Semantic::Tangent, VertexAttribute::Type::Float4};
 +        }
  
-         auto *positionIt = it->findAttribute("POSITION");
-         auto &positionAccessor = asset.accessors[positionIt->accessorIndex];
+         if (it->targets.size() > graphics::MAX_MORPH_TARGETS)
+         {
 diff --git a/src/backend/fastgltf/resource/readers/gltf/gltf_reader.cpp b/src/backend/fastgltf/resource/readers/gltf/gltf_reader.cpp
-index e028322..7fcbd6e 100644
+index a5ef1ba..77c4957 100644
 --- a/src/backend/fastgltf/resource/readers/gltf/gltf_reader.cpp
 +++ b/src/backend/fastgltf/resource/readers/gltf/gltf_reader.cpp
-@@ -29,6 +29,7 @@
+@@ -31,6 +31,7 @@
  #include <fastgltf/core.hpp>
  #include <fastgltf/tools.hpp>
  #include <fastgltf/types.hpp>
@@ -87,66 +86,34 @@ index e028322..7fcbd6e 100644
  #include <set>
  #include "compiled/warning_on.h"
  
-@@ -145,7 +146,10 @@ ecs::Scene *resource::GLTFReader::ReadFromMemory(
+@@ -152,7 +153,9 @@ ecs::Scene *resource::fastgltf::GLTFReader::ReadFromMemory(
              );
              primitiveTransform->localScale = FVec3{trs->scale.x(), trs->scale.y(), trs->scale.z()};
          }
 -        strcpy(scene->Assign<ecs::components::Name>(entity)->name, node.name.c_str());
-+        // Names longer than the component holds are cut short rather than overrunning it.
 +        auto *name_component = scene->Assign<ecs::components::Name>(entity);
 +        std::strncpy(name_component->name, node.name.c_str(), sizeof(name_component->name) - 1);
 +        name_component->name[sizeof(name_component->name) - 1] = '\0';
          loadedData.entities.push_back(entity);
      }
  
-@@ -286,7 +290,8 @@ ecs::Scene *resource::GLTFReader::ReadFromMemory(
+@@ -313,7 +316,6 @@ ecs::Scene *resource::fastgltf::GLTFReader::ReadFromMemory(
  
          if (node.skinIndex.has_value())
          {
 -            if (!loadedData.animationClips.empty())
-+            // A skin without animation clips (a model in its bind pose, posed by the game) still
-+            // gets its joints, so the bone matrices can be built for it.
              {
                  auto *animator =
                      scene->Assign<ecs::components::Animator>(loadedData.entities[index]);
-@@ -345,7 +350,10 @@ ecs::Scene *resource::GLTFReader::ReadFromMemory(
-                     index += 1;
+@@ -375,7 +377,10 @@ ecs::Scene *resource::fastgltf::GLTFReader::ReadFromMemory(
                  }
+                 node_to_entity_map.emplace(skinned_node, loadedData.entities[skinned_node]);
                  animator->nodeToEntityMap = node_to_entity_map;
 -                animator->currentAnimation = loadedData.animationClips[0];
 +                if (!loadedData.animationClips.empty())
 +                {
 +                    animator->currentAnimation = loadedData.animationClips[0];
 +                }
+                 has_animator = true;
              }
          }
- 
-diff --git a/src/shared/ecs/component_templates/name.json b/src/shared/ecs/component_templates/name.json
-index 7eef9dd..234918f 100644
---- a/src/shared/ecs/component_templates/name.json
-+++ b/src/shared/ecs/component_templates/name.json
-@@ -3,7 +3,7 @@
-    "properties":{
-       "name":{
-          "type":"Char",
--         "array_count": 10
-+         "array_count": 32
-       }
-    },
-    "includes":[
-diff --git a/src/shared/graphics/ecs/systems/animator_system.cpp b/src/shared/graphics/ecs/systems/animator_system.cpp
-index 701a23a..0f3f358 100644
---- a/src/shared/graphics/ecs/systems/animator_system.cpp
-+++ b/src/shared/graphics/ecs/systems/animator_system.cpp
-@@ -74,6 +74,11 @@ void HandleAnimator(ecs::Scene &scene, const Float &delta_time)
-         ecs::components::Animator *animator = scene.Get<ecs::components::Animator>(ent);
- 
-         const auto current_animation = animator->currentAnimation;
-+        if (!current_animation.isValid())
-+        {
-+            // A skin with no clips: whatever poses it moves the joints itself.
-+            continue;
-+        }
-         animator->currentTime += delta_time; //*animator->m_CurrentAnimation->GetTicksPerSecond()
-         animator->currentTime = fmod(animator->currentTime, current_animation->duration);
-         for (const auto &[nodeIndex, path, vec3KeyFrames, quatKeyFrames] :

@@ -329,7 +329,7 @@ Requirements: clang, CMake ≥ 3.28, Ninja. For the web build, also
 ```sh
 git clone --recursive git@github.com:Dye-Entertainment/evo-tournament.git
 cd evo-tournament
-make evogen     # once: builds the engine's component code generator
+make evogen     # once per engine update: builds the engine's code generator
 make linux      # native build -> build-linux/Release/evo-tournament
 make test       # headless bot simulation + UDP loopback multiplayer test
 make web        # emscripten build -> build-web/
@@ -358,6 +358,10 @@ specular highlights, up to 12 point lights per frame (muzzle flashes, explosions
 beams, orbs, nearby lamps), procedural panels and grime, height fog and ACES tone mapping.
 The sky (sun, clouds, stars, aurora) is procedural too. Each arena's look is an
 `ArenaTheme` in `src/game/arena.cpp` / `arena_levels.cpp`.
+
+Edges are anti-aliased with the engine's anti-aliasing: 4x MSAA natively (clamped to what the
+GPU supports) and FXAA in the browser. The engine's `-msaa <samples>` and `-fxaa` command line
+options override that, e.g. `./build-linux/Release/evo-tournament -msaa 8 -fxaa`.
 
 ## UI
 

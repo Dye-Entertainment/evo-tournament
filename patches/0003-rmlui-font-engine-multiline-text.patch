@@ -1,0 +1,44 @@
+diff --git a/src/backend/rmlui/ui/font_engine.cpp b/src/backend/rmlui/ui/font_engine.cpp
+index 2827761..c86c4ff 100644
+--- a/src/backend/rmlui/ui/font_engine.cpp
++++ b/src/backend/rmlui/ui/font_engine.cpp
+@@ -765,8 +765,8 @@ int FontEngine::GenerateString(
+             ? sized->configurations[configuration_index]
+             : sized->configurations.front();
+ 
+-    mesh_list.clear();
+     Int32 line_width = 0;
++    size_t mesh_index = 0;
+     for (Layer *layer : configuration.layers)
+     {
+         UpdateLayer(*sized, *layer);
+@@ -777,10 +777,15 @@ int FontEngine::GenerateString(
+         const Rml::ColourbPremultiplied layer_colour =
+             layer->effect ? layer->effect->GetColour().ToPremultiplied(opacity) : colour;
+ 
+-        Rml::TexturedMesh textured_mesh;
++        if (mesh_list.size() <= mesh_index)
++        {
++            mesh_list.resize(mesh_index + 1);
++        }
++        Rml::TexturedMesh &textured_mesh = mesh_list[mesh_index];
++        ++mesh_index;
+         textured_mesh.texture = layer->textureLayer->texture->GetTexture(render_manager);
+-        textured_mesh.mesh.vertices.reserve(line.size() * 4);
+-        textured_mesh.mesh.indices.reserve(line.size() * 6);
++        textured_mesh.mesh.vertices.reserve(textured_mesh.mesh.vertices.size() + line.size() * 4);
++        textured_mesh.mesh.indices.reserve(textured_mesh.mesh.indices.size() + line.size() * 6);
+ 
+         line_width = 0;
+         const Glyph *previous = nullptr;
+@@ -804,9 +809,8 @@ int FontEngine::GenerateString(
+             line_width += static_cast<Int32>(text_shaping_context.letter_spacing);
+             previous = glyph;
+         }
+-        mesh_list.push_back(std::move(textured_mesh));
+     }
+-    if (mesh_list.empty())
++    if (mesh_index == 0)
+     {
+         line_width = 0;
+         const Glyph *previous = nullptr;

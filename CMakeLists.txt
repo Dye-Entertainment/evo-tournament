@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
-include(evogine/src/evogine.cmake)
-include(evogine/src/cmake.cmake)
+include(evogine/src/cmake/evogine.cmake)
+include(evogine/src/cmake/cmake.cmake)
 set(APPLICATION_TARGET evo-tournament)
 project(evo-tournament LANGUAGES C CXX)
 
