@@ -63,7 +63,7 @@ Bool Sfx::Initialize()
     pools.fill(audio::INVALID_SOUND_POOL);
     auto *manager = audio::AudioManager::CreateInstance();
     ownsAudioManager = true;
-    if (!manager->Initialize(new miniaudio::audio::AudioBackend()))
+    if (!manager->Initialize(new audio::miniaudio::AudioBackend()))
     {
         LOGWARNING("Audio unavailable, continuing without sound");
         manager->Destroy();
