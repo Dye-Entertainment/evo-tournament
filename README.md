@@ -279,7 +279,7 @@ works).
   south) holds the Rail Lance and Armor. A crane gantry spans the hall at 10 m with a cage
   over the crucible holding the Cricket; pads at the back of the catwalk and on the floor
   north and south of the crucible throw you up to it.
-- **Frostspire**: an open snowfield at night under an aurora. Two ice towers are joined by a
+- **Frostspire**: an open snowfield under a starry night sky. Two ice towers are joined by a
   narrow sky bridge with the Rail Lance in the middle; the Mega Health is on the ground
   below it. Pads on the towers launch you onto the tops of the 11 m ice monoliths, where
   the Crickets are.
@@ -350,14 +350,29 @@ automatically; see `patches/README.md`.
 
 ## Graphics
 
-Everything is drawn with one shader (`resources/shaders/arena.fs`). When a level loads, its
-boxes are cut into 1.5 m cells and each vertex gets baked ambient occlusion, soft sun
+The art comes from [OpenGameArt.org](https://opengameart.org), all of it CC0; the authors are
+listed in `resources/CREDITS.md`. `tools/import_art.py` downloads it and converts it into
+`resources/` (it needs ImageMagick; downloads are cached in `.cache/art`):
+
+- **Characters** (`resources/characters/`): Kenney's Animated Characters with their skins,
+  re-rigged down to the joints the game poses. The game poses them itself from the same
+  `PlayerPose` that drives every animation and emote; their limbs stretch to fit the pose.
+  Gillian is the character designer's own model.
+- **Guns and props** (`resources/models/`): Kenney's Blaster Kit (every gun, grenades, mines,
+  ammo clips, the armor case, the lightsaber hilt) and GGBotNet's first-aid kit (health).
+- **Level surfaces** (`resources/textures/`): Pavel Kutejnikov's Bricks and Tiles, a floor and
+  a wall texture per arena, tiled in world space and tinted by the level's box colors.
+- **Skies** (`resources/sky/`): vladislavzh's Retro Skyboxes, one per arena, packed as a
+  3 x 2 atlas.
+
+Everything is drawn with one fragment shader (`resources/shaders/arena.fs`). When a level loads,
+its boxes are cut into 1.5 m cells and each vertex gets baked ambient occlusion, soft sun
 shadows and the light of the level's colored lamps (with shadows); this takes well under a
 tenth of a second, even in the browser. On top of that the shader adds sun and sky light,
 specular highlights, up to 12 point lights per frame (muzzle flashes, explosions, rail
-beams, orbs, nearby lamps), procedural panels and grime, height fog and ACES tone mapping.
-The sky (sun, clouds, stars, aurora) is procedural too. Each arena's look is an
-`ArenaTheme` in `src/game/arena.cpp` / `arena_levels.cpp`.
+beams, orbs, nearby lamps), height fog and ACES tone mapping. Each arena's lighting is an
+`ArenaTheme` in `src/game/arena.cpp` / `arena_levels.cpp`; its textures and sky are found by
+its name.
 
 ## UI
 
@@ -371,12 +386,13 @@ room code) write straight back into it. The UI scales down on small windows such
 src/game/    match rules, movement, bots, arenas (arena_levels.cpp), game scene; game_scene_ui.cpp fills the UI
 src/ui/      the RmlUi data model behind the menus and the HUD
 src/net/     transports (UDP, WebRTC bridge) and the host/client session
-src/render/  procedural meshes, light baking, renderer wrapper, particles, blood and gore
+src/render/  light baking, renderer wrapper, skinned characters and static models, particles, blood and gore
 src/audio/   sound playback on the engine's miniaudio backend
 web/         HTML shell and the PeerJS bridge (emscripten JS library)
-resources/   shaders, synthesized sounds, font, UI documents (ui/evo.rml, evo.rcss),
-             engine component templates
-tools/       generate_sounds.py (the sound effects are synthesized by this script)
+resources/   shaders, characters, models, textures, skies (see CREDITS.md), synthesized sounds,
+             font, UI documents (ui/evo.rml, evo.rcss), engine component templates
+tools/       import_art.py (fetches and converts the art), generate_sounds.py (the sound
+             effects are synthesized by this script)
 ```
 
 All art and sound is procedural or synthesized for this project. The UI font is DejaVu Sans

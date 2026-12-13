@@ -24,7 +24,8 @@ namespace evo
 // A skinned humanoid loaded from a .glb (read by the engine's glTF reader) and posed by the
 // game's PlayerPose instead of animation clips. It expects the joint names the character
 // designer exports: Hips, Spine, Chest, Neck, Head, and Left/Right Shoulder, UpperArm, LowerArm,
-// Hand, UpperLeg, LowerLeg, Foot and Toes.
+// Hand, UpperLeg, LowerLeg, Foot and Toes; or the Mixamo/Unity humanoid names (Left/Right Arm,
+// ForeArm, UpLeg, Leg...). Other joints (fingers, helpers) follow the nearest one above them.
 class CharacterRig
 {
   public:
@@ -41,8 +42,9 @@ class CharacterRig
         JOINT_COUNT = SIDE_JOINTS + 16
     };
 
-    // Loads the model; `height` is how tall it should stand, in pose units, at its hips.
-    Bool Load(const std::string &path, Float hip_height);
+    // Loads the model; `height` is how tall it should stand, in pose units. Its limbs stretch
+    // to fit the pose whatever its proportions.
+    Bool Load(const std::string &path, Float height);
     [[nodiscard]]
     Bool IsLoaded() const
     {
@@ -81,6 +83,10 @@ class CharacterRig
     std::array<JointInfo, JOINT_COUNT> joints{};
     // Each skin joint's inverse bind matrix, then mirrored and scaled into pose space.
     std::vector<Mat4> toBindSpace;
+    // For each skin joint, the humanoid joint it moves with.
+    std::vector<int> followers;
+    // Humanoid joints the model lacks, stood in for by their parent's skin joint.
+    std::array<Bool, JOINT_COUNT> optional{};
     Float headSize = 0.3f;
 };
 } // namespace evo

@@ -122,9 +122,7 @@ struct ArenaTheme
     FVec3 sunColor{0.85f, 0.78f, 0.68f};
     FVec3 fogColor{0.32f, 0.24f, 0.30f};
     Float fogDensity = 0.012f;
-    Float stars = 0.0f;
-    Float aurora = 0.0f;
-    Float clouds = 0.5f;
+    // Glowing embers drifting through the air (the sky itself is a texture, sky/<arena>.jpg).
     Float embers = 0.0f;
 };
 

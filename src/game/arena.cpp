@@ -65,7 +65,7 @@ const Char *ArenaDescription(const ArenaId id)
     case ArenaId::FOUNDRY:
         return "A molten forge hall. Hold the crucible, fight for the catwalk ring.";
     case ArenaId::FROSTSPIRE:
-        return "Twin ice towers under the aurora, joined by a narrow sky bridge.";
+        return "Twin ice towers under a starry night sky, joined by a narrow sky bridge.";
     case ArenaId::QUARANTINE:
         return "A huge walled-off town: streets, alleys and rooftops. Made for Infected.";
     default:
@@ -416,8 +416,6 @@ void Arena::BuildBastion()
     theme.sunColor = {0.95f, 0.72f, 0.52f};
     theme.fogColor = {0.36f, 0.24f, 0.28f};
     theme.fogDensity = 0.011f;
-    theme.stars = 0.35f;
-    theme.clouds = 0.8f;
 
     constexpr Float H = HALF_SIZE;
     constexpr Float DECK_BOTTOM = DECK_HEIGHT - DECK_THICKNESS;

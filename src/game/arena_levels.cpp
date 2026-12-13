@@ -27,7 +27,6 @@ void Arena::BuildFoundry()
     theme.sunColor = {0.55f, 0.40f, 0.30f};
     theme.fogColor = {0.30f, 0.14f, 0.07f};
     theme.fogDensity = 0.022f;
-    theme.clouds = 1.0f;
     theme.embers = 1.0f;
 
     constexpr Float H = 34.0f;
@@ -341,9 +340,6 @@ void Arena::BuildFrostspire()
     theme.sunColor = {0.55f, 0.66f, 0.90f};
     theme.fogColor = {0.10f, 0.16f, 0.24f};
     theme.fogDensity = 0.010f;
-    theme.stars = 1.0f;
-    theme.aurora = 1.0f;
-    theme.clouds = 0.15f;
 
     constexpr Float H = 40.0f;
     constexpr Float WALL = 9.0f;

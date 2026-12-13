@@ -160,7 +160,22 @@ GameScene::GameScene()
     rendererReady = renderer.Initialize();
     if (rendererReady)
     {
-        gillianRig.Load("game://characters/gillian.glb", 0.92f);
+        for (int i = 0; i < CHARACTER_COUNT; ++i)
+        {
+            const CharacterInfo &info = GetCharacterInfo(static_cast<CharacterId>(i));
+            rigs[static_cast<size_t>(i)].Load(std::string("game://characters/") + info.model + ".glb", info.height);
+        }
+        for (int i = 0; i < WEAPON_COUNT; ++i)
+        {
+            weaponModels[static_cast<size_t>(i)].Load(std::string("game://models/") +
+                                                      WeaponModelName(static_cast<WeaponId>(i)) + ".glb");
+        }
+        grenadeModel.Load("game://models/grenade.glb");
+        mineModel.Load("game://models/mine.glb");
+        healthModel.Load("game://models/health.glb");
+        armorModel.Load("game://models/armor.glb");
+        ammoModel.Load("game://models/ammo.glb");
+        hiltModel.Load("game://models/hilt.glb");
     }
     effects.SetGore(options.gore);
     sfx.Initialize();

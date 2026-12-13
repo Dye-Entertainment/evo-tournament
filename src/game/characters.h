@@ -26,6 +26,9 @@ struct CharacterInfo
 {
     const Char *name;
     const Char *description;
+    // The model, resources/characters/<model>.glb, and how tall it stands (pose units).
+    const Char *model;
+    Float height;
     // Typing this (on the keyboard, outside a text box) unlocks a secret character; nullptr
     // for the ones everyone has from the start.
     const Char *unlockCode;

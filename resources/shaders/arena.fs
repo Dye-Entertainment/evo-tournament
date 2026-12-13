@@ -10,54 +10,20 @@ in vec4 vBake;
 uniform vec4 uTint;
 // x = gloss, y = mode (0 object, 1 sky, 2 glow, 3 shade, 4 level), z = sun visibility, w = alpha
 uniform vec4 uMaterial;
-// [0]: sky zenith + stars, sky horizon + aurora, sky ambient + clouds, ground ambient + embers
+// [0]: sky zenith, sky horizon, sky ambient, ground ambient + embers
 // [1]: sun direction + time, sun color + fog density, fog color
 uniform mat4 uTheme[2];
 // Two lights per matrix: (position, radius), (color, is_static)
 uniform mat4 uLights[6];
-// Skinned characters (character.vs) take their colour from this texture.
+// Skinned characters (character.vs) and models (model.vs) take their colour from this texture.
 uniform sampler2D uAlbedo;
+// The level's floor and wall textures (tiled in world space), and its sky: the six faces of a
+// skybox in a 3 x 2 atlas, +x -x +y over -y +z -z.
+uniform sampler2D uFloorTexture;
+uniform sampler2D uWallTexture;
+uniform sampler2D uSkyTexture;
 
 out vec4 FragColor;
-
-float Hash13(vec3 p)
-{
-    p = fract(p * 0.1031);
-    p += dot(p, p.zyx + 31.32);
-    return fract((p.x + p.y) * p.z);
-}
-
-float Hash12(vec2 p)
-{
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
-}
-
-float Noise2(vec2 p)
-{
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    float a = Hash12(i);
-    float b = Hash12(i + vec2(1.0, 0.0));
-    float c = Hash12(i + vec2(0.0, 1.0));
-    float d = Hash12(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-
-float Fbm(vec2 p)
-{
-    float value = 0.0;
-    float amplitude = 0.5;
-    for (int i = 0; i < 4; ++i)
-    {
-        value += Noise2(p) * amplitude;
-        p = p * 2.03 + vec2(17.1, 9.2);
-        amplitude *= 0.5;
-    }
-    return value;
-}
 
 vec3 Tonemap(vec3 color)
 {
@@ -69,103 +35,50 @@ vec3 Tonemap(vec3 color)
 
 vec3 SkyColor(vec3 direction)
 {
-    vec3 zenith = uTheme[0][0].rgb;
-    vec3 horizon = uTheme[0][1].rgb;
-    float stars = uTheme[0][0].a;
-    float aurora = uTheme[0][1].a;
-    float clouds = uTheme[0][2].a;
-    vec3 sun_direction = uTheme[1][0].xyz;
-    float time = uTheme[1][0].w;
-    vec3 sun_color = uTheme[1][1].rgb;
-    vec3 fog_color = uTheme[1][2].rgb;
-
-    float up = direction.y;
-    vec3 color = mix(horizon, zenith, pow(clamp(up, 0.0, 1.0), 0.55));
-    color = mix(color, fog_color * 0.8, clamp(-up * 4.0, 0.0, 1.0));
-
-    float sun_amount = max(dot(direction, sun_direction), 0.0);
-    color += sun_color * (pow(sun_amount, 6.0) * 0.35 + pow(sun_amount, 64.0) * 0.6);
-    color += sun_color * smoothstep(0.9993, 0.9997, sun_amount) * 3.0;
-
-    if (stars > 0.0 && up > 0.0)
+    vec3 a = abs(direction);
+    vec2 face;
+    vec2 uv;
+    if (a.x >= a.y && a.x >= a.z)
     {
-        vec3 cell = floor(direction * 160.0);
-        vec3 local = fract(direction * 160.0) - 0.5;
-        float h = Hash13(cell);
-        float star = step(0.985, h) * smoothstep(0.28, 0.0, length(local));
-        float twinkle = 0.6 + 0.4 * sin(time * 3.0 + h * 80.0);
-        color += vec3(0.9, 0.95, 1.0) * star * twinkle * stars * smoothstep(0.0, 0.25, up) * 1.4;
+        face = direction.x > 0.0 ? vec2(0.0, 0.0) : vec2(1.0, 0.0);
+        uv = vec2(direction.x > 0.0 ? -direction.z : direction.z, -direction.y) / a.x;
     }
-
-    if (aurora > 0.0 && up > 0.05)
+    else if (a.y >= a.z)
     {
-        vec2 sky_plane = direction.xz / (up + 0.25);
-        float curtain = 0.0;
-        for (int i = 0; i < 3; ++i)
-        {
-            float fi = float(i);
-            float wave = sin(sky_plane.x * (1.2 + fi * 0.5) + time * (0.15 + fi * 0.07) +
-                             sin(sky_plane.y * 1.7 + time * 0.2 + fi) * 1.5);
-            float band = smoothstep(0.35, 0.0, abs(sky_plane.y * 0.6 + wave * 0.35 - 0.4 + fi * 0.45));
-            curtain += band * (0.6 + 0.4 * Noise2(sky_plane * vec2(3.0, 0.4) + vec2(time * 0.3, fi)));
-        }
-        float fade = smoothstep(0.05, 0.3, up) * (1.0 - smoothstep(0.75, 1.0, up));
-        vec3 aurora_color = mix(vec3(0.15, 1.0, 0.55), vec3(0.55, 0.3, 1.0), smoothstep(0.2, 0.8, up));
-        color += aurora_color * curtain * fade * aurora * 0.55;
+        face = direction.y > 0.0 ? vec2(2.0, 0.0) : vec2(0.0, 1.0);
+        uv = vec2(direction.x, direction.y > 0.0 ? direction.z : -direction.z) / a.y;
     }
-
-    if (clouds > 0.0 && up > -0.05)
+    else
     {
-        vec2 cloud_plane = direction.xz / (max(up, 0.0) + 0.12) * 0.6 + vec2(time * 0.01, time * 0.004);
-        float density = smoothstep(0.45, 0.85, Fbm(cloud_plane));
-        float lit = 0.55 + 0.45 * sun_amount;
-        vec3 cloud_color = mix(zenith * 1.5 + horizon * 0.3, horizon * 1.1 + sun_color * 0.3, lit);
-        float fade = smoothstep(-0.05, 0.12, up) * (1.0 - smoothstep(0.5, 0.95, up));
-        color = mix(color, cloud_color, density * fade * clouds * 0.75);
+        face = direction.z > 0.0 ? vec2(1.0, 1.0) : vec2(2.0, 1.0);
+        uv = vec2(direction.z > 0.0 ? direction.x : -direction.x, -direction.y) / a.z;
     }
-    return color;
+    // Keep half a texel inside the face so neighbouring faces don't bleed in.
+    uv = clamp(uv * 0.5 + 0.5, vec2(0.002), vec2(0.998));
+    vec3 color = texture(uSkyTexture, (face + uv) / vec2(3.0, 2.0)).rgb;
+    return color * color;
 }
 
-// Panels, seams, per-panel tone and grime for level surfaces. Fine detail fades with distance
-// so it does not shimmer.
-vec3 PanelDetail(vec3 base, vec3 normal, vec3 position, float view_distance, out float panel_gloss)
+// Level surfaces: the arena's floor or wall texture, tiled in world space, in the hue and
+// brightness the level gives the box.
+vec3 LevelSurface(vec3 base, vec3 normal, vec3 position, out float surface_gloss)
 {
     vec3 absolute_normal = abs(normal);
-    bool floor_like = absolute_normal.y > 0.5;
-    vec2 plane = floor_like ? position.xz : (absolute_normal.x > 0.5 ? position.zy : position.xy);
-    vec2 size = floor_like ? vec2(2.0, 2.0) : vec2(2.0, 1.0);
-    vec2 scaled = plane / size;
-    if (!floor_like)
+    vec3 albedo;
+    if (absolute_normal.y > 0.5)
     {
-        // Offset every other row like brickwork.
-        scaled.x += 0.5 * mod(floor(scaled.y), 2.0);
+        albedo = texture(uFloorTexture, position.xz / 4.0).rgb;
     }
-    vec2 cell = floor(scaled);
-    vec2 local = fract(scaled);
-    float detail = clamp(1.0 - view_distance / 70.0, 0.0, 1.0);
-
-    vec2 edge = min(local, 1.0 - local) * size;
-    float seam = (1.0 - smoothstep(0.012, 0.045, min(edge.x, edge.y))) * detail;
-    float bevel_light = (1.0 - smoothstep(0.0, 0.09, local.y * size.y)) * detail;
-    float bevel_dark = (1.0 - smoothstep(0.0, 0.09, (1.0 - local.y) * size.y)) * detail;
-
-    float cell_hash = Hash12(cell + floor(position.y * 0.01));
-    float tone = 1.0 + (cell_hash - 0.5) * 0.16;
-    float grime = mix(0.82, 1.06, Fbm(plane * 0.3));
-    float grain = 1.0 + (Noise2(plane * 7.0) - 0.5) * 0.10 * detail;
-    // Occasional worn or stained panel.
-    float stain = smoothstep(0.55, 0.9, Noise2(plane * 0.6 + 13.0)) * 0.18;
-
-    vec3 color = base * tone * grime * grain * (1.0 - stain);
-    color *= 1.0 - seam * 0.55;
-    color += base * (bevel_light * 0.10 - bevel_dark * 0.08);
-    // Wide structural bands every 8 m.
-    vec2 band_cell = abs(fract(plane / 8.0) - 0.5);
-    float band = smoothstep(0.5 - 0.012, 0.5, max(band_cell.x, band_cell.y)) * detail;
-    color *= 1.0 - band * 0.25;
-
-    panel_gloss = mix(0.12, 0.55, cell_hash) * (1.0 - stain * 2.0);
-    return color;
+    else
+    {
+        vec2 plane = absolute_normal.x > 0.5 ? position.zy : position.xy;
+        albedo = texture(uWallTexture, vec2(plane.x, -plane.y) / 3.0).rgb;
+    }
+    albedo *= albedo;
+    float luma = dot(base, vec3(0.3, 0.59, 0.11));
+    vec3 hue = base / max(luma, 0.02);
+    surface_gloss = 0.15 + 0.35 * dot(albedo, vec3(0.33));
+    return albedo * mix(vec3(1.0), hue, 0.35) * luma * 3.2;
 }
 
 vec3 PointLight(vec4 position_radius, vec3 color, vec3 world, vec3 normal, vec3 view_direction,
@@ -200,7 +113,7 @@ void main()
 
     if (mode > 0.5 && mode < 1.5)
     {
-        FragColor = vec4(Tonemap(SkyColor(view_direction)), 1.0);
+        FragColor = vec4(sqrt(SkyColor(view_direction)), 1.0);
         return;
     }
 
@@ -244,9 +157,9 @@ void main()
     float gloss = uMaterial.x;
     if (kind > 0.5 && kind < 1.5)
     {
-        float panel_gloss = 0.3;
-        base = PanelDetail(base, normal, vWorldPosition, view_distance, panel_gloss);
-        gloss = panel_gloss;
+        float surface_gloss = 0.3;
+        base = LevelSurface(base, normal, vWorldPosition, surface_gloss);
+        gloss = surface_gloss;
     }
 
     bool level = mode > 3.5;

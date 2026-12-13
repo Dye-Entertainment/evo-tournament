@@ -8,9 +8,11 @@
 #include "render/character_rig.h"
 #include "render/effects.h"
 #include "render/scene_renderer.h"
+#include "render/static_model.h"
 #include "ui/evo_ui.h"
 
 #include "compiled/warning_off.h"
+#include <array>
 #include <deque>
 #include <string>
 #include "compiled/warning_on.h"
@@ -65,6 +67,10 @@ struct InputFrame
     // An emote to start (Emote::NONE for none).
     Emote emote = Emote::NONE;
 };
+
+// The gun's model: resources/models/<name>.glb.
+[[nodiscard]]
+const Char *WeaponModelName(WeaponId weapon);
 
 // What DrawPlayer hands to DrawBody: the posed player and how its suit looks right now.
 struct BodyDraw
@@ -190,6 +196,12 @@ class GameScene final : public core::Scene
     void TypeLetter(Char letter);
     void DrawWeaponModel(WeaponId weapon, const FVec3 &position, Float yaw, Float pitch, Float scale,
                          UInt32 hidden_parts = 0);
+    // A static model centred on `center`, turned by yaw and pitch, its longest side (or, with
+    // `along_z`, its length front to back) `size` long. `hide_magazine` leaves out a part named
+    // "magazine".
+    void DrawProp(const StaticModel &model, const FVec3 &center, Float yaw, Float pitch, Float size,
+                  Bool along_z = false, Bool hide_magazine = false, const FVec3 &tint = {1.0f, 1.0f, 1.0f},
+                  Float emissive = 0.0f);
     // First person: the gun reloading (`progress` 0 to 1) with the off hand bringing in the ammo.
     void DrawReload(const Player &player, const FVec3 &position, Float progress);
     // The Maw's head, as the Maw power-up's pickup icon.
@@ -243,7 +255,15 @@ class GameScene final : public core::Scene
     CharacterId character = CharacterId::TROOPER;
     CharacterUnlocks unlocks;
     // The secret character from the character designer, posed like everyone else.
-    CharacterRig gillianRig;
+    // One rig per character (CharacterId order) and the models of the guns and props.
+    std::array<CharacterRig, CHARACTER_COUNT> rigs;
+    std::array<StaticModel, WEAPON_COUNT> weaponModels;
+    StaticModel grenadeModel;
+    StaticModel mineModel;
+    StaticModel healthModel;
+    StaticModel armorModel;
+    StaticModel ammoModel;
+    StaticModel hiltModel;
     // Just unlocked a character: when, so the selector can make a fuss about it.
     Float unlockedAt = -100.0f;
     Screen screen = Screen::MAIN_MENU;

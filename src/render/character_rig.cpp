@@ -1,6 +1,7 @@
 #include "render/character_rig.h"
 
 #include "ecs/components/animator.h"
+#include "ecs/components/hierarchy.h"
 #include "ecs/components/mesh.h"
 #include "ecs/components/name.h"
 #include "ecs/components/opaque_material.h"
@@ -94,6 +95,9 @@ Mat4 Affine(const Basis &basis, const FVec3 &translation)
 constexpr const Char *CENTER_NAMES[] = {"Hips", "Spine", "Chest", "Neck", "Head"};
 constexpr const Char *SIDE_NAMES[] = {"Shoulder", "UpperArm", "LowerArm", "Hand",
                                       "UpperLeg", "LowerLeg", "Foot",     "Toes"};
+// The same side joints as other exporters name them (Mixamo and Unity humanoids, which the
+// Kenney characters use): Left/Right + this.
+constexpr const Char *SIDE_ALIASES[] = {"Shoulder", "Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "ToeBase"};
 enum SidePart : int
 {
     SHOULDER,
@@ -112,7 +116,7 @@ int SideJoint(const int side, const int part)
 }
 } // namespace
 
-Bool CharacterRig::Load(const std::string &path, const Float hip_height)
+Bool CharacterRig::Load(const std::string &path, const Float height)
 {
     scene = resource::AssetManager::GetInstance()->Load<ecs::Scene>(resource::AssetPath{path.c_str()});
     if (!scene.isValid() || scene.get() == nullptr)
@@ -183,12 +187,42 @@ Bool CharacterRig::Load(const std::string &path, const Float hip_height)
     {
         joints[static_cast<size_t>(j)].skinIndex = find(CENTER_NAMES[j]);
     }
+    if (joints[CHEST].skinIndex < 0)
+    {
+        joints[CHEST].skinIndex = find("Spine1");
+    }
     for (int side = 0; side < 2; ++side)
     {
+        const std::string prefix = side == 0 ? "Right" : "Left";
         for (int part = 0; part < 8; ++part)
         {
-            joints[static_cast<size_t>(SideJoint(side, part))].skinIndex =
-                find(std::string(side == 0 ? "Right" : "Left") + SIDE_NAMES[part]);
+            int index = find(prefix + SIDE_NAMES[part]);
+            if (index < 0)
+            {
+                index = find(prefix + SIDE_ALIASES[part]);
+            }
+            if (index < 0 && part == TOES)
+            {
+                index = find(prefix + "Toes");
+            }
+            joints[static_cast<size_t>(SideJoint(side, part))].skinIndex = index;
+        }
+    }
+    // Shoulders and toes are optional: without one, the arm hangs straight off the chest (or the
+    // foot has no toes), and the stand-in shares its parent's skin joint.
+    for (int side = 0; side < 2; ++side)
+    {
+        JointInfo &shoulder = joints[static_cast<size_t>(SideJoint(side, SHOULDER))];
+        if (shoulder.skinIndex < 0)
+        {
+            shoulder.skinIndex = joints[CHEST].skinIndex;
+            optional[static_cast<size_t>(SideJoint(side, SHOULDER))] = true;
+        }
+        JointInfo &toes = joints[static_cast<size_t>(SideJoint(side, TOES))];
+        if (toes.skinIndex < 0)
+        {
+            toes.skinIndex = joints[static_cast<size_t>(SideJoint(side, FOOT))].skinIndex;
+            optional[static_cast<size_t>(SideJoint(side, TOES))] = true;
         }
     }
     for (int j = 0; j < JOINT_COUNT; ++j)
@@ -197,6 +231,42 @@ Bool CharacterRig::Load(const std::string &path, const Float hip_height)
         {
             LOGERROR("%s has no joint for part %d of the humanoid skeleton", path.c_str(), j);
             return false;
+        }
+    }
+
+    // Skin joints the humanoid doesn't drive (fingers, an upper chest, IK helpers) move with the
+    // nearest joint above them that it does.
+    std::vector<int> driven(count, -1);
+    for (int j = 0; j < JOINT_COUNT; ++j)
+    {
+        if (!optional[static_cast<size_t>(j)])
+        {
+            driven[static_cast<size_t>(joints[static_cast<size_t>(j)].skinIndex)] = j;
+        }
+    }
+    followers.assign(count, HIPS);
+    for (size_t i = 0; i < count; ++i)
+    {
+        ecs::EntityID entity = animator->jointInfos[i].first;
+        for (int depth = 0; depth < 64; ++depth)
+        {
+            const auto at = std::find_if(animator->jointInfos.begin(), animator->jointInfos.end(),
+                                         [&](const auto &info) { return info.first == entity; });
+            if (at != animator->jointInfos.end())
+            {
+                const auto skin = static_cast<size_t>(at - animator->jointInfos.begin());
+                if (driven[skin] >= 0)
+                {
+                    followers[i] = driven[skin];
+                    break;
+                }
+            }
+            const auto *hierarchy = model.Get<ecs::components::Hierarchy>(entity);
+            if (hierarchy == nullptr || hierarchy->parent == entity || hierarchy->parent == 0)
+            {
+                break;
+            }
+            entity = hierarchy->parent;
         }
     }
     joints[SPINE].parent = HIPS;
@@ -215,8 +285,8 @@ Bool CharacterRig::Load(const std::string &path, const Float hip_height)
 
     // glTF models face +z with their left hand at +x; in pose space x is the right, so the model
     // is mirrored across x (which also makes its handedness match the game's).
-    const Float model_hips = bind_positions[static_cast<size_t>(joints[HIPS].skinIndex)].y;
-    const Float scale = model_hips > 0.05f ? hip_height / model_hips : 1.0f;
+    const Float model_height = found_mesh->localBounds.max.y;
+    const Float scale = model_height > 0.05f ? height / model_height : 1.0f;
     Mat4 mirror = Mat4::GetIdentity();
     mirror[0] = FVec4(-scale, 0.0f, 0.0f, 0.0f);
     mirror[1] = FVec4(0.0f, scale, 0.0f, 0.0f);
@@ -243,28 +313,43 @@ void CharacterRig::Pose(const PlayerPose &pose, const FVec3 &base, const Float y
 {
     std::array<Basis, JOINT_COUNT> rotation{};
     std::array<FVec3, JOINT_COUNT> position{};
+    // A limb bone stretches (or squashes) along its length to reach its target, so models whose
+    // proportions differ from the pose's (short legs, long arms) still plant their feet and hold
+    // the gun. `bone` is the joint's rotation with that stretch, used to place it and its mesh.
+    std::array<Basis, JOINT_COUNT> bone{};
     const auto offset = [&](const int j)
     {
         const JointInfo &joint = joints[static_cast<size_t>(j)];
         return joint.bind - joints[static_cast<size_t>(joint.parent)].bind;
     };
-    // Each joint after the hips hangs off its parent: rotate the bind offset by the parent.
+    // Each joint after the hips hangs off its parent: turn the bind offset by the parent.
     const auto place = [&](const int j)
     {
-        const int parent = joints[static_cast<size_t>(j)].parent;
-        position[static_cast<size_t>(j)] =
-            position[static_cast<size_t>(parent)] + rotation[static_cast<size_t>(parent)] * offset(j);
+        const auto parent = static_cast<size_t>(joints[static_cast<size_t>(j)].parent);
+        position[static_cast<size_t>(j)] = position[parent] + bone[parent] * offset(j);
+        bone[static_cast<size_t>(j)] = rotation[static_cast<size_t>(j)];
     };
-    // A limb joint turned (as little as it can from its parent's turn) to point at `target`.
+    // A limb joint turned (as little as it can from its parent's turn) to point at `target`, a
+    // point in pose space, and stretched to reach it.
     const auto aim = [&](const int j, const int child, const FVec3 &target)
     {
-        const Basis &parent = rotation[static_cast<size_t>(joints[static_cast<size_t>(j)].parent)];
-        rotation[static_cast<size_t>(j)] = Arc(parent * offset(child), target) * parent;
+        const auto index = static_cast<size_t>(j);
+        const Basis &parent = rotation[static_cast<size_t>(joints[index].parent)];
+        const FVec3 reach = target - position[index];
+        rotation[index] = Arc(parent * offset(child), reach) * parent;
+        const Float length = math::GetLength(offset(child));
+        const Float stretch =
+            length > 1e-4f ? math::Clamp(math::GetLength(reach) / length, 0.5f, 2.0f) : 1.0f;
+        const FVec3 along = math::GetLength(reach) > 1e-4f ? math::GetNormalized(reach) : FVec3{0.0f, -1.0f, 0.0f};
+        const auto pull = [&](const FVec3 &v) { return v + along * (math::GetDotProduct(along, v) * (stretch - 1.0f)); };
+        const Basis &turned = rotation[index];
+        bone[index] = Basis{pull(turned.x), pull(turned.y), pull(turned.z)};
     };
 
     const Basis hips = Frame(pose.hip[0] - pose.hip[1], {0.0f, 1.0f, 0.0f});
     const Basis torso = Frame(pose.shoulder[0] - pose.shoulder[1], pose.neck - pose.pelvis);
     rotation[HIPS] = hips;
+    bone[HIPS] = hips;
     position[HIPS] = pose.pelvis;
     rotation[SPINE] = torso;
     place(SPINE);
@@ -285,19 +370,19 @@ void CharacterRig::Pose(const PlayerPose &pose, const FVec3 &base, const Float y
         rotation[static_cast<size_t>(at(SHOULDER))] = torso;
         place(at(SHOULDER));
         place(at(UPPER_ARM));
-        aim(at(UPPER_ARM), at(LOWER_ARM), pose.elbow[side] - pose.shoulder[side]);
+        aim(at(UPPER_ARM), at(LOWER_ARM), pose.elbow[side]);
         place(at(LOWER_ARM));
-        aim(at(LOWER_ARM), at(HAND), pose.hand[side] - pose.elbow[side]);
-        place(at(HAND));
+        aim(at(LOWER_ARM), at(HAND), pose.hand[side]);
         rotation[static_cast<size_t>(at(HAND))] = rotation[static_cast<size_t>(at(LOWER_ARM))];
+        place(at(HAND));
 
         place(at(UPPER_LEG));
-        aim(at(UPPER_LEG), at(LOWER_LEG), pose.knee[side] - pose.hip[side]);
+        aim(at(UPPER_LEG), at(LOWER_LEG), pose.knee[side]);
         place(at(LOWER_LEG));
-        aim(at(LOWER_LEG), at(FOOT), pose.foot[side] - pose.knee[side]);
-        place(at(FOOT));
+        aim(at(LOWER_LEG), at(FOOT), pose.foot[side]);
         // Feet stay flat, pointing the way the hips do.
         rotation[static_cast<size_t>(at(FOOT))] = hips;
+        place(at(FOOT));
         rotation[static_cast<size_t>(at(TOES))] = hips;
         place(at(TOES));
     }
@@ -320,7 +405,7 @@ void CharacterRig::Pose(const PlayerPose &pose, const FVec3 &base, const Float y
             {
                 const auto j = static_cast<size_t>(SideJoint(side, part));
                 constexpr Float GONE = 0.001f;
-                rotation[j] = Basis{rotation[j].x * GONE, rotation[j].y * GONE, rotation[j].z * GONE};
+                bone[j] = Basis{bone[j].x * GONE, bone[j].y * GONE, bone[j].z * GONE};
                 position[j] = root;
             }
         }
@@ -334,11 +419,13 @@ void CharacterRig::Pose(const PlayerPose &pose, const FVec3 &base, const Float y
     const Mat4 to_world = Affine(world, origin - base);
 
     bones.assign(toBindSpace.size(), to_world);
-    for (int j = 0; j < JOINT_COUNT; ++j)
+    // Every skin joint moves rigidly with the humanoid joint that drives it (itself, or the
+    // nearest one above it).
+    for (size_t i = 0; i < bones.size(); ++i)
     {
-        const auto i = static_cast<size_t>(joints[static_cast<size_t>(j)].skinIndex);
-        bones[i] = to_world * Affine(rotation[static_cast<size_t>(j)], position[static_cast<size_t>(j)]) *
-                   toBindSpace[i];
+        const auto j = static_cast<size_t>(followers[i]);
+        const auto driver = static_cast<size_t>(joints[j].skinIndex);
+        bones[i] = to_world * Affine(bone[j], position[j]) * toBindSpace[driver];
     }
     head_center = PoseToWorld(pose, base, yaw, position[HEAD] + rotation[HEAD].y * (headSize * 0.45f));
     head_forward = math::GetNormalized(world * rotation[HEAD].z);

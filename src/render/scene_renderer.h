@@ -91,6 +91,11 @@ class SceneRenderer final
     void DrawSkinned(resource::Mesh *mesh, const resource::AssetProxy<resource::Texture> &texture,
                      const std::vector<Mat4> &bones, const FVec3 &position, const FVec3 &tint, Float emissive,
                      const SurfaceStyle &style = SurfaceStyle{});
+    // A static textured model (a glTF mesh) at `position`, turned by `rotation` and scaled by
+    // `scale` about `pivot` (a point of the model, in its own units).
+    void DrawModel(resource::Mesh *mesh, const resource::AssetProxy<resource::Texture> &texture,
+                   const FVec3 &position, const Quat &rotation, const FVec3 &scale, const FVec3 &pivot,
+                   const FVec3 &tint, Float emissive, const SurfaceStyle &style = SurfaceStyle{});
     [[nodiscard]]
     Bool Project(const FVec3 &world, FVec2 &screen, Float screen_width, Float screen_height) const;
 
@@ -105,24 +110,35 @@ class SceneRenderer final
     Float SunVisibility(const FVec3 &point) const;
 
   private:
+    // Which shader (and material pool) a draw uses.
+    enum class Pool : UInt8
+    {
+        PLAIN,
+        GLOW,
+        SKINNED,
+        MODEL,
+        COUNT
+    };
+
     resource::Material *NextMaterial(const FVec3 &color, Float emissive, Float gloss, Float mode,
-                                     Float sun, Float alpha, Bool skinned = false);
-    resource::Material *CreateMaterial(Bool transparent, Bool skinned);
+                                     Float sun, Float alpha, Pool pool = Pool::PLAIN);
+    resource::Material *CreateMaterial(Pool pool);
     resource::Mesh *CreateMesh(const std::vector<Float> &vertices, const std::vector<UInt32> &indices);
 
     resource::AssetProxy<resource::ShaderProgram> shader;
     resource::AssetProxy<resource::ShaderProgram> skinnedShader;
+    resource::AssetProxy<resource::ShaderProgram> modelShader;
+    // The arena's floor and wall textures and its sky (six faces in a 3 x 2 atlas).
+    resource::AssetProxy<resource::Texture> floorTexture;
+    resource::AssetProxy<resource::Texture> wallTexture;
+    resource::AssetProxy<resource::Texture> skyTexture;
     const Arena *arena = nullptr;
     int bakedArena = -1;
     resource::Mesh *levelMesh = nullptr;
     resource::Mesh *skyMesh = nullptr;
     std::vector<resource::Mesh *> shapes;
-    std::vector<std::unique_ptr<resource::Material>> materials;
-    std::vector<std::unique_ptr<resource::Material>> glowMaterials;
-    size_t materialsUsed = 0;
-    size_t glowMaterialsUsed = 0;
-    std::vector<std::unique_ptr<resource::Material>> skinnedMaterials;
-    size_t skinnedMaterialsUsed = 0;
+    std::vector<std::unique_ptr<resource::Material>> pools[static_cast<size_t>(Pool::COUNT)];
+    size_t poolUsed[static_cast<size_t>(Pool::COUNT)] = {};
     std::vector<DynamicLight> lights;
     std::vector<Mat4> lightData;
     std::vector<Mat4> themeData;

@@ -13,6 +13,8 @@
 
 #include "compiled/warning_off.h"
 #include <algorithm>
+#include <cctype>
+#include <string>
 #include <chrono>
 #include "compiled/warning_on.h"
 
@@ -459,6 +461,9 @@ Bool SceneRenderer::Initialize()
     skinnedShader = resource::AssetManager::GetInstance()->Load<resource::ShaderProgram>(
         resource::AssetPath{"game://shaders/character.shaderprogram"}
     );
+    modelShader = resource::AssetManager::GetInstance()->Load<resource::ShaderProgram>(
+        resource::AssetPath{"game://shaders/model.shaderprogram"}
+    );
 
     std::vector<Float> vertices;
     std::vector<UInt32> indices;
@@ -530,6 +535,21 @@ void SceneRenderer::SetArena(const Arena &new_arena)
         return;
     }
     bakedArena = static_cast<int>(new_arena.id);
+    // Textures are named after the arena: textures/<name>_floor.jpg, _wall.jpg and sky/<name>.jpg.
+    std::string file = new_arena.name;
+    std::transform(file.begin(), file.end(), file.begin(),
+                   [](const Char c) { return static_cast<Char>(std::tolower(static_cast<unsigned char>(c))); });
+    const auto load = [](const std::string &path, const graphics::FilterMode filter, const graphics::WrapMode wrap)
+    {
+        return resource::AssetManager::GetInstance()->Load<resource::Texture>(
+            resource::AssetPath{path.c_str()}, resource::LoadOptions<resource::Texture>{filter, wrap}
+        );
+    };
+    floorTexture = load("game://textures/" + file + "_floor.jpg", graphics::FilterMode::Trilinear,
+                        graphics::WrapMode::Repeat);
+    wallTexture = load("game://textures/" + file + "_wall.jpg", graphics::FilterMode::Trilinear,
+                       graphics::WrapMode::Repeat);
+    skyTexture = load("game://sky/" + file + ".jpg", graphics::FilterMode::Linear, graphics::WrapMode::Clamp);
     std::vector<Float> vertices;
     std::vector<UInt32> indices;
     const auto start = std::chrono::steady_clock::now();
@@ -556,16 +576,17 @@ Float SceneRenderer::SunVisibility(const FVec3 &point) const
 
 void SceneRenderer::BeginFrame(const Float frame_time)
 {
-    materialsUsed = 0;
-    glowMaterialsUsed = 0;
-    skinnedMaterialsUsed = 0;
+    for (size_t &used : poolUsed)
+    {
+        used = 0;
+    }
     lights.clear();
     time = frame_time;
     Mat4 theme_a;
     Mat4 theme_b;
-    theme_a[0] = FVec4(theme.skyZenith, theme.stars);
-    theme_a[1] = FVec4(theme.skyHorizon, theme.aurora);
-    theme_a[2] = FVec4(theme.skyAmbient, theme.clouds);
+    theme_a[0] = FVec4(theme.skyZenith, 0.0f);
+    theme_a[1] = FVec4(theme.skyHorizon, 0.0f);
+    theme_a[2] = FVec4(theme.skyAmbient, 0.0f);
     theme_a[3] = FVec4(theme.groundAmbient, theme.embers);
     theme_b[0] = FVec4(math::GetNormalized(theme.sunDirection), time);
     theme_b[1] = FVec4(theme.sunColor, theme.fogDensity);
@@ -579,34 +600,38 @@ void SceneRenderer::AddLight(const DynamicLight &light)
     lights.push_back(light);
 }
 
-resource::Material *SceneRenderer::CreateMaterial(const Bool transparent, const Bool skinned)
+resource::Material *SceneRenderer::CreateMaterial(const Pool pool)
 {
-    auto material = std::make_unique<resource::Material>(skinned ? skinnedShader : shader);
+    const auto &program = pool == Pool::SKINNED ? skinnedShader : pool == Pool::MODEL ? modelShader : shader;
+    auto material = std::make_unique<resource::Material>(program);
     MaterialState state;
     state.isDoubleSided = true;
     state.castsShadows = false;
     state.receivesShadows = false;
-    if (transparent)
+    if (pool == Pool::GLOW)
     {
         state.alphaMode = graphics::AlphaMode::Blend;
     }
     material->SetMaterialState(state);
-    auto &pool = skinned ? skinnedMaterials : transparent ? glowMaterials : materials;
-    pool.push_back(std::move(material));
-    return pool.back().get();
+    auto &materials = pools[static_cast<size_t>(pool)];
+    materials.push_back(std::move(material));
+    return materials.back().get();
 }
 
 resource::Material *SceneRenderer::NextMaterial(
     const FVec3 &color, const Float emissive, const Float gloss, const Float mode, const Float sun,
-    const Float alpha, const Bool skinned
+    const Float alpha, Pool pool
 )
 {
-    const Bool transparent = mode == MODE_GLOW || mode == MODE_SHADE;
-    auto &pool = skinned ? skinnedMaterials : transparent ? glowMaterials : materials;
-    size_t &used = skinned ? skinnedMaterialsUsed : transparent ? glowMaterialsUsed : materialsUsed;
+    if (mode == MODE_GLOW || mode == MODE_SHADE)
+    {
+        pool = Pool::GLOW;
+    }
+    auto &materials = pools[static_cast<size_t>(pool)];
+    size_t &used = poolUsed[static_cast<size_t>(pool)];
 
     // Pack the theme and this frame's lights once per frame (the first material of the frame).
-    if (materialsUsed == 0 && glowMaterialsUsed == 0 && skinnedMaterialsUsed == 0)
+    if (std::all_of(std::begin(poolUsed), std::end(poolUsed), [](const size_t n) { return n == 0; }))
     {
         // Choose lights: the brightest dynamic ones near the camera, then the nearest level lights.
         std::vector<DynamicLight> chosen = lights;
@@ -654,11 +679,11 @@ resource::Material *SceneRenderer::NextMaterial(
         }
     }
 
-    if (used == pool.size())
+    if (used == materials.size())
     {
-        CreateMaterial(transparent, skinned);
+        CreateMaterial(pool);
     }
-    resource::Material *material = pool[used++].get();
+    resource::Material *material = materials[used++].get();
     material->Set("uTheme", themeData);
     material->Set("uLights", lightData);
     material->Set("uTint", FVec4(color, emissive));
@@ -685,17 +710,26 @@ void SceneRenderer::SetCamera(
 
 void SceneRenderer::DrawLevel()
 {
+    resource::Material *material = NextMaterial({1, 1, 1}, 0.0f, 0.3f, MODE_LEVEL, 1.0f, 1.0f);
+    if (floorTexture.isValid() && wallTexture.isValid())
+    {
+        material->Set("uFloorTexture", floorTexture);
+        material->Set("uWallTexture", wallTexture);
+    }
     graphics::Renderer::GetInstance()->SubmitOpaqueMesh(
-        levelMesh, NextMaterial({1, 1, 1}, 0.0f, 0.3f, MODE_LEVEL, 1.0f, 1.0f),
-        MakeTransform({0, 0, 0}, {1, 1, 1}, Quat::GetIdentity())
+        levelMesh, material, MakeTransform({0, 0, 0}, {1, 1, 1}, Quat::GetIdentity())
     );
 }
 
 void SceneRenderer::DrawSky()
 {
+    resource::Material *material = NextMaterial({1, 1, 1}, 0.0f, 0.0f, MODE_SKY, 1.0f, 1.0f);
+    if (skyTexture.isValid())
+    {
+        material->Set("uSkyTexture", skyTexture);
+    }
     graphics::Renderer::GetInstance()->SubmitOpaqueMesh(
-        skyMesh, NextMaterial({1, 1, 1}, 0.0f, 0.0f, MODE_SKY, 1.0f, 1.0f),
-        MakeTransform(cameraPosition, {SKY_SCALE, SKY_SCALE, SKY_SCALE}, Quat::GetIdentity())
+        skyMesh, material, MakeTransform(cameraPosition, {SKY_SCALE, SKY_SCALE, SKY_SCALE}, Quat::GetIdentity())
     );
 }
 
@@ -811,11 +845,30 @@ void SceneRenderer::DrawSkinned(
     {
         return;
     }
-    resource::Material *material = NextMaterial(tint, emissive, style.gloss, MODE_OBJECT, style.sun, 1.0f, true);
+    resource::Material *material =
+        NextMaterial(tint, emissive, style.gloss, MODE_OBJECT, style.sun, 1.0f, Pool::SKINNED);
     material->Set("uAlbedo", texture);
     material->Set("uFinalBonesMatrices", bones);
     graphics::Renderer::GetInstance()->SubmitOpaqueMesh(
         mesh, material, MakeTransform(position, {1.0f, 1.0f, 1.0f}, Quat::GetIdentity())
+    );
+}
+
+void SceneRenderer::DrawModel(
+    resource::Mesh *mesh, const resource::AssetProxy<resource::Texture> &texture, const FVec3 &position,
+    const Quat &rotation, const FVec3 &scale, const FVec3 &pivot, const FVec3 &tint, const Float emissive,
+    const SurfaceStyle &style
+)
+{
+    if (mesh == nullptr || !texture.isValid() || !modelShader.isValid())
+    {
+        return;
+    }
+    resource::Material *material = NextMaterial(tint, emissive, style.gloss, MODE_OBJECT, style.sun, 1.0f, Pool::MODEL);
+    material->Set("uAlbedo", texture);
+    const FVec3 scaled_pivot{pivot.x * scale.x, pivot.y * scale.y, pivot.z * scale.z};
+    graphics::Renderer::GetInstance()->SubmitOpaqueMesh(
+        mesh, material, MakeTransform(position - rotation * scaled_pivot, scale, rotation)
     );
 }
 

@@ -36,8 +36,6 @@ void Arena::BuildQuarantine()
     theme.sunColor = {0.85f, 0.74f, 0.52f};
     theme.fogColor = {0.30f, 0.32f, 0.22f};
     theme.fogDensity = 0.009f;
-    theme.clouds = 1.0f;
-    theme.stars = 0.3f;
 
     constexpr Float H = 60.0f;
     constexpr Float WALL = 12.0f;

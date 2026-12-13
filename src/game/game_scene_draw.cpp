@@ -18,229 +18,59 @@ struct Part
     MeshShape shape;
 };
 
-const FVec3 GUNMETAL{0.20f, 0.22f, 0.26f};
 const FVec3 DARK{0.10f, 0.10f, 0.12f};
 
-std::vector<Part> WeaponParts(const WeaponId weapon)
+} // namespace
+
+const Char *WeaponModelName(const WeaponId weapon)
 {
-    const FVec3 color = GetWeaponDef(weapon).color;
     switch (weapon)
     {
     case WeaponId::NOVA:
-        return {
-            {{0.0f, 0.0f, 0.0f},
-             {0.13f, 0.12f, 0.36f},
-             {0.32f, 0.20f, 0.14f},
-             0.0f,
-             MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.21f}, {0.15f, 0.15f, 0.15f}, color, 1.0f, MeshShape::SPHERE},
-            {{0.08f, 0.03f, -0.05f}, {0.04f, 0.07f, 0.22f}, color * 0.7f, 0.6f, MeshShape::CUBE},
-            {{-0.08f, 0.03f, -0.05f}, {0.04f, 0.07f, 0.22f}, color * 0.7f, 0.6f, MeshShape::CUBE},
-            {{0.0f, -0.09f, -0.08f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::SCATTER:
-        return {
-            {{0.0f, 0.0f, -0.04f}, {0.12f, 0.1f, 0.3f}, {0.30f, 0.22f, 0.14f}, 0.0f, MeshShape::CUBE},
-            {{0.032f, 0.02f, 0.2f}, {0.045f, 0.045f, 0.42f}, GUNMETAL, 0.0f, MeshShape::CUBE},
-            {{-0.032f, 0.02f, 0.2f}, {0.045f, 0.045f, 0.42f}, GUNMETAL, 0.0f, MeshShape::CUBE},
-            {{0.0f, -0.035f, 0.17f}, {0.09f, 0.055f, 0.15f}, color * 0.8f, 0.5f, MeshShape::CUBE},
-            {{0.0f, 0.058f, -0.02f}, {0.02f, 0.012f, 0.26f}, color, 1.0f, MeshShape::CUBE},
-            {{0.0f, -0.09f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::DUBSTEP:
-        // A boombox with a big speaker cone on the front and equalizer bars on top.
-        return {
-            {{0.0f, 0.0f, -0.04f}, {0.17f, 0.14f, 0.3f}, {0.16f, 0.08f, 0.2f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.13f}, {0.21f, 0.21f, 0.05f}, DARK, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.16f}, {0.19f, 0.19f, 0.03f}, color, 1.0f, MeshShape::SPHERE},
-            {{0.0f, 0.0f, 0.168f}, {0.15f, 0.15f, 0.03f}, {0.06f, 0.06f, 0.07f}, 0.0f, MeshShape::SPHERE},
-            {{0.0f, 0.0f, 0.18f}, {0.055f, 0.055f, 0.04f}, color, 1.0f, MeshShape::SPHERE},
-            {{-0.054f, 0.085f, -0.04f}, {0.025f, 0.03f, 0.025f}, {1.0f, 0.2f, 0.8f}, 1.0f, MeshShape::CUBE},
-            {{-0.018f, 0.1f, -0.04f}, {0.025f, 0.06f, 0.025f}, {0.2f, 0.9f, 1.0f}, 1.0f, MeshShape::CUBE},
-            {{0.018f, 0.092f, -0.04f}, {0.025f, 0.045f, 0.025f}, {1.0f, 0.85f, 0.15f}, 1.0f, MeshShape::CUBE},
-            {{0.054f, 0.105f, -0.04f}, {0.025f, 0.07f, 0.025f}, color, 1.0f, MeshShape::CUBE},
-            {{0.0f, -0.11f, -0.11f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::PEEL:
-        // A stubby banana-yellow mortar with brown bands, a banana poking out of the muzzle and
-        // its peel flopping over the rim.
-        return {
-            {{0.0f, 0.0f, 0.0f}, {0.15f, 0.15f, 0.42f}, {0.95f, 0.8f, 0.16f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.2f}, {0.19f, 0.19f, 0.06f}, {0.95f, 0.8f, 0.16f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.0f, -0.12f}, {0.155f, 0.155f, 0.035f}, {0.35f, 0.22f, 0.08f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.08f}, {0.155f, 0.155f, 0.035f}, {0.35f, 0.22f, 0.08f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.02f, 0.27f}, {0.07f, 0.07f, 0.16f}, {1.0f, 0.95f, 0.7f}, 0.3f, MeshShape::SPHERE},
-            {{0.0f, 0.02f, 0.35f}, {0.025f, 0.025f, 0.03f}, {0.3f, 0.2f, 0.05f}, 0.0f, MeshShape::CUBE},
-            {{0.085f, -0.04f, 0.23f}, {0.03f, 0.12f, 0.05f}, color, 0.4f, MeshShape::CUBE},
-            {{-0.085f, -0.04f, 0.23f}, {0.03f, 0.12f, 0.05f}, color, 0.4f, MeshShape::CUBE},
-            {{0.0f, -0.1f, 0.23f}, {0.06f, 0.09f, 0.03f}, color, 0.4f, MeshShape::CUBE},
-            {{0.0f, -0.12f, -0.1f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::CRICKET:
-        // A comically small silver pistol with a glowing bulb for a barrel.
-        return {
-            {{0.0f, 0.0f, 0.0f}, {0.045f, 0.05f, 0.13f}, {0.78f, 0.8f, 0.86f}, 0.1f, MeshShape::CUBE},
-            {{0.0f, 0.005f, 0.085f}, {0.05f, 0.05f, 0.05f}, color, 1.0f, MeshShape::SPHERE},
-            {{0.0f, 0.033f, -0.01f}, {0.012f, 0.012f, 0.09f}, color, 1.0f, MeshShape::CUBE},
-            {{0.0f, -0.045f, -0.03f}, {0.03f, 0.06f, 0.035f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::GRAV:
-        // A stubby emitter with three floating rings around a glowing core.
-        return {
-            {{0.0f, 0.0f, -0.06f}, {0.1f, 0.1f, 0.26f}, {0.2f, 0.16f, 0.28f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.14f}, {0.11f, 0.11f, 0.11f}, color, 1.0f, MeshShape::SPHERE},
-            {{0.0f, 0.0f, 0.07f}, {0.2f, 0.2f, 0.02f}, color * 0.6f, 0.7f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.12f}, {0.16f, 0.16f, 0.02f}, color * 0.7f, 0.8f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.17f}, {0.12f, 0.12f, 0.02f}, color * 0.8f, 0.9f, MeshShape::CUBE},
-            {{0.0f, -0.09f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::SHRINK:
-        // A retro ray gun: round body, thin barrel, a dish at the end.
-        return {
-            {{0.0f, 0.0f, -0.04f}, {0.13f, 0.13f, 0.2f}, {0.85f, 0.85f, 0.9f}, 0.1f, MeshShape::SPHERE},
-            {{0.0f, 0.0f, 0.1f}, {0.025f, 0.025f, 0.2f}, GUNMETAL, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.21f}, {0.12f, 0.12f, 0.025f}, color, 1.0f, MeshShape::SPHERE},
-            {{0.0f, 0.07f, -0.04f}, {0.04f, 0.04f, 0.04f}, color, 1.0f, MeshShape::SPHERE},
-            {{0.0f, -0.09f, -0.08f}, {0.05f, 0.11f, 0.07f}, {0.6f, 0.2f, 0.5f}, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::SWAP:
-        // Two arrows chasing each other around a barrel.
-        return {
-            {{0.0f, 0.0f, 0.0f}, {0.08f, 0.09f, 0.34f}, {0.14f, 0.22f, 0.22f}, 0.0f, MeshShape::CUBE},
-            {{0.06f, 0.04f, 0.06f}, {0.025f, 0.025f, 0.24f}, color, 1.0f, MeshShape::CUBE},
-            {{-0.06f, -0.02f, 0.06f}, {0.025f, 0.025f, 0.24f}, {1.0f, 0.5f, 0.3f}, 1.0f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.2f}, {0.09f, 0.09f, 0.04f}, color, 1.0f, MeshShape::SPHERE},
-            {{0.0f, -0.09f, -0.1f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::SINGULARITY:
-        // A heavy launcher holding a black sphere ringed with blue light.
-        return {
-            {{0.0f, 0.0f, -0.06f}, {0.15f, 0.13f, 0.3f}, {0.12f, 0.12f, 0.18f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.02f, 0.15f}, {0.17f, 0.17f, 0.17f}, {0.02f, 0.02f, 0.03f}, 0.0f, MeshShape::SPHERE},
-            {{0.0f, 0.02f, 0.15f}, {0.24f, 0.02f, 0.24f}, color, 1.0f, MeshShape::SPHERE},
-            {{0.08f, 0.06f, -0.06f}, {0.03f, 0.03f, 0.22f}, color * 0.7f, 0.6f, MeshShape::CUBE},
-            {{0.0f, -0.1f, -0.14f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::FREEZE:
-        // A frosty canister feeding an icy nozzle.
-        return {
-            {{0.0f, 0.0f, -0.02f}, {0.08f, 0.08f, 0.36f}, {0.7f, 0.82f, 0.9f}, 0.1f, MeshShape::CUBE},
-            {{0.0f, 0.07f, -0.06f}, {0.09f, 0.09f, 0.18f}, color, 0.6f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.2f}, {0.06f, 0.06f, 0.09f}, {0.9f, 0.97f, 1.0f}, 1.0f, MeshShape::CUBE},
-            {{0.0f, -0.09f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::CLUCKER:
-        // A wooden crate launcher with a chicken peeking out of the barrel.
-        return {
-            {{0.0f, 0.0f, -0.04f}, {0.15f, 0.15f, 0.32f}, {0.55f, 0.38f, 0.2f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.02f, 0.14f}, {0.1f, 0.1f, 0.1f}, {0.97f, 0.95f, 0.9f}, 0.15f, MeshShape::SPHERE},
-            {{0.0f, 0.08f, 0.16f}, {0.03f, 0.04f, 0.05f}, {0.95f, 0.15f, 0.12f}, 0.4f, MeshShape::CUBE},
-            {{0.0f, 0.02f, 0.2f}, {0.03f, 0.025f, 0.04f}, {1.0f, 0.7f, 0.1f}, 0.4f, MeshShape::CUBE},
-            {{0.0f, -0.1f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::BEES:
-        // A beehive on a stock, bees crawling round the entrance.
-        return {
-            {{0.0f, -0.02f, -0.1f}, {0.07f, 0.08f, 0.26f}, {0.4f, 0.26f, 0.12f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.03f, 0.1f}, {0.2f, 0.22f, 0.24f}, color, 0.25f, MeshShape::SPHERE},
-            {{0.0f, 0.07f, 0.1f}, {0.21f, 0.025f, 0.22f}, {0.45f, 0.3f, 0.08f}, 0.0f, MeshShape::SPHERE},
-            {{0.0f, -0.01f, 0.1f}, {0.215f, 0.025f, 0.23f}, {0.45f, 0.3f, 0.08f}, 0.0f, MeshShape::SPHERE},
-            {{0.0f, 0.02f, 0.22f}, {0.06f, 0.06f, 0.02f}, DARK, 0.0f, MeshShape::SPHERE},
-            {{0.05f, 0.09f, 0.18f}, {0.03f, 0.02f, 0.04f}, {1.0f, 0.85f, 0.1f}, 0.8f, MeshShape::SPHERE},
-            {{-0.06f, 0.06f, 0.2f}, {0.03f, 0.02f, 0.04f}, {1.0f, 0.85f, 0.1f}, 0.8f, MeshShape::SPHERE},
-            {{0.0f, -0.1f, -0.14f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::ANVIL:
-        // A remote with a big red button and a little anvil glued on top.
-        return {
-            {{0.0f, 0.0f, 0.0f}, {0.1f, 0.06f, 0.3f}, {0.85f, 0.82f, 0.75f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.045f, 0.06f}, {0.06f, 0.03f, 0.06f}, {1.0f, 0.15f, 0.1f}, 1.0f, MeshShape::SPHERE},
-            {{0.0f, 0.065f, -0.06f}, {0.08f, 0.03f, 0.05f}, color * 0.5f, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.09f, -0.06f}, {0.12f, 0.025f, 0.05f}, color * 0.5f, 0.0f, MeshShape::CUBE},
-            {{0.03f, 0.08f, 0.15f}, {0.01f, 0.14f, 0.01f}, GUNMETAL, 0.0f, MeshShape::CUBE},
-            {{0.03f, 0.15f, 0.15f}, {0.025f, 0.025f, 0.025f}, {1.0f, 0.3f, 0.2f}, 1.0f, MeshShape::SPHERE},
-        };
-    case WeaponId::POLYMORPH:
-        // A ray gun with a rubber chicken for a barrel.
-        return {
-            {{0.0f, 0.0f, -0.06f}, {0.1f, 0.11f, 0.2f}, {0.25f, 0.6f, 0.9f}, 0.1f, MeshShape::CUBE},
-            {{0.0f, 0.01f, 0.1f}, {0.08f, 0.08f, 0.22f}, {1.0f, 0.9f, 0.3f}, 0.15f, MeshShape::SPHERE},
-            {{0.0f, 0.05f, 0.22f}, {0.06f, 0.07f, 0.06f}, {1.0f, 0.9f, 0.3f}, 0.15f, MeshShape::SPHERE},
-            {{0.0f, 0.04f, 0.26f}, {0.03f, 0.02f, 0.04f}, color, 0.6f, MeshShape::CUBE},
-            {{0.0f, 0.09f, 0.22f}, {0.015f, 0.04f, 0.04f}, {1.0f, 0.15f, 0.1f}, 0.5f, MeshShape::CUBE},
-            {{0.0f, -0.09f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::GAZE:
-        // A Gazer on a stick: the bloodshot eyeball is the barrel, tentacles dangling under it.
-        return {
-            {{0.0f, -0.02f, -0.12f}, {0.07f, 0.08f, 0.24f}, {0.4f, 0.1f, 0.18f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.02f, 0.1f}, {0.26f, 0.26f, 0.26f}, {0.93f, 0.88f, 0.85f}, 0.15f, MeshShape::SPHERE},
-            {{0.0f, 0.02f, 0.225f}, {0.14f, 0.14f, 0.04f}, color, 0.8f, MeshShape::SPHERE},
-            {{0.0f, 0.02f, 0.24f}, {0.06f, 0.06f, 0.02f}, {0.01f, 0.01f, 0.01f}, 0.0f, MeshShape::SPHERE},
-            {{0.0f, 0.13f, 0.08f}, {0.27f, 0.07f, 0.24f}, {0.45f, 0.12f, 0.2f}, 0.0f, MeshShape::SPHERE},
-            {{0.05f, -0.15f, 0.08f}, {0.025f, 0.12f, 0.025f}, {0.4f, 0.1f, 0.18f}, 0.0f, MeshShape::CUBE},
-            {{-0.05f, -0.16f, 0.12f}, {0.025f, 0.14f, 0.025f}, {0.4f, 0.1f, 0.18f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, -0.17f, 0.04f}, {0.025f, 0.12f, 0.025f}, {0.4f, 0.1f, 0.18f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, -0.1f, -0.16f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::BUDDY:
-        // A Boomer with a handle: angry eyes, a red band, a lit fuse and little feet.
-        return {
-            {{0.0f, 0.02f, 0.04f}, {0.3f, 0.28f, 0.3f}, {0.1f, 0.1f, 0.12f}, 0.0f, MeshShape::SPHERE},
-            {{0.0f, 0.02f, 0.04f}, {0.31f, 0.05f, 0.31f}, {0.9f, 0.15f, 0.1f}, 0.3f, MeshShape::SPHERE},
-            {{0.05f, 0.06f, 0.17f}, {0.05f, 0.05f, 0.03f}, {1.0f, 0.95f, 0.3f}, 1.0f, MeshShape::SPHERE},
-            {{-0.05f, 0.06f, 0.17f}, {0.05f, 0.05f, 0.03f}, {1.0f, 0.95f, 0.3f}, 1.0f, MeshShape::SPHERE},
-            {{0.0f, -0.03f, 0.18f}, {0.09f, 0.02f, 0.02f}, {1.0f, 0.95f, 0.85f}, 0.6f, MeshShape::CUBE},
-            {{0.0f, 0.2f, 0.02f}, {0.02f, 0.1f, 0.02f}, {0.6f, 0.5f, 0.35f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.26f, 0.02f}, {0.04f, 0.04f, 0.04f}, color, 1.0f, MeshShape::SPHERE},
-            {{0.06f, -0.14f, 0.1f}, {0.05f, 0.04f, 0.08f}, {0.05f, 0.05f, 0.06f}, 0.0f, MeshShape::CUBE},
-            {{-0.06f, -0.14f, 0.1f}, {0.05f, 0.04f, 0.08f}, {0.05f, 0.05f, 0.06f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, -0.12f, -0.14f}, {0.05f, 0.12f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::JELLY:
-        // A little Thumper on a grip: a wobbly green cube with googly eyes and a wide mouth.
-        return {
-            {{0.0f, 0.03f, 0.06f}, {0.3f, 0.28f, 0.3f}, {0.25f, 0.75f, 0.25f}, 0.3f, MeshShape::CUBE},
-            {{0.03f, 0.0f, 0.02f}, {0.09f, 0.07f, 0.08f}, {0.6f, 0.55f, 0.5f}, 0.0f, MeshShape::CUBE},
-            {{0.06f, 0.08f, 0.215f}, {0.08f, 0.08f, 0.03f}, {0.97f, 0.97f, 0.95f}, 0.2f, MeshShape::SPHERE},
-            {{-0.06f, 0.08f, 0.215f}, {0.08f, 0.08f, 0.03f}, {0.97f, 0.97f, 0.95f}, 0.2f, MeshShape::SPHERE},
-            {{0.06f, 0.08f, 0.23f}, {0.035f, 0.035f, 0.02f}, {0.02f, 0.02f, 0.02f}, 0.0f, MeshShape::SPHERE},
-            {{-0.06f, 0.08f, 0.23f}, {0.035f, 0.035f, 0.02f}, {0.02f, 0.02f, 0.02f}, 0.0f, MeshShape::SPHERE},
-            {{0.0f, -0.04f, 0.215f}, {0.16f, 0.03f, 0.02f}, {0.15f, 0.02f, 0.05f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, -0.16f, -0.06f}, {0.05f, 0.12f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
-    case WeaponId::BOWLING:
-        // A fat cannon with a bowling ball sitting in the mouth.
-        return {
-            {{0.0f, 0.0f, -0.02f}, {0.2f, 0.2f, 0.4f}, {0.15f, 0.2f, 0.35f}, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.17f}, {0.24f, 0.24f, 0.08f}, color * 0.6f, 0.5f, MeshShape::CUBE},
-            {{0.0f, 0.0f, 0.2f}, {0.2f, 0.2f, 0.2f}, {0.05f, 0.06f, 0.12f}, 0.0f, MeshShape::SPHERE},
-            {{0.04f, 0.05f, 0.29f}, {0.03f, 0.03f, 0.03f}, DARK, 0.0f, MeshShape::SPHERE},
-            {{-0.04f, 0.05f, 0.29f}, {0.03f, 0.03f, 0.03f}, DARK, 0.0f, MeshShape::SPHERE},
-            {{0.0f, -0.13f, -0.12f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
+        return "nova";
     case WeaponId::RAIL:
-        return {
-            {{0.0f, 0.0f, -0.02f}, {0.06f, 0.08f, 0.56f}, {0.22f, 0.17f, 0.28f}, 0.0f, MeshShape::CUBE},
-            {{0.045f, 0.0f, 0.08f}, {0.016f, 0.022f, 0.52f}, color, 1.0f, MeshShape::CUBE},
-            {{-0.045f, 0.0f, 0.08f}, {0.016f, 0.022f, 0.52f}, color, 1.0f, MeshShape::CUBE},
-            {{0.0f, 0.055f, 0.0f}, {0.025f, 0.025f, 0.36f}, {0.95f, 0.85f, 1.0f}, 1.0f, MeshShape::CUBE},
-            {{0.0f, -0.09f, -0.14f}, {0.05f, 0.11f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-        };
+        return "rail";
+    case WeaponId::SCATTER:
+        return "scatter";
+    case WeaponId::DUBSTEP:
+        return "dubstep";
+    case WeaponId::PEEL:
+        return "peel";
+    case WeaponId::CRICKET:
+        return "cricket";
+    case WeaponId::GRAV:
+        return "grav";
+    case WeaponId::SHRINK:
+        return "shrink";
+    case WeaponId::SWAP:
+        return "swap";
+    case WeaponId::SINGULARITY:
+        return "singularity";
+    case WeaponId::FREEZE:
+        return "freeze";
+    case WeaponId::CLUCKER:
+        return "clucker";
+    case WeaponId::BEES:
+        return "bees";
+    case WeaponId::ANVIL:
+        return "anvil";
+    case WeaponId::POLYMORPH:
+        return "polymorph";
+    case WeaponId::BOWLING:
+        return "bowling";
+    case WeaponId::GAZE:
+        return "gaze";
+    case WeaponId::BUDDY:
+        return "buddy";
+    case WeaponId::JELLY:
+        return "jelly";
     default:
-        return {
-            {{0.0f, 0.0f, 0.0f}, {0.07f, 0.09f, 0.42f}, GUNMETAL, 0.0f, MeshShape::CUBE},
-            {{0.0f, 0.01f, 0.29f},
-             {0.035f, 0.035f, 0.2f},
-             {0.12f, 0.12f, 0.14f},
-             0.0f,
-             MeshShape::CUBE},
-            {{0.0f, 0.052f, 0.02f}, {0.03f, 0.015f, 0.32f}, color, 1.0f, MeshShape::CUBE},
-            {{0.0f, -0.08f, -0.08f}, {0.05f, 0.1f, 0.07f}, DARK, 0.0f, MeshShape::CUBE},
-            {{0.0f, -0.06f, 0.1f}, {0.04f, 0.08f, 0.06f}, color * 0.5f, 0.3f, MeshShape::CUBE},
-        };
+        return "rifle";
     }
 }
+
+namespace
+{
 
 // The Rectifier: a chunky purple handle with a glowing guard ring, a long chrome rod, a glowing
 // bulb on the end and a red tongue lolling out of the bulb. Parts 6 to 8 are the tongue (DrawProbe
@@ -481,23 +311,34 @@ void GameScene::DrawWeaponModel(
     const UInt32 hidden_parts
 )
 {
-    const FVec3 forward = math::GetDirectionFromYawPitch(yaw, pitch);
-    const FVec3 right = RightXZ(yaw);
-    const FVec3 up = math::GetCrossProduct(forward, right);
-    UInt32 index = 0;
-    for (const Part &part : WeaponParts(weapon))
+    // The muzzle sits MuzzleDistance in front of the middle, as it did on the old box guns.
+    DrawProp(weaponModels[static_cast<size_t>(weapon)], position, yaw, pitch, 2.0f * MuzzleDistance(weapon) * scale,
+             true, hidden_parts != 0);
+}
+
+void GameScene::DrawProp(const StaticModel &model, const FVec3 &center, const Float yaw, const Float pitch,
+                         const Float size, const Bool along_z, const Bool hide_magazine, const FVec3 &tint,
+                         const Float emissive)
+{
+    if (!model.IsLoaded())
     {
-        const UInt32 here = index++;
-        if ((hidden_parts & (1U << here)) != 0)
+        return;
+    }
+    const primitive::AxisAlignedBox &bounds = model.GetBounds();
+    const FVec3 extent = bounds.max - bounds.min;
+    const Float length = along_z ? extent.z : std::max(extent.x, std::max(extent.y, extent.z));
+    const Float k = size / std::max(length, 0.001f);
+    const FVec3 pivot = (bounds.min + bounds.max) * 0.5f;
+    // Kenney's models face -z; the game's forward is +z.
+    const Quat rotation = math::GetQuatFromYawPitch(yaw, pitch) * math::GetAngleAxis(math::PI, FVec3{0.0f, 1.0f, 0.0f});
+    for (const StaticModel::Part &part : model.GetParts())
+    {
+        if (hide_magazine && part.name == "magazine")
         {
             continue;
         }
-        const FVec3 offset = part.offset;
-        const FVec3 center =
-            position + (right * (offset.x * scale) + up * (offset.y * scale) + forward * (offset.z * scale));
-        renderer.DrawShape(
-            part.shape, center, part.size * scale, part.color, part.emissive, yaw, pitch
-        );
+        renderer.DrawModel(part.mesh, part.texture, center, rotation, FVec3{k, k, k}, pivot, tint, emissive,
+                           SurfaceStyle{0.45f, 1.0f});
     }
 }
 
@@ -575,8 +416,7 @@ void GameScene::DrawMeleeTool(const FinisherId tool, const FVec3 &grip, const FV
         // A lightsaber: a dark hilt and a hot red blade with a white core and a glow.
         const FVec3 color = FinisherColor(FinisherId::SABER);
         const FVec3 direction = math::GetNormalized(along);
-        renderer.DrawShape(MeshShape::CUBE, grip - direction * (0.06f * scale), FVec3{0.07f, 0.07f, 0.18f} * scale,
-                           {0.15f, 0.15f, 0.18f}, 0.0f, yaw, pitch);
+        DrawProp(hiltModel, grip - direction * (0.06f * scale), yaw, pitch, 0.2f * scale, true);
         renderer.DrawBeam(grip, tip, 0.07f * scale, color, 1.0f);
         renderer.DrawBeam(grip, tip, 0.025f * scale, {1.0f, 0.9f, 0.85f}, 1.0f);
         renderer.DrawGlow((grip + tip) * 0.5f, 0.6f * scale, color, 0.4f * glow);
@@ -1105,28 +945,17 @@ void GameScene::DrawPickups()
         switch (pickup.kind)
         {
         case PickupKind::HEALTH:
-            renderer.DrawShape(MeshShape::CUBE, center, {0.42f, 0.42f, 0.42f}, {0.92f, 0.92f, 0.94f}, 0.2f, spin);
-            renderer.DrawShape(MeshShape::CUBE, center, {0.3f, 0.1f, 0.46f}, color, 1.0f, spin);
-            renderer.DrawShape(MeshShape::CUBE, center, {0.1f, 0.3f, 0.46f}, color, 1.0f, spin);
-            renderer.DrawShape(MeshShape::CUBE, center, {0.46f, 0.1f, 0.3f}, color, 1.0f, spin);
-            renderer.DrawShape(MeshShape::CUBE, center, {0.46f, 0.3f, 0.1f}, color, 1.0f, spin);
+            DrawProp(healthModel, center, spin, 0.0f, 0.6f);
             break;
         case PickupKind::MEGA_HEALTH:
         {
-            const Float pulse = 0.75f + 0.08f * std::sin(realTime * 5.0f);
-            renderer.DrawShape(MeshShape::SPHERE, center, {pulse, pulse, pulse}, color, 1.0f);
-            renderer.DrawShape(MeshShape::CUBE, center, {0.95f, 0.08f, 0.08f}, {1, 1, 1}, 1.0f, spin);
-            renderer.DrawShape(MeshShape::CUBE, center, {0.08f, 0.95f, 0.08f}, {1, 1, 1}, 1.0f, spin);
+            const Float pulse = 1.0f + 0.06f * std::sin(realTime * 5.0f);
+            DrawProp(healthModel, center, spin, 0.0f, 1.0f * pulse, false, false, {1.0f, 1.0f, 1.0f},
+                     0.15f + 0.1f * std::sin(realTime * 5.0f));
             break;
         }
         case PickupKind::ARMOR:
-            renderer.DrawShape(
-                MeshShape::CUBE, center, {0.62f, 0.5f, 0.22f}, color * 0.8f, 0.3f, spin
-            );
-            renderer.DrawShape(
-                MeshShape::CUBE, center + FVec3{0.0f, 0.3f, 0.0f}, {0.42f, 0.1f, 0.2f}, color, 1.0f,
-                spin
-            );
+            DrawProp(armorModel, center, spin, 0.0f, 0.75f);
             break;
         case PickupKind::WEAPON_NOVA:
             DrawWeaponModel(WeaponId::NOVA, center, spin, 0.0f, 2.2f);
@@ -1183,9 +1012,7 @@ void GameScene::DrawPickups()
             for (int i = 0; i < 3; ++i)
             {
                 const FVec3 offset = ForwardXZ(spin + static_cast<Float>(i) * 2.094f) * 0.18f;
-                renderer.DrawShape(
-                    MeshShape::CUBE, center + offset, {0.16f, 0.24f, 0.16f}, color, 0.7f, spin
-                );
+                DrawProp(ammoModel, center + offset, spin + static_cast<Float>(i) * 2.094f, 0.0f, 0.3f);
             }
             break;
         }
@@ -1486,31 +1313,21 @@ void GameScene::DrawJumpPads()
 
 void GameScene::DrawGrenade(const FVec3 &center, const Float spin, const FVec3 &light, const Float blink)
 {
-    const FVec3 body{0.24f, 0.27f, 0.2f};
-    renderer.DrawShape(MeshShape::SPHERE, center, {0.24f, 0.28f, 0.24f}, body, 0.0f, spin, 0.0f, 0.0f,
-                       SurfaceStyle{0.6f, 1.0f});
-    renderer.DrawShape(MeshShape::CUBE, center, {0.255f, 0.04f, 0.255f}, light * 0.6f, 0.6f, spin);
-    renderer.DrawShape(MeshShape::CUBE, center + FVec3{0.0f, 0.15f, 0.0f}, {0.08f, 0.06f, 0.08f}, DARK, 0.0f, spin);
+    DrawProp(grenadeModel, center, spin, 0.0f, 0.3f);
     if (blink > 0.0f)
     {
-        renderer.DrawShape(MeshShape::SPHERE, center + FVec3{0.0f, 0.19f, 0.0f}, {0.06f, 0.06f, 0.06f}, light, 1.0f);
-        renderer.DrawGlow(center + FVec3{0.0f, 0.19f, 0.0f}, 0.55f, light, 0.3f * blink);
+        renderer.DrawShape(MeshShape::SPHERE, center + FVec3{0.0f, 0.17f, 0.0f}, {0.05f, 0.05f, 0.05f}, light, 1.0f);
+        renderer.DrawGlow(center + FVec3{0.0f, 0.17f, 0.0f}, 0.55f, light, 0.3f * blink);
     }
 }
 
 void GameScene::DrawMine(const FVec3 &center, const Float spin, const FVec3 &light, const Float blink)
 {
-    renderer.DrawShape(MeshShape::SPHERE, center, {0.5f, 0.14f, 0.5f}, {0.16f, 0.16f, 0.18f}, 0.0f, spin, 0.0f,
-                       0.0f, SurfaceStyle{0.7f, 1.0f});
-    renderer.DrawShape(MeshShape::CUBE, center + FVec3{0.0f, 0.04f, 0.0f}, {0.42f, 0.05f, 0.08f},
-                       {0.3f, 0.3f, 0.32f}, 0.0f, spin);
-    renderer.DrawShape(MeshShape::CUBE, center + FVec3{0.0f, 0.04f, 0.0f}, {0.08f, 0.05f, 0.42f},
-                       {0.3f, 0.3f, 0.32f}, 0.0f, spin);
-    renderer.DrawShape(MeshShape::SPHERE, center + FVec3{0.0f, 0.07f, 0.0f}, {0.1f, 0.06f, 0.1f},
-                       light * (0.25f + 0.75f * blink), 1.0f);
+    DrawProp(mineModel, center + FVec3{0.0f, 0.05f, 0.0f}, spin, 0.0f, 0.32f, false, false,
+             FVec3{1.0f, 1.0f, 1.0f} + light * (0.3f * blink), 0.0f);
     if (blink > 0.0f)
     {
-        renderer.DrawGlow(center + FVec3{0.0f, 0.1f, 0.0f}, 0.8f, light, 0.4f * blink);
+        renderer.DrawGlow(center + FVec3{0.0f, 0.2f, 0.0f}, 0.8f, light, 0.4f * blink);
     }
 }
 
