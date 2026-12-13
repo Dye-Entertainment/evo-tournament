@@ -17,6 +17,7 @@ out vec3 vWorldPosition;
 out vec3 vNormal;
 out vec4 vColor;
 out vec4 vBake;
+out vec2 vUV;
 
 void main()
 {
@@ -39,5 +40,6 @@ void main()
     // White, no ambient occlusion; bake.z = 2 tells arena.fs to take the colour from uAlbedo at bake.xy.
     vColor = vec4(1.0, 1.0, 1.0, 0.98);
     vBake = vec4(aTexCoord, 2.0, 1.0);
+    vUV = vec2(0.0);
     gl_Position = uProjection * uView * world;
 }

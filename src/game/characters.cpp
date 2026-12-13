@@ -13,13 +13,13 @@ namespace evo
 namespace
 {
 constexpr CharacterInfo CHARACTERS[CHARACTER_COUNT] = {
-    {"TROOPER", "A seasoned explorer in field greens, satchel and all. Been to worse places than this.", "trooper", 2.0f,
+    {"TROOPER", "Camo plates, sealed helmet, standard issue everything. Been to worse places than this.", "trooper", 2.0f,
      nullptr},
-    {"BOLT", "Half woman, half machine, all trigger finger.", "bolt", 2.0f, nullptr},
-    {"SIR CLANK", "White suit, sharp moustache, no manners. Gets his hands dirty anyway.", "sirclank", 2.05f, nullptr},
-    {"ZORP", "Pale, wide-eyed and somehow still standing. Came for the tournament, stayed for the frags.", "zorp", 2.0f,
+    {"BOLT", "Federal blue armour and a visor that never blinks. All trigger finger.", "bolt", 2.0f, nullptr},
+    {"SIR CLANK", "Scorched black plating, a crested helmet and no manners whatsoever.", "sirclank", 2.05f, nullptr},
+    {"ZORP", "Something green is wearing borrowed armour. Came for the tournament, stayed for the frags.", "zorp", 2.0f,
      nullptr},
-    {"RATTLES", "Small, ragged and hard to hit. Wears the skull shirt ironically.", "rattles", 1.85f, nullptr},
+    {"RATTLES", "More machine than skeleton, more skeleton than anyone would like. Thin and hard to hit.", "rattles", 1.95f, nullptr},
     {"GILLIAN", "A secret challenger from the character designer.", "gillian", 1.87f, "gillian"},
 };
 // How many letters the unlock codes can have, at most.

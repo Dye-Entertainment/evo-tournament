@@ -14,17 +14,19 @@
 #include "compiled/warning_off.h"
 #include <algorithm>
 #include <cctype>
-#include <string>
 #include <chrono>
+#include <string>
+#include <unordered_map>
 #include "compiled/warning_on.h"
 
 namespace evo
 {
 namespace
 {
-// Vertex: position (3), normal (3), color (4: albedo rgb, surface code), bake (4: static light rgb, sun).
-// The surface code is the surface kind (0 plain, 1 panels, 2 glowing) plus 0.98 * ambient occlusion.
-constexpr int FLOATS_PER_VERTEX = 14;
+// Vertex: position (3), normal (3), color (4: albedo rgb, surface code), bake (4: static light rgb, sun),
+// uv (2, level textures). The surface code is the surface kind (0 plain, 1 textured, 2 glowing)
+// plus 0.98 * ambient occlusion.
+constexpr int FLOATS_PER_VERTEX = 16;
 constexpr Float NEAR_PLANE = 0.05f;
 constexpr Float FAR_PLANE = 450.0f;
 constexpr Float SKY_SCALE = 250.0f;
@@ -46,13 +48,15 @@ struct Vertex
     Float code = 0.98f;
     FVec3 light;
     Float sun = 1.0f;
+    Float u = 0.0f;
+    Float v = 0.0f;
 };
 
 void Push(std::vector<Float> &vertices, const Vertex &v)
 {
     vertices.insert(vertices.end(), {v.position.x, v.position.y, v.position.z, v.normal.x, v.normal.y,
                                      v.normal.z, v.color.x, v.color.y, v.color.z, v.code, v.light.x,
-                                     v.light.y, v.light.z, v.sun});
+                                     v.light.y, v.light.z, v.sun, v.u, v.v});
 }
 
 UInt32 VertexCount(const std::vector<Float> &vertices)
@@ -298,136 +302,115 @@ FVec3 BakeLights(const Arena &arena, const FVec3 &p, const FVec3 &normal)
     return total;
 }
 
-Bool FaceHidden(const Arena &arena, size_t self, const FVec3 corners[4], const FVec3 &normal)
+// Splits triangles until no edge is longer than the bake cell, so the per-vertex lighting has
+// enough points to follow shadows across big kit panels.
+void Subdivide(std::vector<DressedVertex> &vertices, std::vector<UInt32> &indices)
 {
-    // A face is hidden when its center and corners all sit inside another solid box.
-    FVec3 center{0, 0, 0};
-    for (int i = 0; i < 4; ++i)
+    // Triangles sharing an edge share its midpoint.
+    std::unordered_map<UInt64, UInt32> midpoints;
+    const auto midpoint = [&](const UInt32 a, const UInt32 b)
     {
-        center = center + corners[i] * 0.25f;
-    }
-    const auto covered = [&](const FVec3 &point)
-    {
-        const FVec3 probe = point + normal * 0.01f;
-        for (size_t i = 0; i < arena.boxes.size(); ++i)
+        const UInt64 key = static_cast<UInt64>(std::min(a, b)) << 32 | std::max(a, b);
+        if (const auto found = midpoints.find(key); found != midpoints.end())
         {
-            if (i != self && arena.boxes[i].glow == 0.0f && primitive::Contains(arena.boxes[i].bounds, probe))
-            {
-                return true;
-            }
+            return found->second;
         }
-        return false;
+        const DressedVertex &va = vertices[a];
+        const DressedVertex &vb = vertices[b];
+        DressedVertex m = va;
+        m.position = (va.position + vb.position) * 0.5f;
+        m.normal = math::GetNormalized(va.normal + vb.normal);
+        m.u = (va.u + vb.u) * 0.5f;
+        m.v = (va.v + vb.v) * 0.5f;
+        m.color = (va.color + vb.color) * 0.5f;
+        vertices.push_back(m);
+        midpoints.emplace(key, static_cast<UInt32>(vertices.size() - 1));
+        return static_cast<UInt32>(vertices.size() - 1);
     };
-    if (!covered(center))
+    for (int pass = 0; pass < 6; ++pass)
     {
-        return false;
-    }
-    for (int i = 0; i < 4; ++i)
-    {
-        if (!covered(math::GetLerp(corners[i], center, 0.02f)))
+        std::vector<UInt32> next;
+        next.reserve(indices.size());
+        Bool split = false;
+        for (size_t t = 0; t + 2 < indices.size(); t += 3)
         {
-            return false;
+            const UInt32 c[3] = {indices[t], indices[t + 1], indices[t + 2]};
+            int longest = -1;
+            Float longest_length = BAKE_CELL * BAKE_CELL;
+            for (int e = 0; e < 3; ++e)
+            {
+                const FVec3 d = vertices[c[(e + 1) % 3]].position - vertices[c[e]].position;
+                const Float length = math::GetDotProduct(d, d);
+                if (length > longest_length)
+                {
+                    longest_length = length;
+                    longest = e;
+                }
+            }
+            if (longest < 0)
+            {
+                next.insert(next.end(), {c[0], c[1], c[2]});
+                continue;
+            }
+            split = true;
+            const UInt32 a = c[longest];
+            const UInt32 b = c[(longest + 1) % 3];
+            const UInt32 o = c[(longest + 2) % 3];
+            const UInt32 m = midpoint(a, b);
+            next.insert(next.end(), {a, m, o, m, b, o});
+        }
+        indices.swap(next);
+        if (!split)
+        {
+            break;
         }
     }
-    return true;
 }
 
-void BakeLevel(const Arena &arena, std::vector<Float> &vertices, std::vector<UInt32> &indices)
+// Lights the dressed level's vertices: ambient occlusion, sun and static lights, cached by
+// position and facing so the many vertices of nearby small pieces share the work.
+void BakeDressed(const Arena &arena, const std::vector<DressedVertex> &dressed, std::vector<Float> &out,
+                 std::unordered_map<UInt64, Vertex> &cache)
 {
-    if (arena.boxes.empty())
-    {
-        return;
-    }
-    const primitive::AxisAlignedBox &floor = arena.bounds;
     const FVec3 sun = math::GetNormalized(arena.theme.sunDirection);
-    for (size_t index = 0; index < arena.boxes.size(); ++index)
+    out.clear();
+    out.reserve(dressed.size() * FLOATS_PER_VERTEX);
+    for (const DressedVertex &d : dressed)
     {
-        const ArenaBox &box = arena.boxes[index];
-        const FVec3 &a = box.bounds.min;
-        const FVec3 &b = box.bounds.max;
-        // A small per-box tint keeps big surfaces from looking flat.
-        const Float tint = 0.94f + 0.12f * Hash(a.x * 0.37f + a.y * 1.91f + a.z * 0.73f + b.x * 0.11f);
-        const FVec3 color = box.glow > 0.0f ? box.color : box.color * tint;
-        const Float kind = box.glow > 0.0f ? 2.0f : (box.grid > 0.0f ? 1.0f : 0.0f);
-
-        struct Face
+        Vertex vertex{d.position, d.normal, d.color};
+        vertex.u = d.u;
+        vertex.v = d.v;
+        if (d.kind > 1.5f)
         {
-            FVec3 origin;
-            FVec3 u;
-            FVec3 v;
-            FVec3 normal;
-        };
-        const FVec3 size = b - a;
-        const Face faces[6] = {
-            {{b.x, a.y, a.z}, {0, 0, size.z}, {0, size.y, 0}, {1, 0, 0}},
-            {{a.x, a.y, b.z}, {0, 0, -size.z}, {0, size.y, 0}, {-1, 0, 0}},
-            {{a.x, b.y, a.z}, {0, 0, size.z}, {size.x, 0, 0}, {0, 1, 0}},
-            {{a.x, a.y, a.z}, {size.x, 0, 0}, {0, 0, size.z}, {0, -1, 0}},
-            {{b.x, a.y, b.z}, {-size.x, 0, 0}, {0, size.y, 0}, {0, 0, 1}},
-            {{a.x, a.y, a.z}, {0, size.y, 0}, {size.x, 0, 0}, {0, 0, -1}},
-        };
-        for (const Face &face : faces)
-        {
-            const FVec3 corners[4] = {face.origin, face.origin + face.u, face.origin + face.u + face.v,
-                                      face.origin + face.v};
-            FVec3 center = face.origin + face.u * 0.5f + face.v * 0.5f;
-            // Skip the underside of the floor and faces that point out of the arena.
-            if (face.normal.y < -0.5f && a.y <= floor.min.y + 0.01f)
-            {
-                continue;
-            }
-            const FVec3 outside = center + face.normal * 0.5f;
-            if (outside.x < floor.min.x || outside.x > floor.max.x || outside.z < floor.min.z ||
-                outside.z > floor.max.z)
-            {
-                continue;
-            }
-            if (FaceHidden(arena, index, corners, face.normal))
-            {
-                continue;
-            }
-            const Float u_length = math::GetLength(face.u);
-            const Float v_length = math::GetLength(face.v);
-            const int nu = box.glow > 0.0f ? 1 : std::max(1, static_cast<int>(std::ceil(u_length / BAKE_CELL)));
-            const int nv = box.glow > 0.0f ? 1 : std::max(1, static_cast<int>(std::ceil(v_length / BAKE_CELL)));
-            const FaceFrame frame{face.normal, face.u * (1.0f / std::max(u_length, 1e-4f)),
-                                  face.v * (1.0f / std::max(v_length, 1e-4f))};
-            const UInt32 base = VertexCount(vertices);
-            for (int j = 0; j <= nv; ++j)
-            {
-                for (int i = 0; i <= nu; ++i)
-                {
-                    const FVec3 p = face.origin + face.u * (static_cast<Float>(i) / static_cast<Float>(nu)) +
-                                    face.v * (static_cast<Float>(j) / static_cast<Float>(nv));
-                    Vertex vertex{p, face.normal, color};
-                    if (box.glow > 0.0f)
-                    {
-                        vertex.code = kind + 0.98f;
-                        vertex.light = {0, 0, 0};
-                        vertex.sun = 1.0f;
-                    }
-                    else
-                    {
-                        vertex.code = kind + 0.98f * BakeOcclusion(arena, p, frame);
-                        vertex.sun = BakeSun(arena, p, face.normal, sun);
-                        vertex.light = BakeLights(arena, p, face.normal);
-                    }
-                    Push(vertices, vertex);
-                }
-            }
-            for (int j = 0; j < nv; ++j)
-            {
-                for (int i = 0; i < nu; ++i)
-                {
-                    const auto row = static_cast<UInt32>(nu + 1);
-                    const UInt32 p00 = base + static_cast<UInt32>(j) * row + static_cast<UInt32>(i);
-                    const UInt32 p10 = p00 + 1;
-                    const UInt32 p01 = p00 + row;
-                    const UInt32 p11 = p01 + 1;
-                    indices.insert(indices.end(), {p00, p10, p11, p00, p11, p01});
-                }
-            }
+            vertex.code = 2.0f + 0.98f;
+            vertex.light = {0, 0, 0};
+            vertex.sun = 1.0f;
+            Push(out, vertex);
+            continue;
         }
+        const auto quantize = [](const Float value, const Float step)
+        { return static_cast<UInt64>(static_cast<Int64>(std::floor(value / step + 0.5f)) & 0xFFF); };
+        const UInt64 key = quantize(d.position.x, 0.5f) | quantize(d.position.y, 0.5f) << 12 |
+                           quantize(d.position.z, 0.5f) << 24 | quantize(d.normal.x, 0.5f) << 36 |
+                           quantize(d.normal.y, 0.5f) << 44 | quantize(d.normal.z, 0.5f) << 52;
+        auto found = cache.find(key);
+        if (found == cache.end())
+        {
+            Vertex baked;
+            const FVec3 helper = std::abs(d.normal.y) < 0.9f ? FVec3{0, 1, 0} : FVec3{1, 0, 0};
+            const FVec3 u = math::GetNormalized(math::GetCrossProduct(helper, d.normal));
+            const FaceFrame frame{d.normal, u, math::GetCrossProduct(d.normal, u)};
+            // Probe a hair in front of the surface: kit pieces may sit just inside their box.
+            const FVec3 probe = d.position + d.normal * 0.07f;
+            baked.code = 0.98f * BakeOcclusion(arena, probe, frame);
+            baked.sun = BakeSun(arena, probe, d.normal, sun);
+            baked.light = BakeLights(arena, probe, d.normal);
+            found = cache.emplace(key, baked).first;
+        }
+        vertex.code = d.kind + found->second.code;
+        vertex.sun = found->second.sun;
+        vertex.light = found->second.light;
+        Push(out, vertex);
     }
 }
 } // namespace
@@ -441,6 +424,7 @@ resource::Mesh *SceneRenderer::CreateMesh(
         VertexAttribute{VertexAttribute::Semantic::Normal, VertexAttribute::Type::Float3},
         VertexAttribute{VertexAttribute::Semantic::Tangent, VertexAttribute::Type::Float4},
         VertexAttribute{VertexAttribute::Semantic::Color, VertexAttribute::Type::Float4},
+        VertexAttribute{VertexAttribute::Semantic::UV, VertexAttribute::Type::Float2},
     });
     return graphics::Renderer::GetInstance()->SetupMesh(
         reinterpret_cast<const Byte *>(vertices.data()),
@@ -500,14 +484,31 @@ Bool SceneRenderer::Initialize()
     }
     skyMesh = CreateMesh(vertices, indices);
 
-    // The level mesh starts empty and is filled by SetArena.
+    // The level meshes start empty and are filled by SetArena.
     vertices.clear();
     indices.clear();
     Push(vertices, Vertex{});
     Push(vertices, Vertex{});
     Push(vertices, Vertex{});
     indices = {0, 1, 2};
-    levelMesh = CreateMesh(vertices, indices);
+    for (resource::Mesh *&mesh : levelMeshes)
+    {
+        mesh = CreateMesh(vertices, indices);
+    }
+    kit.Load(std::string(EVO_RESOURCE_DIR) + "/kit/pieces.bin");
+    for (int s = 0; s < KIT_SLOT_COUNT; ++s)
+    {
+        const std::string name = KitSlotName(static_cast<KitSlot>(s));
+        const Bool glows = name == "trim1" || name == "padded";
+        surfaceTextures[static_cast<size_t>(s)] = resource::AssetManager::GetInstance()->Load<resource::Texture>(
+            resource::AssetPath{("game://kit/" + name + ".jpg").c_str()},
+            resource::LoadOptions<resource::Texture>{graphics::FilterMode::Trilinear, graphics::WrapMode::Repeat}
+        );
+        glowTextures[static_cast<size_t>(s)] = resource::AssetManager::GetInstance()->Load<resource::Texture>(
+            resource::AssetPath{("game://kit/" + (glows ? name : std::string("none")) + "_glow.jpg").c_str()},
+            resource::LoadOptions<resource::Texture>{graphics::FilterMode::Trilinear, graphics::WrapMode::Repeat}
+        );
+    }
 
     for (resource::Mesh *mesh : shapes)
     {
@@ -517,7 +518,7 @@ Bool SceneRenderer::Initialize()
             return false;
         }
     }
-    if (levelMesh == nullptr || skyMesh == nullptr)
+    if (std::find(levelMeshes.begin(), levelMeshes.end(), nullptr) != levelMeshes.end() || skyMesh == nullptr)
     {
         LOGERROR("Failed to create arena meshes");
         return false;
@@ -530,39 +531,47 @@ void SceneRenderer::SetArena(const Arena &new_arena)
 {
     arena = &new_arena;
     theme = new_arena.theme;
-    if (bakedArena == static_cast<int>(new_arena.id) || levelMesh == nullptr)
+    if (bakedArena == static_cast<int>(new_arena.id) || levelMeshes[0] == nullptr)
     {
         return;
     }
     bakedArena = static_cast<int>(new_arena.id);
-    // Textures are named after the arena: textures/<name>_floor.jpg, _wall.jpg and sky/<name>.jpg.
+    // The sky is named after the arena: sky/<name>.jpg.
     std::string file = new_arena.name;
     std::transform(file.begin(), file.end(), file.begin(),
                    [](const Char c) { return static_cast<Char>(std::tolower(static_cast<unsigned char>(c))); });
-    const auto load = [](const std::string &path, const graphics::FilterMode filter, const graphics::WrapMode wrap)
-    {
-        return resource::AssetManager::GetInstance()->Load<resource::Texture>(
-            resource::AssetPath{path.c_str()}, resource::LoadOptions<resource::Texture>{filter, wrap}
-        );
-    };
-    floorTexture = load("game://textures/" + file + "_floor.jpg", graphics::FilterMode::Trilinear,
-                        graphics::WrapMode::Repeat);
-    wallTexture = load("game://textures/" + file + "_wall.jpg", graphics::FilterMode::Trilinear,
-                       graphics::WrapMode::Repeat);
-    skyTexture = load("game://sky/" + file + ".jpg", graphics::FilterMode::Linear, graphics::WrapMode::Clamp);
-    std::vector<Float> vertices;
-    std::vector<UInt32> indices;
+    skyTexture = resource::AssetManager::GetInstance()->Load<resource::Texture>(
+        resource::AssetPath{("game://sky/" + file + ".jpg").c_str()},
+        resource::LoadOptions<resource::Texture>{graphics::FilterMode::Linear, graphics::WrapMode::Clamp}
+    );
     const auto start = std::chrono::steady_clock::now();
-    BakeLevel(new_arena, vertices, indices);
+    DressedLevel dressed;
+    DressArena(new_arena, kit, dressed);
+    std::unordered_map<UInt64, Vertex> cache;
+    UInt32 total = 0;
+    std::vector<Float> vertices;
+    for (int s = 0; s < KIT_SLOT_COUNT; ++s)
+    {
+        auto &slot_vertices = dressed.vertices[static_cast<size_t>(s)];
+        auto &slot_indices = dressed.indices[static_cast<size_t>(s)];
+        levelUsed[static_cast<size_t>(s)] = !slot_indices.empty();
+        if (slot_indices.empty())
+        {
+            continue;
+        }
+        Subdivide(slot_vertices, slot_indices);
+        BakeDressed(new_arena, slot_vertices, vertices, cache);
+        total += VertexCount(vertices);
+        graphics::Renderer::GetInstance()->UpdateMesh(
+            levelMeshes[static_cast<size_t>(s)], reinterpret_cast<const Byte *>(vertices.data()),
+            static_cast<UInt32>(vertices.size() * sizeof(Float)),
+            reinterpret_cast<const Byte *>(slot_indices.data()), static_cast<UInt32>(slot_indices.size())
+        );
+    }
     const auto milliseconds =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
-    LOGINFO("Baked %s: %u vertices in %d ms", new_arena.name.c_str(), VertexCount(vertices),
-            static_cast<int>(milliseconds));
-    graphics::Renderer::GetInstance()->UpdateMesh(
-        levelMesh, reinterpret_cast<const Byte *>(vertices.data()),
-        static_cast<UInt32>(vertices.size() * sizeof(Float)),
-        reinterpret_cast<const Byte *>(indices.data()), static_cast<UInt32>(indices.size())
-    );
+    LOGINFO("Built %s: %u vertices (%u lit) in %d ms", new_arena.name.c_str(), total,
+            static_cast<UInt32>(cache.size()), static_cast<int>(milliseconds));
 }
 
 Float SceneRenderer::SunVisibility(const FVec3 &point) const
@@ -710,15 +719,22 @@ void SceneRenderer::SetCamera(
 
 void SceneRenderer::DrawLevel()
 {
-    resource::Material *material = NextMaterial({1, 1, 1}, 0.0f, 0.3f, MODE_LEVEL, 1.0f, 1.0f);
-    if (floorTexture.isValid() && wallTexture.isValid())
+    for (int s = 0; s < KIT_SLOT_COUNT; ++s)
     {
-        material->Set("uFloorTexture", floorTexture);
-        material->Set("uWallTexture", wallTexture);
+        if (!levelUsed[static_cast<size_t>(s)])
+        {
+            continue;
+        }
+        resource::Material *material = NextMaterial({1, 1, 1}, 0.0f, 0.3f, MODE_LEVEL, 1.0f, 1.0f);
+        if (surfaceTextures[static_cast<size_t>(s)].isValid() && glowTextures[static_cast<size_t>(s)].isValid())
+        {
+            material->Set("uSurfaceTexture", surfaceTextures[static_cast<size_t>(s)]);
+            material->Set("uSurfaceGlow", glowTextures[static_cast<size_t>(s)]);
+        }
+        graphics::Renderer::GetInstance()->SubmitOpaqueMesh(
+            levelMeshes[static_cast<size_t>(s)], material, MakeTransform({0, 0, 0}, {1, 1, 1}, Quat::GetIdentity())
+        );
     }
-    graphics::Renderer::GetInstance()->SubmitOpaqueMesh(
-        levelMesh, material, MakeTransform({0, 0, 0}, {1, 1, 1}, Quat::GetIdentity())
-    );
 }
 
 void SceneRenderer::DrawSky()

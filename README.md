@@ -354,25 +354,30 @@ The art comes from [OpenGameArt.org](https://opengameart.org), all of it CC0; th
 listed in `resources/CREDITS.md`. `tools/import_art.py` downloads it and converts it into
 `resources/` (it needs ImageMagick; downloads are cached in `.cache/art`):
 
-- **Characters** (`resources/characters/`): Kenney's Animated Characters with their skins,
-  re-rigged down to the joints the game poses. The game poses them itself from the same
-  `PlayerPose` that drives every animation and emote; their limbs stretch to fit the pose.
-  Gillian is the character designer's own model.
-- **Guns and props** (`resources/models/`): Kenney's Blaster Kit (every gun, grenades, mines,
-  ammo clips, the armor case, the lightsaber hilt) and GGBotNet's first-aid kit (health).
-- **Level surfaces** (`resources/textures/`): Pavel Kutejnikov's Bricks and Tiles, a floor and
-  a wall texture per arena, tiled in world space and tinted by the level's box colors.
+- **Characters** (`resources/characters/`): Irondust's Sci-fi Soldier (one body, three skins and
+  three helmets) and Evil Cyborg, converted from their ASCII FBX files by `tools/fbx_ascii.py`
+  and cut down to the joints the game poses. The game poses them itself from the same
+  `PlayerPose` that drives every animation and emote. Gillian is the character designer's own
+  model.
+- **Guns and props** (`resources/models/`): Quaternius's Sci-Fi Essentials Kit (the rifles and
+  ray pistols, grenades, mines, ammo, armor and health) and Drummyfish's Oldschool AFPS Weapons
+  (the launchers and heavy guns). Each gun's light panels are recoloured to match what it fires.
+- **Arenas** (`resources/kit/`): Quaternius's Modular Sci-Fi MegaKit. The importer packs the
+  pieces the game uses into `pieces.bin` with their trim-sheet textures and glow maps; when a
+  level loads, `src/render/level_dressing.cpp` covers every box with them: floor tiles on the
+  world's 4 m grid, wall panels stacked to each wall's height, columns on slim pillars and
+  crates on small blocks. The boxes stay what players collide with; each arena picks its own
+  pieces and keeps its box colours as a tint.
 - **Skies** (`resources/sky/`): vladislavzh's Retro Skyboxes, one per arena, packed as a
   3 x 2 atlas.
 
 Everything is drawn with one fragment shader (`resources/shaders/arena.fs`). When a level loads,
-its boxes are cut into 1.5 m cells and each vertex gets baked ambient occlusion, soft sun
-shadows and the light of the level's colored lamps (with shadows); this takes well under a
-tenth of a second, even in the browser. On top of that the shader adds sun and sky light,
+its dressed triangles are split until no edge is longer than 1.5 m and each vertex gets baked
+ambient occlusion, soft sun shadows and the light of the level's colored lamps (with shadows),
+cached per half metre; this takes a few tenths of a second. On top of that the shader adds sun and sky light,
 specular highlights, up to 12 point lights per frame (muzzle flashes, explosions, rail
 beams, orbs, nearby lamps), height fog and ACES tone mapping. Each arena's lighting is an
-`ArenaTheme` in `src/game/arena.cpp` / `arena_levels.cpp`; its textures and sky are found by
-its name.
+`ArenaTheme` in `src/game/arena.cpp` / `arena_levels.cpp`; its sky is found by its name.
 
 ## UI
 
@@ -386,14 +391,15 @@ room code) write straight back into it. The UI scales down on small windows such
 src/game/    match rules, movement, bots, arenas (arena_levels.cpp), game scene; game_scene_ui.cpp fills the UI
 src/ui/      the RmlUi data model behind the menus and the HUD
 src/net/     transports (UDP, WebRTC bridge) and the host/client session
-src/render/  light baking, renderer wrapper, skinned characters and static models, particles, blood and gore
+src/render/  level dressing (kit pieces) and light baking, renderer wrapper, skinned characters and
+             static models, particles, blood and gore
 src/audio/   sound playback on the engine's miniaudio backend
 web/         HTML shell and the PeerJS bridge (emscripten JS library)
-resources/   shaders, characters, models, textures, skies (see CREDITS.md), synthesized sounds,
+resources/   shaders, characters, models, the level kit, skies (see CREDITS.md), synthesized sounds,
              font, UI documents (ui/evo.rml, evo.rcss), engine component templates
-tools/       import_art.py (fetches and converts the art), generate_sounds.py (the sound
-             effects are synthesized by this script)
+tools/       import_art.py (fetches and converts the art, with fbx_ascii.py),
+             generate_sounds.py (the sound effects are synthesized by this script)
 ```
 
-All art and sound is procedural or synthesized for this project. The UI font is DejaVu Sans
-(see `resources/fonts/LICENSE-DejaVu.txt`).
+The art is CC0 from OpenGameArt.org (see `resources/CREDITS.md`); the sound effects are
+synthesized for this project. The UI font is DejaVu Sans (see `resources/fonts/LICENSE-DejaVu.txt`).

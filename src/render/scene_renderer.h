@@ -2,11 +2,13 @@
 #include "game/arena.h"
 #include "game/math_util.h"
 #include "primitive/fvec2.h"
+#include "render/level_dressing.h"
 #include "primitive/mat4.h"
 #include "primitive/quat.h"
 #include "resource/asset_proxy.h"
 
 #include "compiled/warning_off.h"
+#include <array>
 #include <memory>
 #include <vector>
 #include "compiled/warning_on.h"
@@ -128,13 +130,16 @@ class SceneRenderer final
     resource::AssetProxy<resource::ShaderProgram> shader;
     resource::AssetProxy<resource::ShaderProgram> skinnedShader;
     resource::AssetProxy<resource::ShaderProgram> modelShader;
-    // The arena's floor and wall textures and its sky (six faces in a 3 x 2 atlas).
-    resource::AssetProxy<resource::Texture> floorTexture;
-    resource::AssetProxy<resource::Texture> wallTexture;
+    // The level is built from kit pieces (resources/kit): one mesh per kit texture, each texture
+    // with a glow map for its lit strips. The sky is six faces in a 3 x 2 atlas.
+    LevelKit kit;
+    std::array<resource::AssetProxy<resource::Texture>, KIT_SLOT_COUNT> surfaceTextures;
+    std::array<resource::AssetProxy<resource::Texture>, KIT_SLOT_COUNT> glowTextures;
     resource::AssetProxy<resource::Texture> skyTexture;
     const Arena *arena = nullptr;
     int bakedArena = -1;
-    resource::Mesh *levelMesh = nullptr;
+    std::array<resource::Mesh *, KIT_SLOT_COUNT> levelMeshes{};
+    std::array<Bool, KIT_SLOT_COUNT> levelUsed{};
     resource::Mesh *skyMesh = nullptr;
     std::vector<resource::Mesh *> shapes;
     std::vector<std::unique_ptr<resource::Material>> pools[static_cast<size_t>(Pool::COUNT)];

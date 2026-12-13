@@ -3,6 +3,7 @@ in vec3 vWorldPosition;
 in vec3 vNormal;
 in vec4 vColor;
 in vec4 vBake;
+in vec2 vUV;
 
 #include "engine://shaders/camera_data.glsl"
 
@@ -17,10 +18,10 @@ uniform mat4 uTheme[2];
 uniform mat4 uLights[6];
 // Skinned characters (character.vs) and models (model.vs) take their colour from this texture.
 uniform sampler2D uAlbedo;
-// The level's floor and wall textures (tiled in world space), and its sky: the six faces of a
-// skybox in a 3 x 2 atlas, +x -x +y over -y +z -z.
-uniform sampler2D uFloorTexture;
-uniform sampler2D uWallTexture;
+// The level kit texture this part of the level uses (at vUV) and its glow map (lit strips), and
+// the sky: the six faces of a skybox in a 3 x 2 atlas, +x -x +y over -y +z -z.
+uniform sampler2D uSurfaceTexture;
+uniform sampler2D uSurfaceGlow;
 uniform sampler2D uSkyTexture;
 
 out vec4 FragColor;
@@ -59,26 +60,18 @@ vec3 SkyColor(vec3 direction)
     return color * color;
 }
 
-// Level surfaces: the arena's floor or wall texture, tiled in world space, in the hue and
-// brightness the level gives the box.
-vec3 LevelSurface(vec3 base, vec3 normal, vec3 position, out float surface_gloss)
+// Level surfaces: the kit texture, in the hue and brightness the level gives the box. `glow`
+// is what its lit strips give off.
+vec3 LevelSurface(vec3 base, out float surface_gloss, out vec3 glow)
 {
-    vec3 absolute_normal = abs(normal);
-    vec3 albedo;
-    if (absolute_normal.y > 0.5)
-    {
-        albedo = texture(uFloorTexture, position.xz / 4.0).rgb;
-    }
-    else
-    {
-        vec2 plane = absolute_normal.x > 0.5 ? position.zy : position.xy;
-        albedo = texture(uWallTexture, vec2(plane.x, -plane.y) / 3.0).rgb;
-    }
+    vec3 albedo = texture(uSurfaceTexture, vUV).rgb;
     albedo *= albedo;
     float luma = dot(base, vec3(0.3, 0.59, 0.11));
     vec3 hue = base / max(luma, 0.02);
-    surface_gloss = 0.15 + 0.35 * dot(albedo, vec3(0.33));
-    return albedo * mix(vec3(1.0), hue, 0.35) * luma * 3.2;
+    surface_gloss = 0.2 + 0.4 * dot(albedo, vec3(0.33));
+    vec3 lit_strips = texture(uSurfaceGlow, vUV).rgb;
+    glow = lit_strips * lit_strips * mix(vec3(1.0), hue, 0.5) * 2.2;
+    return albedo * mix(vec3(1.0), hue, 0.3) * (0.45 + luma * 1.9);
 }
 
 vec3 PointLight(vec4 position_radius, vec3 color, vec3 world, vec3 normal, vec3 view_direction,
@@ -155,10 +148,11 @@ void main()
     }
     float emissive = max(clamp(uTint.a, 0.0, 1.0), kind > 1.5 ? 1.0 : 0.0);
     float gloss = uMaterial.x;
+    vec3 strip_glow = vec3(0.0);
     if (kind > 0.5 && kind < 1.5)
     {
         float surface_gloss = 0.3;
-        base = LevelSurface(base, normal, vWorldPosition, surface_gloss);
+        base = LevelSurface(base, surface_gloss, strip_glow);
         gloss = surface_gloss;
     }
 
@@ -195,7 +189,7 @@ void main()
         float rim = pow(1.0 - max(dot(normal, -view_direction), 0.0), 3.0);
         lit += sky_ambient * rim * 0.45;
     }
-    vec3 color = mix(lit, base * 1.3, emissive);
+    vec3 color = mix(lit, base * 1.3, emissive) + strip_glow;
     color = mix(color, fog_tint, fog * (emissive > 0.5 ? 0.55 : 0.92));
     FragColor = vec4(Tonemap(color), 1.0);
 }
