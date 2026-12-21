@@ -1,0 +1,13 @@
+diff --git a/tools/evogen/src/check_meshes.cpp b/tools/evogen/src/check_meshes.cpp
+index edf41a2..2a02bcd 100644
+--- a/tools/evogen/src/check_meshes.cpp
++++ b/tools/evogen/src/check_meshes.cpp
+@@ -2,7 +2,7 @@
+ #include "core/command_line.h"
+ #include "core/commandline/command_line_parser.h"
+ #include "resource/mesh_validation_utils.h"
+-#include "resource/validation/gltf_mesh_validation_utils.h"
++#include "fastgltf/resource/validation/gltf_mesh_validation_utils.h"
+ #include "utils/logger.h"
+ 
+ #include "compiled/warning_off.h"

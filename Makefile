@@ -9,7 +9,12 @@ LINUX_TOOLCHAIN := $(ROOT)/evogine/src/platform/linux/toolchain/clang-toolchain.
 
 all: linux
 
+# The game's CMake applies patches/ at configure time, but evogen is configured on its own,
+# so apply them here too (skipping ones already applied).
 evogen:
+	for p in $(ROOT)/patches/*.patch; do \
+		git -C evogine apply --reverse --check "$$p" 2>/dev/null || git -C evogine apply "$$p" || exit 1; \
+	done
 	cmake -S evogine/tools/evogen -G Ninja -B build-evogen --toolchain=$(LINUX_TOOLCHAIN) \
 		-DCMAKE_BUILD_TYPE=Release
 	ninja -C build-evogen
